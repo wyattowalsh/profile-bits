@@ -102,6 +102,13 @@ function parsePreviewRequest(value: unknown): PreviewRequest | undefined {
     return undefined;
   }
   const options = pickOptions(rec.options);
+  // Private crawl flags belong to the consumer's Action configuration only.
+  if (options.stats?.include_private === true) {
+    options.stats.include_private = false;
+  }
+  if (options.languages?.include_private === true) {
+    options.languages.include_private = false;
+  }
   const globals = { options, format, theme, output_pair, user };
 
   if (scope === "plugin") {

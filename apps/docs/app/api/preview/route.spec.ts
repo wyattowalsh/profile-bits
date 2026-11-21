@@ -182,6 +182,34 @@ describe("POST /api/preview", () => {
     expect(mocks.renderPreview).not.toHaveBeenCalled();
   });
 
+  it("disables private crawl flags without dropping public widget options", async () => {
+    const response = await POST(
+      postRequest({
+        ...PREVIEW_BODY,
+        options: {
+          stats: { include_private: true, include_forks: true },
+          languages: { include_private: true, include_archived: true },
+        },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.renderPreview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          stats: expect.objectContaining({
+            include_private: false,
+            include_forks: true,
+          }),
+          languages: expect.objectContaining({
+            include_private: false,
+            include_archived: true,
+          }),
+        }),
+      }),
+    );
+  });
+
   it("does not forward token fields or zip to renderPreview", async () => {
     const response = await POST(
       postRequest({
