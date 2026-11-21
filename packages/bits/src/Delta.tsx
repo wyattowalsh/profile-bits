@@ -7,8 +7,21 @@ export type DeltaProps = {
 const DELTA_UP = "\u25B2";
 const DELTA_DOWN = "\u25BC";
 const DELTA_FLAT = "\u2013";
+const MINUS = "\u2212";
 
 type DeltaTone = "up" | "down" | "flat";
+
+/** Format a signed number rounded to one decimal place. */
+export function formatDelta(value: number): string {
+  if (!Number.isFinite(value) || value === 0) {
+    return "0";
+  }
+  const magnitude = Math.abs(value);
+  const rounded = Number.isInteger(magnitude)
+    ? magnitude
+    : Math.round(magnitude * 10) / 10;
+  return `${value > 0 ? "+" : MINUS}${rounded}`;
+}
 
 function deltaParts(value: number): {
   readonly mark: string;

@@ -2,7 +2,10 @@ import { useBitTheme } from "./Theme.js";
 
 export type RatingProps = {
   readonly value: number;
+  /** The grouped fill and outline scale. Takes precedence when both scales are supplied. */
   readonly max?: number;
+  /** The individual-star scale with nearest-star rounding. */
+  readonly outOf?: number;
 };
 
 const RATING_MAX_DEFAULT = 5;
@@ -17,17 +20,50 @@ function ratingTotal(max: number): number {
   return Math.floor(max);
 }
 
-function ratingFilled(value: number, total: number): number {
-  if (!Number.isFinite(value) || total < 1) {
+function clampFilled(value: number, total: number): number {
+  if (!Number.isFinite(value)) {
     return 0;
   }
-  return Math.min(total, Math.max(0, Math.floor(value)));
+  return Math.min(total, Math.max(0, value));
 }
 
-export function Rating({ value, max = RATING_MAX_DEFAULT }: RatingProps) {
+/** Count filled stars after rounding to the nearest star on the given scale. */
+export function ratingFilled(
+  value: number,
+  outOf = RATING_MAX_DEFAULT,
+): number {
+  return clampFilled(Math.round(value), ratingTotal(outOf));
+}
+
+export function Rating({ value, max, outOf }: RatingProps) {
   const theme = useBitTheme();
-  const total = ratingTotal(max);
-  const filled = ratingFilled(value, total);
+  if (max === undefined && outOf !== undefined && Number.isFinite(outOf)) {
+    const marks = Math.max(1, Math.floor(outOf));
+    const filled = ratingFilled(value, marks);
+    return (
+      <div
+        tw="flex flex-row"
+        style={{ display: "flex", flexDirection: "row", gap: 2 }}
+      >
+        {Array.from({ length: marks }, (_, index) => (
+          <span
+            key={String(index)}
+            style={{
+              color: index < filled ? theme.accent : theme.border,
+              fontFamily: theme.font,
+              fontSize: 14,
+              fontWeight: 700,
+            }}
+          >
+            {RATING_MARK}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  const total = ratingTotal(max ?? outOf ?? RATING_MAX_DEFAULT);
+  const filled = clampFilled(Math.floor(value), total);
   const empty = total - filled;
   const ink = {
     fontFamily: theme.font,

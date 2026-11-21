@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { DARK_THEME, fromJsx, LIGHT_THEME } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { Delta } from "./Delta.js";
+import { Delta, formatDelta } from "./Delta.js";
 import { Theme } from "./Theme.js";
 
 type TakumiNode = {
@@ -60,6 +60,39 @@ async function renderDelta(
 }
 
 describe("Delta", () => {
+  it("preserves the public signed one-decimal formatter", () => {
+    expect(
+      [
+        0,
+        -0,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        0.04,
+        1.25,
+        -1.25,
+        1e21,
+        -1e21,
+      ].map(formatDelta),
+    ).toEqual([
+      "0",
+      "0",
+      "0",
+      "0",
+      "+0",
+      "+1.3",
+      "\u22121.3",
+      "+1e+21",
+      "\u22121e+21",
+    ]);
+  });
+
+  it("keeps the component's full precision for existing callers", async () => {
+    expect(collectTexts(await renderDelta(-1.25))).toEqual([
+      DELTA_DOWN,
+      "-1.25",
+    ]);
+  });
+
   it("is a Takumi-safe signed number with a text mark", () => {
     expect(SOURCE).toContain("export function Delta");
     expect(SOURCE).toContain("useBitTheme");

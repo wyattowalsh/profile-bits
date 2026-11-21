@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { DARK_THEME, fromJsx, LIGHT_THEME } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { Rating, type RatingProps } from "./Rating.js";
+import { Rating, type RatingProps, ratingFilled } from "./Rating.js";
 import { Theme } from "./Theme.js";
 
 type TakumiNode = {
@@ -61,16 +61,49 @@ async function renderRating(
   max?: number,
   theme: "dark" | "light" = "dark",
 ): Promise<TakumiNode> {
+  return renderRatingProps(ratingProps(value, max), theme);
+}
+
+async function renderRatingProps(
+  props: RatingProps,
+  theme: "dark" | "light" = "dark",
+): Promise<TakumiNode> {
   return (await fromJsx(
-    createElement(
-      Theme,
-      { theme },
-      createElement(Rating, ratingProps(value, max)),
-    ),
+    createElement(Theme, { theme }, createElement(Rating, props)),
   )) as TakumiNode;
 }
 
 describe("Rating", () => {
+  it("rounds to the nearest filled star and clamps the public outOf helper", () => {
+    expect(ratingFilled(3.6)).toBe(4);
+    expect(ratingFilled(2.5, 5.5)).toBe(3);
+    expect(ratingFilled(2.5, 1)).toBe(1);
+    expect(ratingFilled(2.5, 0)).toBe(0);
+    expect(ratingFilled(-1, 5)).toBe(0);
+    expect(ratingFilled(Number.NaN, 5)).toBe(0);
+    expect(ratingFilled(5, Number.POSITIVE_INFINITY)).toBe(0);
+  });
+
+  it("preserves separate accent and border stars for the upstream outOf prop", async () => {
+    const node = await renderRatingProps({ value: 3.6, outOf: 5 });
+    expect(collectTexts(node)).toEqual(
+      Array.from({ length: 5 }, () => RATING_MARK),
+    );
+    const filled = findNode(node, (item) => item.text === RATING_MARK);
+    const empty = findNode(
+      node,
+      (item) =>
+        item.text === RATING_MARK && item.style?.color === DARK_THEME.border,
+    );
+    expect(filled?.style?.color).toBe(DARK_THEME.accent);
+    expect(empty).toBeDefined();
+  });
+
+  it("keeps the existing max scale when both scale props are present", async () => {
+    const node = await renderRatingProps({ value: 2.9, max: 3, outOf: 5 });
+    expect(collectTexts(node)).toEqual([RATING_MARK.repeat(2), RATING_EMPTY]);
+  });
+
   it("fromJsx repeats marks from 0 to max without document", async () => {
     expect(globalThis.document).toBeUndefined();
     const node = await renderRating(3);
