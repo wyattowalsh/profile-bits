@@ -70,7 +70,8 @@ const TOKEN_LITERALS = [
 
 function tokenBag(
   request: PreviewRequest,
-): PreviewRequest & Record<(typeof PREVIEW_TOKEN_QUERY_KEYS)[number], string> {
+): PreviewRequest &
+  Record<(typeof PREVIEW_TOKEN_QUERY_KEYS)[number], string> & { zip: string } {
   return {
     ...request,
     github_token: "ghp_secretleaktoken",

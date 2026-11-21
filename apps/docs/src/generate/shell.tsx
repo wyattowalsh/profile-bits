@@ -70,12 +70,14 @@ export {
 const CARD_SIZE_STYLE: CSSProperties = {
   width: CARD_WIDTH,
   height: CARD_HEIGHT,
+  maxWidth: "100%",
 };
 
 const GENERATE_SHELL_CSS = `
 [data-slot="generate-shell"] {
   display: grid;
   gap: 1rem;
+  box-sizing: border-box;
   width: min(64rem, 100%);
   margin-inline: auto;
   padding: 1.5rem 1rem 3rem;
@@ -97,7 +99,9 @@ const GENERATE_SHELL_CSS = `
   color: var(--color-fd-muted-foreground);
   font-size: 0.875rem;
 }
-[data-slot="generate-hero"],
+[data-slot="generate-hero"] {
+  min-width: 0;
+}
 [data-slot="generate-hero-fallback"] {
   width: 480px;
   height: 160px;
@@ -110,9 +114,8 @@ const GENERATE_SHELL_CSS = `
 [data-slot="generate-hero-fallback"] img {
   display: block;
   width: 480px;
-  height: 160px;
-  max-width: 480px;
-  max-height: 160px;
+  height: auto;
+  max-width: 100%;
   animation: none;
 }
 [data-slot="generate-actions"] {
@@ -489,6 +492,7 @@ export function GenerateShell({
   const [shareReason, setShareReason] = useState<ShareReason | undefined>(
     undefined,
   );
+  const [selectedId, setSelectedId] = useState<string>();
 
   useEffect(() => {
     if (requestProp !== undefined) {
@@ -515,8 +519,16 @@ export function GenerateShell({
 
   const resolvedOrigin = resolveOrigin(origin);
   const plugin = request.plugin ?? GENERATE_PLUGIN_ID;
-  const file = files[0];
-  const hasFile = file !== undefined;
+  const file = files.find(({ id }) => id === selectedId) ?? files[0];
+  const hasFile = file !== undefined && !loading;
+  const stageFiles = file === undefined ? [] : [file];
+  if (file !== undefined && request.output_pair) {
+    const counterpart = file.id.endsWith("-dark")
+      ? file.id.slice(0, -5)
+      : `${file.id}-dark`;
+    const paired = files.find(({ id }) => id === counterpart);
+    if (paired !== undefined) stageFiles.push(paired);
+  }
   const generatorHref = useMemo(
     () => permalinkHref(request, resolvedOrigin),
     [request, resolvedOrigin],
@@ -641,10 +653,10 @@ export function GenerateShell({
         </button>
       )}
       {showPackHero ? (
-        <div data-slot="generate-hero" style={CARD_SIZE_STYLE}>
+        <div data-slot="generate-hero">
           {PackStage !== null && PackStage !== undefined ? (
             <PackStage
-              files={files}
+              files={stageFiles}
               request={request}
               loading={loading}
               origin={resolvedOrigin}
@@ -655,6 +667,25 @@ export function GenerateShell({
         </div>
       ) : null}
       <div data-slot="generate-actions">
+        {files.length > 1 ? (
+          <label>
+            File to export{" "}
+            <select
+              value={file?.id ?? ""}
+              disabled={loading}
+              onChange={(event) => {
+                setSelectedId(event.currentTarget.value);
+                setShareReason(undefined);
+              }}
+            >
+              {files.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.filename}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <button
           type="button"
           data-slot="generate-download"

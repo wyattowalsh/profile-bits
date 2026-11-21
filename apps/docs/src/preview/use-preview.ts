@@ -44,7 +44,7 @@ export type PreviewControllerHost = {
 
 export type PreviewControllerListener = {
   onLoading?: (loading: boolean) => void;
-  onResult?: (result: PreviewResponse) => void;
+  onResult?: (result: PreviewResponse, request: PreviewRequest) => void;
   onError?: (error: Error) => void;
 };
 
@@ -270,7 +270,9 @@ export function createPreviewController(
   async function generate(request: PreviewRequest): Promise<void> {
     cancelTimer();
     cancelInFlight();
-    if (toPreviewBody(request, host.reducedMotion()) === undefined) {
+    const reducedMotion = host.reducedMotion();
+    const body = toPreviewBody(request, reducedMotion);
+    if (body === undefined) {
       listener.onLoading?.(false);
       return;
     }
@@ -282,7 +284,7 @@ export function createPreviewController(
     try {
       const result = await postPreview(request, {
         fetch: host.fetch,
-        reducedMotion: host.reducedMotion(),
+        reducedMotion,
         signal: controller.signal,
       });
       if (id !== generation || controller.signal.aborted) {
@@ -292,7 +294,7 @@ export function createPreviewController(
         listener.onLoading?.(false);
         return;
       }
-      listener.onResult?.(result);
+      listener.onResult?.(result, body);
       listener.onLoading?.(false);
     } catch (cause) {
       if (
@@ -349,6 +351,7 @@ export function usePreview(
   const [files, setFiles] = useState<PreviewFile[]>([]);
   const [provenance, setProvenance] = useState<PreviewProvenance | undefined>();
   const [generatedAt, setGeneratedAt] = useState<string | undefined>();
+  const [resultRequest, setResultRequest] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | undefined>();
   const reducedMotion = useSyncExternalStore(
@@ -371,7 +374,8 @@ export function usePreview(
       },
       {
         onLoading: setLoading,
-        onResult: (result) => {
+        onResult: (result, body) => {
+          setResultRequest(JSON.stringify(body));
           setFiles(result.files);
           setProvenance(result.provenance);
           setGeneratedAt(result.generatedAt);
@@ -398,12 +402,15 @@ export function usePreview(
     void sessionRef.current?.generate(requestRef.current);
   }, []);
 
+  const matchesRequest =
+    resultRequest !== undefined &&
+    resultRequest === JSON.stringify(toPreviewBody(request, reducedMotion));
   return {
     request,
     setRequest,
-    files,
-    provenance,
-    generatedAt,
+    files: matchesRequest ? files : [],
+    provenance: matchesRequest ? provenance : undefined,
+    generatedAt: matchesRequest ? generatedAt : undefined,
     loading,
     error,
     generate,

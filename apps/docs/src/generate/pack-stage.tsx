@@ -55,6 +55,7 @@ const PACK_STAGE_CSS = `
   box-sizing: border-box;
   width: ${CARD_WIDTH}px;
   height: ${CARD_HEIGHT}px;
+  max-width: 100%;
   margin: 0;
   border: 1px solid var(--color-fd-border);
   border-radius: 0.375rem;
@@ -65,8 +66,8 @@ const PACK_STAGE_CSS = `
 [data-slot="pack-card"] img {
   display: block;
   width: ${CARD_WIDTH}px;
-  height: ${CARD_HEIGHT}px;
-  max-width: none;
+  height: auto;
+  max-width: 100%;
   animation: none;
 }
 [data-slot="pack-card"] figcaption,

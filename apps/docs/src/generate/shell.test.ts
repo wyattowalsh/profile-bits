@@ -193,6 +193,21 @@ describe("480×160 hero", () => {
     expect(html).not.toContain("source-drop");
     expect(html).not.toMatch(/Thin workflow YAML/);
   });
+
+  it("lists each actual output in the export selector", () => {
+    const html = renderShell({
+      files: [
+        PNG_FILE,
+        { ...PNG_FILE, id: "stats-dark", filename: "stats-dark.png" },
+        { ...PNG_FILE, id: "languages", filename: "languages.png" },
+      ],
+    });
+    expect(html).toContain("File to export");
+    expect(html).toContain(
+      '<option value="stats-dark">stats-dark.png</option>',
+    );
+    expect(html).toContain('<option value="languages">languages.png</option>');
+  });
 });
 
 describe("bit isolator vs pack hero", () => {
