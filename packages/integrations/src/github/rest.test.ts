@@ -606,6 +606,42 @@ function isRestLanguagesEndpoint(url: string): boolean {
 }
 
 describe("fetchGithubRepo", () => {
+  it.each([
+    [{ private: false, visibility: "public" }, true],
+    [{ private: true, visibility: "private" }, false],
+    [{ private: false, visibility: "internal" }, false],
+    [{ visibility: "public" }, false],
+    [{}, false],
+  ])(
+    "checks raw repository visibility in public-only mode (%j)",
+    async (visibility, isPublic) => {
+      const fetchImpl = mockFetch(async (_input, init) => {
+        expect(authorization(init)).toBe(`Bearer ${TOKEN}`);
+        return jsonResponse(200, { ...githubRepositoryJson(), ...visibility });
+      });
+      const options = {
+        repo: REPO_FULL_NAME,
+        token: TOKEN,
+        cache: new GithubRequestCache(),
+        fetchImpl,
+      };
+
+      await expect(fetchGithubRepo(options)).resolves.toMatchObject({
+        name: HELLO_WORLD,
+      });
+      const restricted = fetchGithubRepo({ ...options, publicOnly: true });
+      if (isPublic) {
+        await expect(restricted).resolves.toMatchObject({ name: HELLO_WORLD });
+      } else {
+        await expect(restricted).rejects.toMatchObject({
+          outcome: "fail_widget",
+          status: 404,
+        });
+      }
+      expect(fetchImpl).toHaveBeenCalledOnce();
+    },
+  );
+
   it("maps 200 snake_case fields, sends Authorization, and never calls REST /languages", async () => {
     const fetchImpl = mockFetch(async (input, init) => {
       expect(authorization(init)).toBe(`Bearer ${TOKEN}`);

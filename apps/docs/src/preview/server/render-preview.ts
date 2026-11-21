@@ -4,7 +4,7 @@
  * coding/feed/json/chips default to non-empty pack fixtures.
  * Optional live: App token, WakaTime preview env, rss/http SSRF visitor URL,
  * HTML scrape via the shared scrape client. Not an embed API.
- * Live GitHub uses one server-side client per request (never visitor tokens).
+ * Live GitHub uses one server-side, public-only client per request.
  */
 
 import { createHash } from "node:crypto";
@@ -21,7 +21,6 @@ import {
   type CodingIncludeToken,
   type CodingRange,
   classifyGithubHttp,
-  decideIncludePrivate,
   FEED_FILENAME_DEFAULT,
   FEED_LIMIT_DEFAULT,
   HTTP_CHIP_PRESETS,
@@ -36,6 +35,7 @@ import {
 import {
   type CodingPayload,
   chipFixture,
+  createGithubClient,
   createHttpClient,
   createRssClient,
   createWakatimeClient,
@@ -146,21 +146,16 @@ type LoginCacheEntry = {
 
 const loginCache = new Map<string, LoginCacheEntry>();
 
-export type PreviewGithubCapabilities = {
-  canPrivate: boolean;
-};
-
-export type PreviewGithubPayloadInput = {
+type PreviewGithubPayloadInput = {
   user: string;
   widget: PreviewWidgetId;
-  includePrivate: boolean;
+  includePrivate: false;
   includeForks: boolean;
   includeArchived: boolean;
   repo?: string;
 };
 
 export type PreviewGithubClient = {
-  capabilities: PreviewGithubCapabilities;
   loadPayload: (input: PreviewGithubPayloadInput) => Promise<unknown>;
 };
 
@@ -255,15 +250,17 @@ export async function renderPreview(
     return fixtureResponse(body, host, generatedAt, "fixture");
   }
 
-  let client: PreviewGithubClient | null = null;
-  if (needsGithub) {
-    client = await resolveGithubClient(token, body.user, host);
+  try {
+    const client = host.createGithubClient
+      ? await host.createGithubClient(token, body.user)
+      : createGithubClient({
+          token,
+          configuredUser: body.user,
+          publicOnly: true,
+        });
     if (client == null) {
       return fixtureResponse(body, host, generatedAt, "fixture");
     }
-  }
-
-  try {
     const files = await renderWidgets(body, widgets, client, host, token);
     return { files, provenance: "live", generatedAt };
   } catch (error) {
@@ -735,108 +732,10 @@ function badgesFromPayload(payload: unknown): NormalizedBadge[] {
   return payload.map((item) => normalizeBadgeJson(item));
 }
 
-async function resolveGithubClient(
-  token: string,
-  configuredUser: string,
-  host: RenderPreviewHost,
-): Promise<PreviewGithubClient | null> {
-  if (isMissingToken(token)) {
-    return null;
-  }
-  if (host.createGithubClient != null) {
-    return (await host.createGithubClient(token, configuredUser)) ?? null;
-  }
-  return defaultCreateGithubClient(token, configuredUser);
-}
-
-type GithubClientFactory = (input: {
-  token: string;
-  configuredUser: string;
-}) => unknown;
-
-async function defaultCreateGithubClient(
-  token: string,
-  configuredUser: string,
-): Promise<PreviewGithubClient | null> {
-  const specifiers = [
-    "@profile-bits/integrations/github",
-    "@profile-bits/integrations",
-  ];
-  for (const specifier of specifiers) {
-    const factory = await loadGithubClientFactory(specifier);
-    if (factory == null) {
-      continue;
-    }
-    try {
-      const created = await factory({ token, configuredUser });
-      const adapted = adaptGithubClient(created);
-      if (adapted != null) {
-        return adapted;
-      }
-    } catch {}
-  }
-  return null;
-}
-
-async function loadGithubClientFactory(
-  specifier: string,
-): Promise<GithubClientFactory | null> {
-  try {
-    const imported: unknown = await import(/* @vite-ignore */ specifier);
-    if (imported == null || typeof imported !== "object") {
-      return null;
-    }
-    const rec = imported as Record<string, unknown>;
-    const factory = rec.createGithubClient ?? rec.createClient ?? rec.default;
-    return typeof factory === "function"
-      ? (factory as GithubClientFactory)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function adaptGithubClient(raw: unknown): PreviewGithubClient | null {
-  if (raw == null || typeof raw !== "object") {
-    return null;
-  }
-  const rec = raw as Record<string, unknown>;
-  const loadPayload =
-    rec.loadPayload ?? rec.fetchPayload ?? rec.load ?? rec.fetch;
-  const capabilitiesOfRaw = (): PreviewGithubCapabilities =>
-    capabilitiesOf(rec.capabilities ?? rec);
-  if (typeof loadPayload !== "function") {
-    return {
-      get capabilities() {
-        return capabilitiesOfRaw();
-      },
-      loadPayload: async () => rec.payload ?? rec,
-    };
-  }
-  return {
-    get capabilities() {
-      return capabilitiesOfRaw();
-    },
-    loadPayload: (input) =>
-      Promise.resolve(
-        (loadPayload as (input: PreviewGithubPayloadInput) => unknown)(input),
-      ),
-  };
-}
-
-function capabilitiesOf(raw: unknown): PreviewGithubCapabilities {
-  if (raw != null && typeof raw === "object" && "canPrivate" in raw) {
-    return {
-      canPrivate: (raw as PreviewGithubCapabilities).canPrivate === true,
-    };
-  }
-  return { canPrivate: false };
-}
-
 async function renderWidgets(
   body: PreviewRequest,
   widgets: readonly PreviewWidgetId[],
-  client: PreviewGithubClient | null,
+  client: PreviewGithubClient,
   host: RenderPreviewHost,
   token: string,
 ): Promise<PreviewFile[]> {
@@ -859,20 +758,10 @@ async function renderWidgets(
   for (const widget of widgets) {
     try {
       if (usesGithubIntegration(widget)) {
-        if (client == null) {
-          continue;
-        }
-        const includePrivate = includePrivateFor(widget, body.options);
         const payload = await loadGithubPayload(body, widget, client, token);
-        if (
-          decideIncludePrivate({
-            includePrivate,
-            canPrivate: client.capabilities.canPrivate,
-          }) === "fail_widget"
-        ) {
-          continue;
-        }
-        files.push(...(await filesForTarget(body, { widget }, payload, host)));
+        files.push(
+          ...(await filesForTarget(body, { widget }, payload, host, "live")),
+        );
         continue;
       }
       files.push(
@@ -901,16 +790,24 @@ async function loadGithubPayload(
   client: PreviewGithubClient,
   token: string,
 ): Promise<unknown> {
-  const includePrivate = includePrivateFor(widget, body.options);
   const includeForks = includeForksFor(widget, body.options);
   const includeArchived = includeArchivedFor(widget, body.options);
   const user = body.user;
-  const repo = widget === "repo" ? body.options.repo?.repo : undefined;
+  const loadInput: PreviewGithubPayloadInput = {
+    user,
+    widget,
+    includePrivate: false,
+    includeForks,
+    includeArchived,
+  };
+  if (widget === "repo") {
+    // Recheck visibility on each request. A repository can become private.
+    loadInput.repo = body.options.repo?.repo;
+    return client.loadPayload(loadInput);
+  }
   const cacheKey = [
     tokenCacheIdentity(token),
     user.trim().toLowerCase(),
-    widget === "repo" ? `repo:${repo ?? ""}` : "pack",
-    includePrivate,
     includeForks,
     includeArchived,
   ].join("|");
@@ -918,16 +815,6 @@ async function loadGithubPayload(
   const hit = loginCache.get(cacheKey);
   if (hit != null && hit.expiresAt > now) {
     return hit.payload;
-  }
-  const loadInput: PreviewGithubPayloadInput = {
-    user,
-    widget,
-    includePrivate,
-    includeForks,
-    includeArchived,
-  };
-  if (repo !== undefined) {
-    loadInput.repo = repo;
   }
   const payload = await client.loadPayload(loadInput);
   loginCache.set(cacheKey, {
@@ -1176,7 +1063,7 @@ function payloadForWidget(
     }
     return chipPayloadsFrom(payload, options);
   }
-  if (widget === "repo") {
+  if (widget === "repo" && source === "fixture") {
     return withFixtureRepository(payload);
   }
   return payload;
@@ -1200,19 +1087,6 @@ function withFixtureRepository(payload: unknown): unknown {
     return payload;
   }
   return { ...rec, repository: repos[0] };
-}
-
-function includePrivateFor(
-  widget: PreviewWidgetId,
-  options: PreviewOptions,
-): boolean {
-  if (widget === "stats") {
-    return options.stats?.include_private === true;
-  }
-  if (widget === "languages") {
-    return options.languages?.include_private === true;
-  }
-  return false;
 }
 
 function includeForksFor(

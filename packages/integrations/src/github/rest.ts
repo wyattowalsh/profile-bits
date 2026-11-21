@@ -48,6 +48,7 @@ export type GithubRestCrawlInput = {
   login: string;
   token: string | undefined | null;
   cache: GithubRequestCache;
+  publicOnly?: boolean;
   includePrivate?: boolean;
   canPrivate?: boolean;
   includeForks?: boolean;
@@ -60,6 +61,7 @@ export type GithubRepoFetchInput = {
   repo: string;
   token: string | undefined | null;
   cache: GithubRequestCache;
+  publicOnly?: boolean;
   fetchImpl?: GithubRestFetch;
   logger?: RunLogSink;
 };
@@ -100,7 +102,8 @@ export async function crawlGithubRest(
     );
   }
 
-  const includePrivate = input.includePrivate === true;
+  const publicOnly = input.publicOnly === true;
+  const includePrivate = !publicOnly && input.includePrivate === true;
   const canPrivate = input.canPrivate === true;
   const includeForks = input.includeForks === true;
   const includeArchived = input.includeArchived === true;
@@ -137,6 +140,7 @@ export async function crawlGithubRest(
     cache: input.cache,
     fetchImpl,
     logger,
+    publicOnly,
     includePrivate,
     canPrivate,
     includeForks,
@@ -168,16 +172,20 @@ export async function fetchGithubRepo(
   const { owner, name } = splitRepoFullName(input.repo);
   const token = rawToken.trim();
   const fetchImpl = input.fetchImpl ?? fetch;
-  const repository = parseGithubRepository(
-    await cachedGithubGet({
-      cache: input.cache,
-      url: repoUrl(owner, name),
-      params: {},
-      token,
-      fetchImpl,
-      logger: input.logger,
-    }),
-  );
+  const body = await cachedGithubGet({
+    cache: input.cache,
+    url: repoUrl(owner, name),
+    params: {},
+    token,
+    fetchImpl,
+    logger: input.logger,
+  });
+  if (input.publicOnly === true && !isPublicRepository(body)) {
+    throw new GithubRestError("fail_widget", "GitHub repository not found", {
+      status: 404,
+    });
+  }
+  const repository = parseGithubRepository(body);
   if (repository == null) {
     throw new GithubRestError(
       "fail_run",
@@ -188,12 +196,23 @@ export async function fetchGithubRepo(
   return repository;
 }
 
+function isPublicRepository(value: unknown): boolean {
+  return (
+    value != null &&
+    typeof value === "object" &&
+    "private" in value &&
+    value.private === false &&
+    (!("visibility" in value) || value.visibility === "public")
+  );
+}
+
 async function listOwnerRepositories(input: {
   login: string;
   token: string;
   cache: GithubRequestCache;
   fetchImpl: GithubRestFetch;
   logger?: RunLogSink;
+  publicOnly: boolean;
   includePrivate: boolean;
   canPrivate: boolean;
   includeForks: boolean;
@@ -227,6 +246,9 @@ async function listOwnerRepositories(input: {
     }
 
     for (const entry of body) {
+      if (input.publicOnly && !isPublicRepository(entry)) {
+        continue;
+      }
       const repo = parseGithubOwnerRepository(entry);
       if (repo == null || !keepRepo(repo, input)) {
         continue;

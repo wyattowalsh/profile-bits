@@ -51,6 +51,8 @@ export const GITHUB_PROBE_URL = `${GITHUB_API_ORIGIN}/user`;
 export type CreateGithubClientInput = {
   token: string;
   configuredUser: string;
+  /** Limit public previews to proven-public repository data. */
+  publicOnly?: boolean;
   fetch?: GithubRestFetch;
   cache?: GithubRequestCache;
   logger?: RateLimitLogger;
@@ -72,6 +74,7 @@ export type GithubWidgetPayload = GithubDumpPayload;
 export type GithubClient = {
   readonly tokenClass: TokenClass;
   readonly capabilities: Capabilities;
+  probeCapabilities: (user?: string) => Promise<Capabilities>;
   loadPayload: (input: GithubPayloadInput) => Promise<GithubWidgetPayload>;
   fetchPayload: (input: GithubPayloadInput) => Promise<GithubWidgetPayload>;
 };
@@ -120,6 +123,7 @@ export function createGithubClient(
 
   const token = rawToken.trim();
   const configuredUser = options.configuredUser;
+  const publicOnly = options.publicOnly === true;
   const fetchImpl = options.fetch ?? fetch;
   const cache = options.cache ?? new GithubRequestCache();
   const logger = options.logger ?? NOOP_RATE_LIMIT_LOGGER;
@@ -132,8 +136,7 @@ export function createGithubClient(
     canContributions: false,
     canGist: tokenClass === "user_pat",
   };
-  let probe: GithubProbeResult | undefined;
-  let probeInFlight: Promise<GithubProbeResult> | undefined;
+  let probe: Promise<GithubProbeResult> | undefined;
 
   const client: GithubClient = {
     get tokenClass() {
@@ -142,22 +145,32 @@ export function createGithubClient(
     get capabilities() {
       return capabilities;
     },
+    probeCapabilities,
     loadPayload,
     fetchPayload: loadPayload,
   };
   return client;
 
-  async function loadPayload(
-    payloadInput: GithubPayloadInput,
-  ): Promise<GithubWidgetPayload> {
+  async function probeCapabilities(
+    user = configuredUser,
+  ): Promise<Capabilities> {
     const identity = await ensureProbe();
-    const login = resolveLogin(payloadInput.user, configuredUser);
     tokenClass = inferGithubTokenClass(token, identity);
     capabilities = mapGithubCapabilities({
       probe: identity,
-      configuredUser: login,
+      configuredUser: resolveLogin(user, configuredUser),
       tokenClass,
     });
+    return capabilities;
+  }
+
+  async function loadPayload(
+    payloadInput: GithubPayloadInput,
+  ): Promise<GithubWidgetPayload> {
+    const login = resolveLogin(payloadInput.user, configuredUser);
+    const runCapabilities = publicOnly
+      ? undefined
+      : await probeCapabilities(login);
 
     if (payloadInput.widget === "demo") {
       return { ...emptyGithubCrawl(login), languages: [] };
@@ -169,6 +182,7 @@ export function createGithubClient(
           repo: payloadInput.repo ?? "",
           token,
           cache,
+          publicOnly,
           fetchImpl,
           logger: runLog,
         });
@@ -185,11 +199,10 @@ export function createGithubClient(
       }
     }
 
+    const includePrivate = !publicOnly && payloadInput.includePrivate;
+    const canPrivate = runCapabilities?.canPrivate === true;
     if (
-      decideIncludePrivate({
-        includePrivate: payloadInput.includePrivate,
-        canPrivate: capabilities.canPrivate,
-      }) === "fail_widget"
+      decideIncludePrivate({ includePrivate, canPrivate }) === "fail_widget"
     ) {
       throw new GithubClientError(
         "fail_widget",
@@ -202,8 +215,9 @@ export function createGithubClient(
         login,
         token,
         cache,
-        includePrivate: payloadInput.includePrivate,
-        canPrivate: capabilities.canPrivate,
+        publicOnly,
+        includePrivate,
+        canPrivate,
         includeForks: payloadInput.includeForks,
         includeArchived: payloadInput.includeArchived,
         fetchImpl,
@@ -214,6 +228,7 @@ export function createGithubClient(
           repositoryIds: crawl.repositoryIds,
           token,
           cache,
+          publicOnly,
           fetchImpl,
           logger,
         }),
@@ -221,17 +236,19 @@ export function createGithubClient(
           login,
           token,
           cache,
-          canContributions: capabilities.canContributions,
+          canContributions: runCapabilities?.canContributions === true,
           fetchImpl,
           logger,
         }),
-        fetchGithubExtraEndpoints({
-          login,
-          token,
-          cache,
-          fetchImpl,
-          logger,
-        }),
+        publicOnly
+          ? {}
+          : fetchGithubExtraEndpoints({
+              login,
+              token,
+              cache,
+              fetchImpl,
+              logger,
+            }),
       ]);
       return calendar === undefined
         ? { ...crawl, languages, ...extra }
@@ -250,23 +267,12 @@ export function createGithubClient(
     }
   }
 
-  async function ensureProbe(): Promise<GithubProbeResult> {
-    if (probe != null) {
-      return probe;
-    }
-    if (probeInFlight != null) {
-      return probeInFlight;
-    }
-    probeInFlight = cache.rest(
+  function ensureProbe(): Promise<GithubProbeResult> {
+    probe ??= cache.rest(
       { method: "GET", url: GITHUB_PROBE_URL, params: {} },
       () => fetchIdentityProbe({ token, fetchImpl }),
     );
-    try {
-      probe = await probeInFlight;
-      return probe;
-    } finally {
-      probeInFlight = undefined;
-    }
+    return probe;
   }
 }
 

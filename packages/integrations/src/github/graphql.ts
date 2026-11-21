@@ -27,10 +27,11 @@ export type { GithubContributionCalendar, GithubLanguageBytes };
 export const GITHUB_GRAPHQL_URL = `${GITHUB_API_ORIGIN}/graphql`;
 export const GITHUB_GRAPHQL_NODE_BATCH = 100;
 
-export const LANGUAGES_NODES_QUERY = `query Languages($ids: [ID!]!) {
+function languagesNodesQuery(fields: string): string {
+  return `query Languages($ids: [ID!]!) {
   nodes(ids: $ids) {
     ... on Repository {
-      id
+      id${fields}
       languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
         edges { size node { name color id } }
         pageInfo { hasNextPage endCursor }
@@ -39,6 +40,11 @@ export const LANGUAGES_NODES_QUERY = `query Languages($ids: [ID!]!) {
   }
   rateLimit { cost remaining }
 }`;
+}
+
+export const LANGUAGES_NODES_QUERY = languagesNodesQuery("");
+export const PUBLIC_LANGUAGES_NODES_QUERY =
+  languagesNodesQuery("\n      visibility");
 
 export const CONTRIBUTIONS_QUERY = `query Contributions($login: String!) {
   user(login: $login) {
@@ -79,6 +85,7 @@ export async function fetchRepositoryLanguages(input: {
   repositoryIds: readonly string[];
   token: string | undefined | null;
   cache: GithubRequestCache;
+  publicOnly?: boolean;
   fetchImpl?: GithubGraphqlFetch;
   logger?: RateLimitLogger;
 }): Promise<readonly GithubLanguageBytes[]> {
@@ -88,6 +95,9 @@ export async function fetchRepositoryLanguages(input: {
   }
   const token = input.token.trim();
   const fetchImpl = input.fetchImpl ?? fetch;
+  const query = input.publicOnly
+    ? PUBLIC_LANGUAGES_NODES_QUERY
+    : LANGUAGES_NODES_QUERY;
   const totals = new Map<string, GithubLanguageAccumulator>();
 
   for (
@@ -100,15 +110,38 @@ export async function fetchRepositoryLanguages(input: {
       cache: input.cache,
       token,
       fetchImpl,
-      query: LANGUAGES_NODES_QUERY,
+      query,
       variables: { ids },
       operation: "languages",
       logger: input.logger,
     });
-    mergeGithubLanguageBytes(totals, body);
+    mergeGithubLanguageBytes(
+      totals,
+      input.publicOnly ? publicLanguageNodes(body, ids) : body,
+    );
   }
 
   return languageBytesFromTotals(totals);
+}
+
+function publicLanguageNodes(body: unknown, ids: readonly string[]): unknown {
+  const nodes = asRecord(asRecord(body)?.data)?.nodes;
+  if (!Array.isArray(nodes)) {
+    return undefined;
+  }
+  const requestedIds = new Set(ids);
+  return {
+    data: {
+      nodes: nodes.filter((value: unknown) => {
+        const node = asRecord(value);
+        return (
+          node?.visibility === "PUBLIC" &&
+          typeof node.id === "string" &&
+          requestedIds.has(node.id)
+        );
+      }),
+    },
+  };
 }
 
 export async function fetchContributionCalendar(input: {

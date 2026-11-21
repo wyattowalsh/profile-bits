@@ -17,6 +17,7 @@ import {
   CONTRIBUTIONS_QUERY,
   GITHUB_GRAPHQL_NODE_BATCH,
   LANGUAGES_NODES_QUERY,
+  PUBLIC_LANGUAGES_NODES_QUERY,
 } from "./graphql.js";
 import { classifyGithubRateLimit } from "./rate-limit.js";
 import { GITHUB_API_ORIGIN, type GithubRestFetch } from "./rest.js";
@@ -210,8 +211,8 @@ function mockGraphqlOk(init?: RequestInit): Response {
 }
 
 function graphqlCalls(
-  calls: readonly [URL, RequestInit | undefined][],
-): [URL, RequestInit | undefined][] {
+  calls: readonly Parameters<GithubRestFetch>[],
+): Parameters<GithubRestFetch>[] {
   return calls.filter(([input]) => pathnameOf(input) === "/graphql");
 }
 
@@ -286,6 +287,16 @@ describe("createGithubClient", () => {
       cache: new GithubRequestCache(),
     });
     expect(fetchImpl).not.toHaveBeenCalled();
+
+    await expect(client.probeCapabilities()).resolves.toMatchObject({
+      canPrivate: true,
+      canContributions: true,
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    await expect(client.probeCapabilities(HUBOT)).resolves.toMatchObject({
+      canPrivate: false,
+      canContributions: false,
+    });
 
     const first = await client.loadPayload(payloadInput());
     const second = await client.fetchPayload(
@@ -576,6 +587,77 @@ describe("createGithubClient", () => {
     expect(paths).toContain("/user");
     expect(paths).toContain("/graphql");
     expect(paths.some((path) => path.includes("/languages"))).toBe(false);
+  });
+
+  it("limits public-only aggregates to proven public repositories and language nodes", async () => {
+    const fetchImpl = mockFetch(async (input, init) => {
+      expect(authorization(init)).toBe(`Bearer ${PAT}`);
+      const path = pathnameOf(input);
+      if (path === `/users/${OCTOCAT}`) {
+        return jsonResponse(200, octocatUser());
+      }
+      if (path === `/users/${OCTOCAT}/repos` || path === "/user/repos") {
+        return jsonResponse(200, [
+          { ...repo(1), visibility: "public" },
+          { ...repo(2), private: true, visibility: "private" },
+          { ...repo(3), visibility: "internal" },
+          { ...repo(4), private: undefined },
+          { ...repo(5), visibility: "public" },
+          { ...repo(6), visibility: "public" },
+        ]);
+      }
+      if (path === "/graphql") {
+        const { query } = parseGraphqlBody(init);
+        expect(query).toBe(PUBLIC_LANGUAGES_NODES_QUERY);
+        expect(query).toContain("visibility");
+        const languages = {
+          edges: [{ size: 1, node: { name: "TypeScript" } }],
+        };
+        return jsonResponse(200, {
+          data: {
+            nodes: [
+              { id: "R_1", visibility: "PUBLIC", languages },
+              { id: "R_5", visibility: "PRIVATE", languages },
+              { id: "R_6", languages },
+              { id: "unsolicited", visibility: "PUBLIC", languages },
+            ],
+            rateLimit: { cost: 1, remaining: 5000 },
+          },
+        });
+      }
+      return jsonResponse(404, { message: "Not Found" });
+    });
+    const client = createGithubClient({
+      token: PAT,
+      configuredUser: OCTOCAT,
+      fetch: fetchImpl,
+      publicOnly: true,
+    });
+
+    const payload = await client.loadPayload(
+      payloadInput({ includePrivate: true }),
+    );
+
+    expect(payload.repositoryIds).toEqual(["R_1", "R_5", "R_6"]);
+    expect(payload.languages).toEqual([{ name: "TypeScript", bytes: 1 }]);
+    expect(payload).not.toHaveProperty("calendar");
+    expect(payload).not.toHaveProperty("contributions");
+    expect(payload).not.toHaveProperty("pinnedItems");
+    expect(fetchImpl.mock.calls.map(([url]) => pathnameOf(url))).toEqual([
+      `/users/${OCTOCAT}`,
+      `/users/${OCTOCAT}/repos`,
+      "/graphql",
+    ]);
+    expect(
+      graphqlCalls(fetchImpl.mock.calls).map(([, init]) =>
+        parseGraphqlBody(init),
+      ),
+    ).toEqual([
+      {
+        query: PUBLIC_LANGUAGES_NODES_QUERY,
+        variables: { ids: ["R_1", "R_5", "R_6"] },
+      },
+    ]);
   });
 
   it("maps crawl 404 to fail_widget from rest/rate-limit", async () => {

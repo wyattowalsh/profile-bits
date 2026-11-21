@@ -123,7 +123,6 @@ function publicClient(
   overrides: Partial<PreviewGithubClient> = {},
 ): PreviewGithubClient {
   return {
-    capabilities: { canPrivate: false },
     loadPayload: vi.fn(async () => ({ login: "octocat" })),
     ...overrides,
   };
@@ -210,7 +209,7 @@ describe("renderPreview", () => {
     assertNoUnauthGithub(fetchMock);
   });
 
-  it("include_private without canPrivate fails that widget", async () => {
+  it("ignores private stats flags even when called directly", async () => {
     vi.stubEnv("GITHUB_APP", "ghs_preview_test");
     const loadPayload = vi.fn(async () => ({ login: "octocat" }));
     const createGithubClient = vi.fn(async () => publicClient({ loadPayload }));
@@ -223,9 +222,12 @@ describe("renderPreview", () => {
     });
 
     expect(result.provenance).toBe("live");
-    expect(result.files).toEqual([]);
+    expect(result.files.map((file) => file.id)).toEqual(["stats"]);
     expect(loadPayload).toHaveBeenCalledOnce();
-    expect(renderStill).not.toHaveBeenCalled();
+    expect(loadPayload).toHaveBeenCalledWith(
+      expect.objectContaining({ widget: "stats", includePrivate: false }),
+    );
+    expect(renderStill).toHaveBeenCalledOnce();
     expect(createGithubClient).toHaveBeenCalledOnce();
     expect(createGithubClient).toHaveBeenCalledWith(
       "ghs_preview_test",
@@ -234,7 +236,7 @@ describe("renderPreview", () => {
     assertNoUnauthGithub(fetchMock);
   });
 
-  it("include_private without canPrivate fails languages and still renders demo", async () => {
+  it("ignores private languages flags while rendering the public pack", async () => {
     vi.stubEnv("GITHUB_APP", "ghs_preview_test");
     const loadPayload = vi.fn(async () => ({ login: "octocat" }));
     const request: PreviewRequest = {
@@ -252,18 +254,17 @@ describe("renderPreview", () => {
     const result = await renderPreview(request, {
       now: () => FIXED_NOW,
       createGithubClient: async () => publicClient({ loadPayload }),
-      renderStill: async (input) =>
-        input.widget === "demo" ? STILL_BYTES : STILL_BYTES,
+      renderStill: async () => STILL_BYTES,
     });
 
-    expect(result.files.map((file) => file.id)).toEqual(["demo", "stats"]);
-    expect(result.files.some((file) => file.id === "languages")).toBe(false);
-    expect(loadPayload).toHaveBeenCalledTimes(2);
+    expect(result.files.map((file) => file.id)).toEqual([
+      "demo",
+      "stats",
+      "languages",
+    ]);
+    expect(loadPayload).toHaveBeenCalledOnce();
     expect(loadPayload).toHaveBeenCalledWith(
       expect.objectContaining({ widget: "stats", includePrivate: false }),
-    );
-    expect(loadPayload).toHaveBeenCalledWith(
-      expect.objectContaining({ widget: "languages", includePrivate: true }),
     );
     assertNoUnauthGithub(fetchMock);
   });
@@ -347,7 +348,7 @@ describe("renderPreview", () => {
     assertNoUnauthGithub(fetchMock);
   });
 
-  it("missing T111e client falls back to fixtures without unauth HTTP", async () => {
+  it("missing GitHub client falls back to fixtures without unauth HTTP", async () => {
     vi.stubEnv("GITHUB_APP", "ghs_preview_test");
     fixtures.loadPreviewFixtures.mockResolvedValue([FIXTURE_FILE]);
 
@@ -495,17 +496,14 @@ describe("renderPreview", () => {
     vi.stubEnv("GITHUB_APP", "ghs_preview_test");
     fixtures.loadPreviewFixtures.mockResolvedValue([FIXTURE_FILE]);
     const loadPayload = vi.fn(async () => {
-      throw Object.assign(new Error("include_private requires canPrivate"), {
+      throw Object.assign(new Error("GitHub widget unavailable"), {
         outcome: "fail_widget",
       });
     });
 
     const result = await renderPreview(PRIVATE_STATS_REQUEST, {
       now: () => FIXED_NOW,
-      createGithubClient: async () => ({
-        capabilities: { canPrivate: true },
-        loadPayload,
-      }),
+      createGithubClient: async () => publicClient({ loadPayload }),
       renderStill: async () => STILL_BYTES,
     });
 
@@ -514,14 +512,10 @@ describe("renderPreview", () => {
     expect(fixtures.loadPreviewFixtures).not.toHaveBeenCalled();
   });
 
-  it("include_private with user PAT and mismatched user fails the widget, not fixtures", async () => {
+  it("loads another user's stats with public scope even when the configured token is a PAT", async () => {
     vi.stubEnv("GITHUB_APP", "ghp_user_pat_not_a_secret");
     fixtures.loadPreviewFixtures.mockResolvedValue([FIXTURE_FILE]);
-    const loadPayload = vi.fn(async () => {
-      throw Object.assign(new Error("include_private requires canPrivate"), {
-        outcome: "fail_widget",
-      });
-    });
+    const loadPayload = vi.fn(async () => ({ login: "hubot" }));
     const createGithubClient = vi.fn(
       async (_token: string, configuredUser: string) => {
         expect(configuredUser).toBe("hubot");
@@ -543,11 +537,14 @@ describe("renderPreview", () => {
       "hubot",
     );
     expect(result.provenance).toBe("live");
-    expect(result.files).toEqual([]);
+    expect(result.files.map((file) => file.id)).toEqual(["stats"]);
+    expect(loadPayload).toHaveBeenCalledWith(
+      expect.objectContaining({ user: "hubot", includePrivate: false }),
+    );
     expect(fixtures.loadPreviewFixtures).not.toHaveBeenCalled();
   });
 
-  it("does not reuse include_private cache across token identities", async () => {
+  it("does not reuse the public pack cache across token identities", async () => {
     const payloadA = { login: "octocat", mark: "token-a" };
     const payloadB = { login: "octocat", mark: "token-b" };
     const loadA = vi.fn(async () => payloadA);
@@ -557,10 +554,7 @@ describe("renderPreview", () => {
     vi.stubEnv("GITHUB_APP", "ghs_token_a");
     await renderPreview(PRIVATE_STATS_REQUEST, {
       now: () => FIXED_NOW,
-      createGithubClient: async () => ({
-        capabilities: { canPrivate: true },
-        loadPayload: loadA,
-      }),
+      createGithubClient: async () => publicClient({ loadPayload: loadA }),
       renderStill: async (input) => {
         seen.push(input.payload);
         return STILL_BYTES;
@@ -570,10 +564,7 @@ describe("renderPreview", () => {
     vi.stubEnv("GITHUB_APP", "ghs_token_b");
     await renderPreview(PRIVATE_STATS_REQUEST, {
       now: () => FIXED_NOW,
-      createGithubClient: async () => ({
-        capabilities: { canPrivate: true },
-        loadPayload: loadB,
-      }),
+      createGithubClient: async () => publicClient({ loadPayload: loadB }),
       renderStill: async (input) => {
         seen.push(input.payload);
         return STILL_BYTES;
@@ -696,7 +687,7 @@ describe("renderPreview", () => {
     expect(source).not.toContain("/api/preview");
     expect(source).not.toMatch(/https?:\/\//);
     expect(source).toContain("loadPreviewFixtures");
-    expect(source).toContain("decideIncludePrivate");
+    expect(source).toContain("publicOnly: true");
     expect(source).toContain("isMissingToken");
     expect(source).toContain("classifyGithubHttp");
     expect(source).toContain("usesGithubIntegration");
@@ -781,6 +772,49 @@ describe("renderPreview", () => {
     assertNoUnauthGithub(fetchMock);
   });
 
+  it("renders a public repository and skips it once the same installation sees it as private", async () => {
+    vi.stubEnv("GITHUB_APP", "ghs_preview_test");
+    let visibility = "public";
+    fetchMock.mockImplementation(async (input: URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("Authorization")).toBe(
+        "Bearer ghs_preview_test",
+      );
+      if (input.pathname === "/repos/octocat/Hello-World") {
+        return Response.json({
+          name: "Hello-World",
+          full_name: "octocat/Hello-World",
+          private: visibility !== "public",
+          visibility,
+          description: `${visibility} metadata fixture`,
+        });
+      }
+      throw new Error(`Unexpected GitHub path: ${input.pathname}`);
+    });
+    const renderStill = vi.fn(async () => STILL_BYTES);
+
+    const publicResult = await renderPreview(REPO_REQUEST, { renderStill });
+    expect(publicResult.provenance).toBe("live");
+    expect(publicResult.files.map((file) => file.id)).toEqual(["repo"]);
+    expect(renderStill).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          repository: expect.objectContaining({
+            description: "public metadata fixture",
+          }),
+        }),
+      }),
+    );
+
+    visibility = "private";
+    const privateResult = await renderPreview(REPO_REQUEST, { renderStill });
+    expect(privateResult.files).toEqual([]);
+    expect(renderStill).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls.map(([url]) => url.pathname)).toEqual([
+      "/repos/octocat/Hello-World",
+      "/repos/octocat/Hello-World",
+    ]);
+  });
+
   it("maps fixture repos[0] Hello-World onto payload.repository", async () => {
     fixtures.loadPreviewFixtures.mockResolvedValue({
       repos: [HELLO_WORLD_REPO, { name: "Spoon-Knife" }],
@@ -856,7 +890,7 @@ describe("renderPreview", () => {
     expect(result.files[0]?.filename).toBe("repo.webp");
   });
 
-  it("maps loadPayload repos[0] onto repository when omitted", async () => {
+  it("keeps fixture-only repository promotion out of live payloads", async () => {
     vi.stubEnv("GITHUB_APP", "ghs_preview_test");
     const loadPayload = vi.fn(async () => ({
       repos: [HELLO_WORLD_REPO],
@@ -875,7 +909,6 @@ describe("renderPreview", () => {
     expect(seen).toEqual([
       {
         repos: [HELLO_WORLD_REPO],
-        repository: HELLO_WORLD_REPO,
       },
     ]);
     assertNoUnauthGithub(fetchMock);
