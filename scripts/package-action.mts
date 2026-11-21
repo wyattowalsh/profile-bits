@@ -4,13 +4,11 @@
  * ncc (`@vercel/ncc@0.45.0`, catalog-pinned on `@profile-bits/action`) compiles
  * `packages/action/src/main.ts` to `dist/index.js` (`action.yml` `main`).
  *
- * `--external @takumi-rs/core` and `--external @takumi-rs/wasm` leave those
- * loaders as runtime requires so ncc never inlines a `.node` addon. After the
- * compile, this script copies:
+ * ncc externals leave the Takumi loaders at runtime so ncc never inlines
+ * a `.node` addon. After the compile, this script copies:
  *
- * - linux-x64-gnu `core.linux-x64-gnu.node` to the paths `@takumi-rs/core`'s
- *   loader tries (`../core.linux-x64-gnu.node` from `dist/export.cjs`, and
- *   `@takumi-rs/core-linux-x64-gnu/core.linux-x64-gnu.node`)
+ * - one linux-x64-gnu `core.linux-x64-gnu.node` in the platform-specific
+ *   package, which `@takumi-rs/core` resolves after trying a local binding
  * - `takumi_wasm_bg.wasm` to `@takumi-rs/wasm/pkg/` (bundler `node.cjs` reads
  *   `../pkg/takumi_wasm_bg.wasm`)
  *
@@ -51,7 +49,11 @@ export const WASM_PACKAGE = "@takumi-rs/wasm";
 export const WASM_FILENAME = "takumi_wasm_bg.wasm";
 export const CORE_PACKAGE = "@takumi-rs/core";
 export const HELPERS_PACKAGE = "@takumi-rs/helpers";
-export const NCC_EXTERNALS = [CORE_PACKAGE, WASM_PACKAGE] as const;
+export const NCC_EXTERNALS = [
+  CORE_PACKAGE,
+  WASM_PACKAGE,
+  `${WASM_PACKAGE}/node`,
+] as const;
 
 const USAGE = `Usage: package-action [--dry-run]
 
@@ -59,7 +61,7 @@ Bundle packages/action/src/main.ts with ncc (@vercel/ncc@${NCC_PIN} from
 @profile-bits/action) to dist/index.js.
 
   ncc build ${ACTION_ENTRY} -o ${DIST_DIRNAME} \\
-    --external ${CORE_PACKAGE} --external ${WASM_PACKAGE}
+    ${NCC_EXTERNALS.map((name) => `--external ${name}`).join(" ")}
 
 Then copy ${GNU_NODE_FILENAME} and ${WASM_FILENAME} into dist/ at the
 paths the Takumi loaders require. WASM is a shipped fallback. Never inline
@@ -207,7 +209,7 @@ export function resolvePlan(cwd: string): PackagePlan {
     throw new Error(`gnu native addon missing: ${gnuNode}`);
   }
 
-  const copies = buildCopyPlan(distDir, packages, gnuRoot, gnuNode, wasmFile);
+  const copies = buildCopyPlan(distDir, packages, gnuRoot, wasmFile);
 
   return {
     ncc,
@@ -219,10 +221,7 @@ export function resolvePlan(cwd: string): PackagePlan {
       entry,
       "-o",
       distDir,
-      "--external",
-      CORE_PACKAGE,
-      "--external",
-      WASM_PACKAGE,
+      ...NCC_EXTERNALS.flatMap((name) => ["--external", name]),
       "--transpile-only",
       "--no-cache",
     ],
@@ -238,7 +237,6 @@ function buildCopyPlan(
   distDir: string,
   packages: PackagePlan["packages"],
   gnuRoot: string | undefined,
-  gnuNode: string | undefined,
   wasmFile: string,
 ): CopyPlan[] {
   const copies: CopyPlan[] = [
@@ -266,21 +264,9 @@ function buildCopyPlan(
     },
   ];
 
-  if (gnuRoot !== undefined && gnuNode !== undefined) {
+  if (gnuRoot !== undefined) {
     const gnuDest = join(distDir, "node_modules", ...GNU_PACKAGE.split("/"));
-    copies.push(
-      { from: gnuRoot, to: gnuDest },
-      { from: gnuNode, to: join(gnuDest, GNU_NODE_FILENAME) },
-      {
-        from: gnuNode,
-        to: join(
-          distDir,
-          "node_modules",
-          ...CORE_PACKAGE.split("/"),
-          GNU_NODE_FILENAME,
-        ),
-      },
-    );
+    copies.push({ from: gnuRoot, to: gnuDest });
   }
 
   return copies;
@@ -330,17 +316,6 @@ async function copyLoaderGraph(plan: PackagePlan): Promise<void> {
 
   const gnuDest = packageDest(plan.distDir, GNU_PACKAGE);
   await copyPackageTree(plan.gnuRoot, gnuDest);
-  await mkdir(
-    dirname(join(packageDest(plan.distDir, CORE_PACKAGE), GNU_NODE_FILENAME)),
-    {
-      recursive: true,
-    },
-  );
-  await copyFile(
-    plan.gnuNode,
-    join(packageDest(plan.distDir, CORE_PACKAGE), GNU_NODE_FILENAME),
-  );
-  await copyFile(plan.gnuNode, join(gnuDest, GNU_NODE_FILENAME));
 
   const wasmDest = join(
     packageDest(plan.distDir, WASM_PACKAGE),
@@ -392,10 +367,7 @@ async function stripUnexpectedNodeAddons(
 }
 
 function allowedNodeAddons(distDir: string): Set<string> {
-  return new Set([
-    join(packageDest(distDir, GNU_PACKAGE), GNU_NODE_FILENAME),
-    join(packageDest(distDir, CORE_PACKAGE), GNU_NODE_FILENAME),
-  ]);
+  return new Set([join(packageDest(distDir, GNU_PACKAGE), GNU_NODE_FILENAME)]);
 }
 
 async function listNodeAddons(dir: string): Promise<string[]> {
