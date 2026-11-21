@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CHANGE = join(ROOT, "openspec/changes/widen-http");
+const CHANGE = join(
+  ROOT,
+  "openspec/changes/archive/2026-11-16-widen-http",
+);
 const SHIELDCN_NPM = join(
   ROOT,
   "packages/integrations/src/http/fixtures/chips/shieldcn/npm.json",
@@ -21,8 +24,9 @@ function readChange(relativePath: string): string {
 }
 
 describe("OpenSpec change widen-http", () => {
-  it("keeps the change in openspec/changes/ (not archived, not a new docs id)", () => {
+  it("keeps the archived change and does not add a widen-http main spec", () => {
     expect(existsSync(join(CHANGE, ".openspec.yaml"))).toBe(true);
+    expect(existsSync(join(ROOT, "openspec/changes/widen-http"))).toBe(false);
     expect(
       existsSync(
         join(

@@ -20,7 +20,7 @@ The Frozen 11 bit names MUST remain `Theme`, `Frame`, `Stack`, `Row`, `Text`, `M
 - **THEN** it MUST NOT edit `packages/bits/src/{Theme,Frame,Stack,Row,Text,Muted,Stat,Bar,Chip,Avatar,Divider}.tsx`
 
 ### Requirement: Approved README-card primitives are Image Heatmap Board Icon Grid List Time
-The OpenSpec-approved 12th+ bit names MUST be exactly `Image`, `Heatmap`, `Board`, `Icon`, `Grid`, `List`, and `Time`. Each MUST land later at `packages/bits/src/<BitName>.tsx` with a named export and a `BIT_EXPORTS` entry. Ranking name Cover MUST map to `Image` and MUST NOT create `Cover.tsx` or a `Cover` export. This change MUST NOT invent extra first-party bit names beyond those seven plus Frozen 11.
+The OpenSpec-approved README-card bit names MUST be exactly `Image`, `Heatmap`, `Board`, `Icon`, `Grid`, `List`, and `Time`. Each MUST exist at `packages/bits/src/<BitName>.tsx` with a named export and a `BIT_EXPORTS` entry. Ranking name Cover MUST map to `Image` and MUST NOT create `Cover.tsx` or a `Cover` export. Later independently approved bits MAY also appear in `BIT_EXPORTS`.
 
 #### Scenario: Seven names are approved
 - **WHEN** Wave 3 asks `author-bit` for a README-card primitive
@@ -30,9 +30,9 @@ The OpenSpec-approved 12th+ bit names MUST be exactly `Image`, `Heatmap`, `Board
 - **WHEN** a ranking or pack plan says Cover for album or game art
 - **THEN** the bit MUST be `Image` and MUST NOT add a `Cover` export
 
-#### Scenario: No extra first-party bit names
+#### Scenario: Later approved bits can coexist
 - **WHEN** this change lands
-- **THEN** it MUST NOT approve bit names other than Frozen 11 plus Image, Heatmap, Board, Icon, Grid, List, and Time
+- **THEN** it MUST approve only the stated README-card names, and independently approved useful bits MAY remain in the barrel
 
 ### Requirement: Image is rectangular cover art
 `Image` MUST render rectangular cover art via `img` (album, game, or similar). It MUST NOT use Avatar’s circle crop (`borderRadius: size / 2` as the default shape). It MUST be Takumi-safe (`img` plus `tw` / `style` / `className` only).
@@ -112,13 +112,13 @@ Bits MUST use `div` / `span` / `img` plus `tw` / `style` / `className` only. Bit
 - **WHEN** this change lands
 - **THEN** the system MUST NOT add `plugin_<plugin>_<widget>_<option>` inputs and MUST NOT append `FIRST_PARTY_PLUGIN_IDS`, `FIRST_PARTY_WIDGET_IDS`, or `FIRST_PARTY_INTEGRATION_IDS`
 
-### Requirement: This change does not land bit sources
-W3-B-01 MUST be the OpenSpec contract only. It MUST NOT write `packages/bits/src/{Image,Heatmap,Board,Icon,Grid,List,Time}.tsx`, MUST NOT edit `packages/bits/src/index.ts` `BIT_EXPORTS`, MUST NOT edit DESIGN.md, and MUST NOT add `/generate/bits` samples. Later nodes MUST copy `Bit.template` per approved name (W3-B-02…08), then barrel (W3-B-09), then docs samples (W3-B-10).
+### Requirement: Approved README-card sources are exported
+`packages/bits/src/{Image,Heatmap,Board,Icon,Grid,List,Time}.tsx` MUST exist. `BIT_EXPORTS` MUST include those seven names after Frozen 11. `Cover.tsx` MUST NOT exist. Dialog, Toast, Popover, Dropdown, and Command MUST NOT exist as bit sources.
 
-#### Scenario: W3-B-01 does not create Image.tsx
-- **WHEN** this OpenSpec change is written
-- **THEN** `packages/bits/src/Image.tsx` MUST NOT exist yet
+#### Scenario: Seven sources exist
+- **WHEN** the bits barrel is read
+- **THEN** `Image`, `Heatmap`, `Board`, `Icon`, `Grid`, `List`, and `Time` MUST be in `BIT_EXPORTS` and each corresponding source file MUST exist
 
-#### Scenario: Barrel and docs samples wait
-- **WHEN** this OpenSpec change is written
-- **THEN** `BIT_EXPORTS` MUST still be Frozen 11 only and `/generate/bits` MUST NOT gain the seven samples from this node
+#### Scenario: Cover and overlays stay absent
+- **WHEN** the bits directory is listed
+- **THEN** `Cover.tsx`, `Dialog.tsx`, `Toast.tsx`, `Popover.tsx`, `Dropdown.tsx`, and `Command.tsx` MUST NOT exist

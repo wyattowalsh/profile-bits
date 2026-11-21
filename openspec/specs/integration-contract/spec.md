@@ -355,7 +355,6 @@ Http fetch MUST use https only. Redirects MUST use `redirect: "manual"` semantic
 - **THEN** GET MUST use DNS-pinned `https.request` and MUST NOT call `globalThis.fetch`
 
 ### Requirement: http HTTP skip and fail matrix
-
 Http HTTP outcomes MUST follow this matrix. Fail-after-backoff for http MUST retry with backoff then **fail the widget** (not `fail_job` / `fail_run`). A single json 429 or 5xx MUST NOT fail github widgets or the whole job unless json is the only enabled widget (see plugin-contract http-only non-render).
 
 | Outcome | Terminal |
@@ -403,7 +402,6 @@ Backoff MUST be 3 attempts at 200/400/800ms, honoring `Retry-After` capped at 10
 - **THEN** fetch MUST have cached the full JSON value and the json widget MUST fail without dropping the dump
 
 ### Requirement: Chips reuse integration http with no new integration id
-
 Widget `chips` MUST declare integration `http` only. The system MUST NOT add first-party integration ids `shieldcn` or `shields`. First-party integration ids MAY also include `spotify`, `leetcode`, `chesscom`, `lichess`, and `steam`. Chips MUST GET JSON through the existing shared http client (one instance per Action, playground, or generate preview run). Auth MUST remain `optional` on integration `http`. Chips MUST NOT introduce a second HTTP client, MUST NOT import octokit from the http module, and MUST NOT add a new thin Action token input. N types MUST expand to N https GET JSON requests that share the existing run-scoped cache and single-flight, issued concurrently (`Promise.all`). Those GETs MUST cache the raw parsed JSON dump and MUST NOT normalize to `{ label, message, color? }` at fetch. Widget-side readers MUST map `message = message ?? value` after the cache. Flattened `plugin_<plugin>_<widget>_<option>` Action inputs MUST NOT be added.
 
 #### Scenario: chips uses integration http only
@@ -423,7 +421,6 @@ Widget `chips` MUST declare integration `http` only. The system MUST NOT add fir
 - **THEN** the cached bodies MUST be the parsed JSON dumps and MUST NOT be `{ label, message, color? }` records produced at fetch
 
 ### Requirement: Closed chips preset expander and origin allowlist
-
 A preset expander under the existing http integration MUST map `(preset, type, user, repo, package, workflow)` to a single https URL. One chips widget MUST use exactly one preset. The expander MUST emit **only** these origins: `https://shieldcn.dev` and `https://img.shields.io`. The origin allowlist MUST apply **in addition to** existing http SSRF checks (https, DNS pin, no private redirects, 1 MiB cap). The expander MUST reject `http://`, `www` hosts, `shields.io` without the `img` subdomain, and any other host.
 
 `repo` containing `/` MUST split `owner/repo`; otherwise owner MUST be Action `user` and the repo name MUST be the short `repo` value. Missing package or owner after that expand MUST fail the widget (parse MAY omit those fields). `workflow` MUST default to `ci.yml` and MUST be used only for shields `ci`.
@@ -480,13 +477,13 @@ Live JSON shapes the expander MUST accept: shieldcn npm `{ label, value, link }`
 - **WHEN** a chips widget is expanded
 - **THEN** the URLs MUST NOT include `/badge/dynamic/json`, `/https/{hostname}`, `/memo`, discord, reddit, nba, or views
 
-#### Scenario: shieldcn value maps to message
-- **WHEN** the JSON body is `{ "label": "npm", "value": "19.0.0", "link": "https://example.com" }` with no color
-- **THEN** the cached dump MUST retain `label`, `value`, and `link`; widget-side normalize MUST yield message `19.0.0`, MUST ignore `link` as chrome, and MUST omit color so render uses theme accent
-
 #### Scenario: shieldcn cache keeps value and link
 - **WHEN** the JSON body is `{ "label": "npm", "value": "19.0.0", "link": "https://example.com" }` with no color
 - **THEN** the cached dump MUST retain `label`, `value`, and `link` and MUST NOT drop `link` at fetch
+
+#### Scenario: shieldcn value maps to message
+- **WHEN** the JSON body is `{ "label": "npm", "value": "19.0.0", "link": "https://example.com" }` with no color
+- **THEN** the cached dump MUST retain `label`, `value`, and `link`; widget-side normalize MUST yield message `19.0.0`, MUST ignore `link` as chrome, and MUST omit color so render uses theme accent
 
 ### Requirement: Chips expander uses exact path identity
 The closed chips preset expander MUST reject whole-segment `""`, `.`, and `..` on package, owner, and repo name. Workflow MUST reject values that are exactly `.` or `..`. Scoped npm `@scope/name` MUST remain valid: one path segment, or two segments whose first matches `@[^/]+`. Names that contain dots other than a whole-segment `.` or `..`, including `next.js` and `ci.yml`, MUST remain valid.

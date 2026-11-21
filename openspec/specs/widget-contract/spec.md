@@ -141,7 +141,6 @@ Widget `feed` MUST use integration `rss` only. Options MUST be: `filename` (defa
 - **THEN** the Action MUST NOT declare `plugin_rss_feed_url` or any `plugin_rss_feed_*` input
 
 ### Requirement: Frozen json widget options
-
 Widget `json` MUST use integration `http` only. Options MUST be: `filename` (default `json`); `url` (required; https only); `headers` (optional string record; forbidden names `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, and names matching `/token/i`; forbidden values matching `/^(Bearer|token|Basic)\s/i`); `jmespath` (default `@`); `timeout_ms` (integer 1–20000, default 10000); `method` MUST be `GET` only; `animate` bool default false. The widget MUST bind to exactly one Takumi template. Card size MUST be 480×160. Default format MUST be svg (baked still: no `<style>`, `@keyframes`, SMIL, or `foreignObject`). Theme tokens MUST be limited to `bg`, `card`, `text`, `muted`, `accent`, `border`, and `font`. The widget MUST consume the cached http JSON payload (the full parsed JSON value) and MUST NOT perform HTTP itself. `jmespath` MUST run in the widget as a reader on that dump and MUST NOT drop keys at fetch. Object keys MUST truncate to 16 characters and values to 48 characters, with at most 3 object rows, at render only. The muted hostname label MUST be the URL hostname or `"JSON"` when no hostname is available. `animate` MUST be plumbed; gif/apng motion for `json` is not required. A skipped `json` widget MUST NOT write files (inherited skip-without-write).
 
 #### Scenario: Json defaults
@@ -232,7 +231,6 @@ Chips render from the injected http client MUST accept an optional theme on the 
 - **THEN** the two SVG strings MUST differ
 
 ### Requirement: Frozen chips widget options
-
 Widget `chips` MUST use integration `http` only. Options MUST be: `filename` (default `chips`); `preset` (`shieldcn` or `shields`; required; one preset per widget); `types` (list of `npm`, `stars`, `forks`, `license`, `release`, `issues`, `prs`, `ci`; min 1, max 8; duplicates MUST be removed while preserving first-seen order); optional `package`; optional `repo`; optional `workflow` (default `ci.yml`, used for shields `ci` only); `timeout_ms` (integer 1–20000, default 10000); `animate` bool default false. Yaml MUST NOT accept `url`, `headers`, `method`, or `bits` on chips. Parse MUST allow omitting `package`, `repo`, and `workflow`. Missing package or owner after expand (Action `user` as owner when `repo` has no `/`) MUST fail the widget, not parse. Unknown preset or type MUST fail parse. Empty `types` MUST fail parse. Extra keys MUST fail parse.
 
 The widget MUST bind to exactly one Takumi template. Card size MUST be 480×160. Default format MUST be svg (baked still: no `<style>`, `@keyframes`, SMIL, or `foreignObject`). Theme tokens MUST be limited to `bg`, `card`, `text`, `muted`, `accent`, `border`, and `font`. The template MUST render a wrapping row of horizontal split Chips (`label` + `message` + `messageColor`). The widget MUST NOT wrap `Stat` for this chrome. Children-only Chip MUST remain valid for github stats. The widget MUST consume the cached raw badge JSON dump (`label`, `message`, `color`, `name`, `value`, `link` when present) and MUST NOT perform HTTP itself. A widget-side reader MUST map `message = message ?? value` to `{ label, message, color? }` for the template. A load helper in the widget folder MUST call the injected http client with per-request auth `none`; the template MUST have fetch none. `animate` MUST be plumbed; gif/apng motion for `chips` is not required. A skipped `chips` widget MUST NOT write files (inherited skip-without-write).
@@ -266,7 +264,6 @@ The widget MUST bind to exactly one Takumi template. Card size MUST be 480×160.
 - **THEN** the cached dump MUST retain `value` and `link`; the widget reader MUST yield message `19.0.0` for render and MUST NOT treat `link` as a per-chip URL
 
 ### Requirement: chips Chip row, color, and empty card
-
 Each successful chip MUST render as a horizontal split Chip: muted label half plus message half. Message color MUST come from a closed named map `brightgreen`, `green`, `yellowgreen`, `yellow`, `orange`, `red`, `blue`, `lightgrey`, `success`, `important`, `critical`, `informational`, `inactive`, or from `#rgb` / `#rrggbb`. Any other color string, and a missing color, MUST use theme `accent`. Color MUST be applied with inline style only. The widget MUST ignore `link` and `href` at render. Those keys MUST remain on the cached dump when present. Empty after a successful fetch/normalize list (zero chips) MUST render a “No data” card and MUST NOT crash.
 
 #### Scenario: split Chip uses label and message
@@ -289,16 +286,15 @@ Each successful chip MUST render as a horizontal split Chip: muted label half pl
 - **WHEN** the JSON payload includes `link` or `href`
 - **THEN** the widget MUST still render the chip and MUST NOT treat those fields as required or as per-chip links
 
-#### Scenario: empty successful list renders No data
-- **WHEN** every type GET and normalize succeeds and the resulting chip list is empty
-- **THEN** the widget MUST render a “No data” card and MUST NOT crash
-
 #### Scenario: cache retains link while render ignores it
 - **WHEN** the cached dump includes `link` or `href`
 - **THEN** those keys MUST remain on the cached dump and the rendered chip MUST still ignore them as per-chip links
 
-### Requirement: chips fail_widget matrix and fetch none
+#### Scenario: empty successful list renders No data
+- **WHEN** every type GET and normalize succeeds and the resulting chip list is empty
+- **THEN** the widget MUST render a “No data” card and MUST NOT crash
 
+### Requirement: chips fail_widget matrix and fetch none
 Missing `message` after widget-side `message = message ?? value` MUST fail the widget. One type GET failure or normalize failure MUST fail the **entire** chips widget (`fail_widget`) with no partial card. Missing package or owner after expand MUST fail the widget. HTTP outcomes for each expanded URL MUST follow the existing http matrix (`fail_widget`, never github `fail_run`). Normalize MUST be a widget reader and MUST NOT run inside http fetch. The template MUST NOT call `fetch`. Tests MUST assert zero live network and MUST spy `globalThis.fetch` unused on the template.
 
 #### Scenario: missing message fails widget

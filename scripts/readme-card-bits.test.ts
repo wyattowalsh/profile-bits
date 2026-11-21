@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CHANGE = join(ROOT, "openspec/changes/readme-card-bits");
+const CHANGE = join(
+  ROOT,
+  "openspec/changes/archive/2026-11-16-readme-card-bits",
+);
 const BITS_SRC = join(ROOT, "packages/bits/src");
 
 const FROZEN_11 = [
@@ -40,17 +43,14 @@ function readChange(relativePath: string): string {
 }
 
 describe("OpenSpec change readme-card-bits", () => {
-  it("keeps the change in openspec/changes/ (not archived, not a new docs id)", () => {
+  it("archives the change and publishes bits-contract", () => {
     expect(existsSync(join(CHANGE, ".openspec.yaml"))).toBe(true);
-    expect(
-      existsSync(
-        join(
-          ROOT,
-          "openspec/changes/archive/2026-11-08-docs-full-catalog-playground",
-        ),
-      ),
-    ).toBe(true);
-    expect(existsSync(join(ROOT, "openspec/specs/bits-contract"))).toBe(false);
+    expect(existsSync(join(ROOT, "openspec/changes/readme-card-bits"))).toBe(
+      false,
+    );
+    expect(existsSync(join(ROOT, "openspec/specs/bits-contract/spec.md"))).toBe(
+      true,
+    );
     expect(existsSync(join(ROOT, "openspec/specs/readme-card-bits"))).toBe(
       false,
     );
@@ -125,7 +125,7 @@ describe("OpenSpec change readme-card-bits", () => {
     const barrel = readFileSync(join(BITS_SRC, "index.ts"), "utf8");
 
     expect(bits).toContain(
-      "### Requirement: This change does not land bit sources",
+      "### Requirement: Approved README-card sources are exported",
     );
     expect(existsSync(join(BITS_SRC, "Cover.tsx"))).toBe(false);
     for (const name of APPROVED) {
