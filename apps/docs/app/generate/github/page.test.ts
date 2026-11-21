@@ -43,6 +43,8 @@ describe("GET /generate/github", () => {
       "stats",
       "languages",
       "repo",
+      "top-repos",
+      "contributions",
     ]);
     expect(PREVIEW_WIDGET_IDS).not.toEqual(PREVIEW_GITHUB_WIDGET_IDS);
     expect(PREVIEW_GITHUB_WIDGET_IDS).not.toContain("chips");

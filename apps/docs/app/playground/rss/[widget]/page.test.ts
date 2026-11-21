@@ -44,10 +44,9 @@ describe("GET /playground/rss/[widget]", () => {
   });
 
   it("prerenders the registered rss widgets", () => {
-    expect(generateStaticParams().map((row) => row.widget)).toEqual([
-      ...PREVIEW_RSS_WIDGET_IDS,
-      "latest",
-    ]);
+    expect(generateStaticParams().map((row) => row.widget)).toEqual(
+      PREVIEW_RSS_WIDGET_IDS,
+    );
     expect(generateStaticParams().map((row) => row.widget)).not.toContain(
       "coding",
     );
@@ -80,14 +79,14 @@ describe("GET /playground/rss/[widget]", () => {
     }
   });
 
-  it("handles a candidate widget on the existing static pack path", async () => {
+  it("renders the newly supported widget on the existing static pack path", async () => {
     const widget = "latest";
     const page = await RssWidgetPlaygroundPage({
       params: Promise.resolve({ widget }),
     });
     const html = renderToStaticMarkup(page);
     expect(html).toContain(`data-href="/playground/rss/${widget}"`);
-    expect(html).not.toContain("data-primary-cta");
+    expect(html).toContain("data-primary-cta");
   });
 
   it("calls notFound for unknown widget ids", async () => {

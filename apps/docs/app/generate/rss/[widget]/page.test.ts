@@ -51,7 +51,9 @@ describe("GET /generate/rss/[widget]", () => {
   });
 
   it("generateStaticParams lists only rss widgets", () => {
-    expect(generateStaticParams()).toEqual([{ widget: "feed" }]);
+    expect(generateStaticParams()).toEqual(
+      ["feed", "latest"].map((widget) => ({ widget })),
+    );
     expect(generateStaticParams().map((row) => row.widget)).toEqual([
       ...PREVIEW_RSS_WIDGET_IDS,
     ]);

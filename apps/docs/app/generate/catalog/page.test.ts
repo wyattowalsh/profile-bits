@@ -54,11 +54,13 @@ describe("/generate/catalog page (server)", () => {
     expect(source).toContain("PREVIEW_WIDGETS_BY_PLUGIN");
   });
 
-  it("lists four packs and eight widgets without dumping them onto github", () => {
+  it("lists all registered packs and widgets", () => {
     expect(CATALOG_PLUGIN_ID).toBe("github");
-    expect(CATALOG_PLUGIN_IDS).toEqual(["github", "wakatime", "rss", "http"]);
+    expect(CATALOG_PLUGIN_IDS).toHaveLength(18);
     expect(CATALOG_PLUGIN_IDS).toEqual(PREVIEW_PLUGIN_IDS);
-    expect(CATALOG_WIDGET_IDS).toEqual([...EIGHT_WIDGETS]);
+    expect(CATALOG_WIDGET_IDS).toEqual(
+      expect.arrayContaining([...EIGHT_WIDGETS]),
+    );
     expect(CATALOG_WIDGET_IDS).toEqual(PREVIEW_WIDGET_IDS);
     expect(CATALOG_HREF).toBe("/generate/catalog");
     expect(GITHUB_HREF).toBe("/generate/github");
@@ -84,95 +86,102 @@ describe("/generate/catalog page (server)", () => {
     expect(catalogWidgetHref("http", "chips")).toBe("/generate/http/chips");
   });
 
-  it("lists pack plus widget entries and index links for all four packs", () => {
+  it("links every pack and widget on its own path", () => {
     const entries = catalogEntries();
     const html = renderToStaticMarkup(createElement(GenerateCatalogPage));
     const pluginEntries = entries.filter((entry) => entry.kind === "plugin");
     const widgetEntries = entries.filter((entry) => entry.kind === "widget");
 
-    expect(pluginEntries).toEqual([
-      {
-        id: "github",
-        kind: "plugin",
-        href: "/generate/github",
-        label: "github pack",
-      },
-      {
-        id: "wakatime",
-        kind: "plugin",
-        href: "/generate/wakatime",
-        label: "wakatime pack",
-      },
-      {
-        id: "rss",
-        kind: "plugin",
-        href: "/generate/rss",
-        label: "rss pack",
-      },
-      {
-        id: "http",
-        kind: "plugin",
-        href: "/generate/http",
-        label: "http pack",
-      },
-    ]);
-    expect(widgetEntries).toEqual([
-      {
-        id: "demo",
-        kind: "widget",
-        href: "/generate/github/demo",
-        label: "demo",
-      },
-      {
-        id: "stats",
-        kind: "widget",
-        href: "/generate/github/stats",
-        label: "stats",
-      },
-      {
-        id: "languages",
-        kind: "widget",
-        href: "/generate/github/languages",
-        label: "languages",
-      },
-      {
-        id: "repo",
-        kind: "widget",
-        href: "/generate/github/repo",
-        label: "repo",
-      },
-      {
-        id: "coding",
-        kind: "widget",
-        href: "/generate/wakatime/coding",
-        label: "coding",
-      },
-      {
-        id: "feed",
-        kind: "widget",
-        href: "/generate/rss/feed",
-        label: "feed",
-      },
-      {
-        id: "json",
-        kind: "widget",
-        href: "/generate/http/json",
-        label: "json",
-      },
-      {
-        id: "chips",
-        kind: "widget",
-        href: "/generate/http/chips",
-        label: "chips",
-      },
-    ]);
-    expect(widgetEntries.map((entry) => entry.id)).toEqual([...EIGHT_WIDGETS]);
+    expect(pluginEntries).toEqual(
+      expect.arrayContaining([
+        {
+          id: "github",
+          kind: "plugin",
+          href: "/generate/github",
+          label: "github pack",
+        },
+        {
+          id: "wakatime",
+          kind: "plugin",
+          href: "/generate/wakatime",
+          label: "wakatime pack",
+        },
+        {
+          id: "rss",
+          kind: "plugin",
+          href: "/generate/rss",
+          label: "rss pack",
+        },
+        {
+          id: "http",
+          kind: "plugin",
+          href: "/generate/http",
+          label: "http pack",
+        },
+      ]),
+    );
+    expect(pluginEntries.map(({ id }) => id)).toEqual(CATALOG_PLUGIN_IDS);
+    expect(widgetEntries).toEqual(
+      expect.arrayContaining([
+        {
+          id: "demo",
+          kind: "widget",
+          href: "/generate/github/demo",
+          label: "demo",
+        },
+        {
+          id: "stats",
+          kind: "widget",
+          href: "/generate/github/stats",
+          label: "stats",
+        },
+        {
+          id: "languages",
+          kind: "widget",
+          href: "/generate/github/languages",
+          label: "languages",
+        },
+        {
+          id: "repo",
+          kind: "widget",
+          href: "/generate/github/repo",
+          label: "repo",
+        },
+        {
+          id: "coding",
+          kind: "widget",
+          href: "/generate/wakatime/coding",
+          label: "coding",
+        },
+        {
+          id: "feed",
+          kind: "widget",
+          href: "/generate/rss/feed",
+          label: "feed",
+        },
+        {
+          id: "json",
+          kind: "widget",
+          href: "/generate/http/json",
+          label: "json",
+        },
+        {
+          id: "chips",
+          kind: "widget",
+          href: "/generate/http/chips",
+          label: "chips",
+        },
+      ]),
+    );
+    expect(widgetEntries.map((entry) => entry.id).sort()).toEqual(
+      [...CATALOG_WIDGET_IDS].sort(),
+    );
     expect(
       widgetEntries.some((entry) => entry.href.includes("/github/coding")),
     ).toBe(false);
 
     expect(html).toContain('data-slot="generate-catalog"');
-    expect(html).toContain('data-plugins="github wakatime rss http"');
+    expect(html).toContain(`data-plugins="${CATALOG_PLUGIN_IDS.join(" ")}"`);
     expect(html).toContain('data-href="/generate/catalog"');
     expect(html).toContain('href="/generate/github"');
     expect(html).toContain('href="/generate/wakatime"');

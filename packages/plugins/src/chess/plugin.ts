@@ -4,11 +4,11 @@ import {
   WIDGET_INTEGRATIONS,
 } from "@profile-bits/core";
 
-export function deriveIntegrationUnion(
-  widgetIntegrations: Readonly<Record<string, readonly string[]>>,
+export function deriveIntegrationUnion<Id extends string>(
+  widgetIntegrations: Readonly<Record<string, readonly Id[]>>,
   widgetIds: readonly string[],
-): string[] {
-  const union = new Set<string>();
+): Id[] {
+  const union = new Set<Id>();
   for (const widgetId of widgetIds) {
     const ids = widgetIntegrations[widgetId];
     if (ids === undefined) {
@@ -50,7 +50,7 @@ export const chessPlugin = {
   id: "chess",
   title: "Chess",
   docsPath: "chess",
-  widgets,
+  widgets: [...widgets],
   integrations: deriveIntegrationUnion(WIDGET_INTEGRATIONS, widgets),
   defaults: {
     widgets: [...CHESS_PACK_DEFAULT_WIDGETS],

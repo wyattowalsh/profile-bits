@@ -228,8 +228,8 @@ export function requestFromLocation(
     };
   }
 
-  const fromOptions = widgetsForPlugin(plugin).filter(
-    (id) => parsed.options[id] !== undefined,
+  const fromOptions = widgetsForPlugin(plugin).filter((id) =>
+    Object.hasOwn(parsed.options, id),
   );
   const selected = parsed.scope === "plugin" ? parsed.enabled : undefined;
   return {

@@ -45,9 +45,8 @@ const GROUP_ORDER: readonly PlaygroundFieldGroup[] = [
   "chips",
 ];
 
-export const SCHEMA_GROUPS_BY_PLUGIN: Record<
-  PreviewPluginId,
-  readonly PlaygroundFieldGroup[]
+export const SCHEMA_GROUPS_BY_PLUGIN: Partial<
+  Record<PreviewPluginId, readonly PlaygroundFieldGroup[]>
 > = {
   github: ["global", "demo", "stats", "languages", "repo"],
   wakatime: ["global", "coding"],
@@ -174,7 +173,7 @@ export function schemaFormFields(): PlaygroundField[] {
 export function schemaFormFieldsForPlugin(
   plugin: PreviewPluginId,
 ): PlaygroundField[] {
-  const allowed = new Set(SCHEMA_GROUPS_BY_PLUGIN[plugin]);
+  const allowed = new Set(SCHEMA_GROUPS_BY_PLUGIN[plugin] ?? ["global"]);
   return schemaFormFields().filter((field) => allowed.has(field.group));
 }
 

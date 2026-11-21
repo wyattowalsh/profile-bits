@@ -69,7 +69,9 @@ describe("/playground/http page (server)", () => {
     expect(HTTP_WIDGET_IDS).not.toContain("repo");
     expect(HTTP_WIDGET_IDS).not.toContain("coding");
     expect(HTTP_WIDGET_IDS).not.toContain("feed");
-    expect(PREVIEW_PLUGIN_IDS).toEqual(["github", "wakatime", "rss", "http"]);
+    expect(PREVIEW_PLUGIN_IDS).toEqual(
+      expect.arrayContaining(["github", "wakatime", "rss", "http", "spotify"]),
+    );
     expect(PREVIEW_GITHUB_WIDGET_IDS).not.toContain("json");
     expect(PREVIEW_GITHUB_WIDGET_IDS).not.toContain("chips");
     expect(PREVIEW_TOKEN_QUERY_KEYS).toEqual(

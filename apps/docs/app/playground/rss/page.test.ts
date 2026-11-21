@@ -48,7 +48,7 @@ describe("/playground/rss page (server)", () => {
   it("locks rss widgets to PREVIEW_RSS_WIDGET_IDS and Copy as the primary CTA", () => {
     expect(RSS_PLAYGROUND_PLUGIN).toBe("rss");
     expect(RSS_PLAYGROUND_HREF).toBe("/playground/rss");
-    expect(RSS_WIDGET_IDS).toEqual(["feed"]);
+    expect(RSS_WIDGET_IDS).toEqual(["feed", "latest"]);
     expect(RSS_WIDGET_IDS).toEqual(PREVIEW_RSS_WIDGET_IDS);
     expect(RSS_WIDGET_IDS).not.toEqual(PREVIEW_WIDGET_IDS);
     expect(RSS_WIDGET_IDS).not.toContain("chips");

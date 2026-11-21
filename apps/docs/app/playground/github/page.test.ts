@@ -41,7 +41,14 @@ describe("/playground/github page (server)", () => {
   it("locks github widgets to PREVIEW_GITHUB_WIDGET_IDS and Copy as the primary CTA", () => {
     expect(PLAYGROUND_PLUGIN).toBe("github");
     expect(GITHUB_PLAYGROUND_HREF).toBe("/playground/github");
-    expect(GITHUB_WIDGET_IDS).toEqual(["demo", "stats", "languages", "repo"]);
+    expect(GITHUB_WIDGET_IDS).toEqual([
+      "demo",
+      "stats",
+      "languages",
+      "repo",
+      "top-repos",
+      "contributions",
+    ]);
     expect(GITHUB_WIDGET_IDS).toEqual(PREVIEW_GITHUB_WIDGET_IDS);
     expect(GITHUB_WIDGET_IDS).not.toEqual(PREVIEW_WIDGET_IDS);
     expect(GITHUB_WIDGET_IDS).not.toContain("chips");

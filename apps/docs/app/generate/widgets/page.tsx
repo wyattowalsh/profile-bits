@@ -13,6 +13,20 @@ import {
   type PreviewPluginId,
   type PreviewWidgetId,
 } from "@/src/preview/types";
+import { blueskyPlugin } from "../../../../../packages/plugins/src/bluesky/plugin";
+import { chessPlugin } from "../../../../../packages/plugins/src/chess/plugin";
+import { codeforcesPlugin } from "../../../../../packages/plugins/src/codeforces/plugin";
+import { codewarsPlugin } from "../../../../../packages/plugins/src/codewars/plugin";
+import { cratesPlugin } from "../../../../../packages/plugins/src/crates/plugin";
+import { devtoPlugin } from "../../../../../packages/plugins/src/devto/plugin";
+import { hackernewsPlugin } from "../../../../../packages/plugins/src/hackernews/plugin";
+import { leetcodePlugin } from "../../../../../packages/plugins/src/leetcode/plugin";
+import { lobstersPlugin } from "../../../../../packages/plugins/src/lobsters/plugin";
+import { npmPlugin } from "../../../../../packages/plugins/src/npm/plugin";
+import { pypiPlugin } from "../../../../../packages/plugins/src/pypi/plugin";
+import { redditPlugin } from "../../../../../packages/plugins/src/reddit/plugin";
+import { spotifyPlugin } from "../../../../../packages/plugins/src/spotify/plugin";
+import { steamPlugin } from "../../../../../packages/plugins/src/steam/plugin";
 
 /** First-party packs listed on `/generate/widgets`. */
 export const WIDGETS_PLUGIN_IDS = PREVIEW_PLUGIN_IDS;
@@ -24,6 +38,23 @@ export type WidgetCatalogRow = {
   plugin: PreviewPluginId;
   href: string;
   bitsUsed: readonly string[];
+};
+
+const additionalPackBits = {
+  spotify: spotifyPlugin.bitsUsed,
+  leetcode: leetcodePlugin.bitsUsed,
+  chess: chessPlugin.bitsUsed,
+  steam: steamPlugin.bitsUsed,
+  hackernews: hackernewsPlugin.bitsUsed,
+  codewars: codewarsPlugin.bitsUsed,
+  lobsters: lobstersPlugin.bitsUsed,
+  crates: cratesPlugin.bitsUsed,
+  reddit: redditPlugin.bitsUsed,
+  npm: npmPlugin.bitsUsed,
+  pypi: pypiPlugin.bitsUsed,
+  bluesky: blueskyPlugin.bitsUsed,
+  devto: devtoPlugin.bitsUsed,
+  codeforces: codeforcesPlugin.bitsUsed,
 };
 
 function bitsUsedForCatalogWidget(
@@ -39,6 +70,8 @@ function bitsUsedForCatalogWidget(
       return RSS_BITS_USED;
     case "http":
       return HTTP_BITS_USED;
+    default:
+      return additionalPackBits[plugin];
   }
 }
 
@@ -60,8 +93,7 @@ export function widgetCatalogRows(): WidgetCatalogRow[] {
 
 export const metadata: Metadata = {
   title: "Widgets",
-  description:
-    "First-party widgets (demo, stats, languages, repo, coding, feed, json, chips) and the bits they compose.",
+  description: "Explore first-party widgets and the bits in each card.",
 };
 
 const WIDGETS_CSS = `

@@ -61,6 +61,7 @@ import {
   renderCard,
   renderWasmLayout,
   resolveWidgetTheme,
+  TakumiTreeError,
 } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { createHtmlScrapeClient } from "../../../../../packages/integrations/src/html-scrape/index";
@@ -90,7 +91,9 @@ import {
   pluginScopeWidgets,
   widgetsForPlugin,
 } from "../types";
+import { catalogPackPreviewNode } from "./catalog-pack-preview";
 import { loadPreviewFixtures } from "./fixtures";
+import { originalPackPreviewNode } from "./original-pack-preview";
 import { loadRssPreviewItems } from "./rss-fixtures";
 
 /** Committed http `json` sample. Fixtures only — never a live URL. */
@@ -987,10 +990,21 @@ async function previewNode(input: PreviewRenderInput) {
     assertTakumiTree(node);
     return node;
   }
-  const githubWidget =
-    widget !== undefined && isPreviewGithubWidgetId(widget) ? widget : "demo";
+  if (widget === undefined) {
+    throw new TakumiTreeError("A preview widget is required");
+  }
+  const fixture =
+    (await originalPackPreviewNode(widget, input.theme)) ??
+    (await catalogPackPreviewNode(widget, input.theme));
+  if (fixture !== undefined) {
+    assertTakumiTree(fixture);
+    return fixture;
+  }
+  if (!isPreviewGithubWidgetId(widget)) {
+    throw new TakumiTreeError(`No preview renderer for ${widget}`);
+  }
   const node = await githubPreviewNode({
-    widget: githubWidget,
+    widget,
     theme: input.theme,
     payload: input.payload,
     options: input.options,

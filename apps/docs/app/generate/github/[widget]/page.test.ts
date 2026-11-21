@@ -50,12 +50,11 @@ describe("GET /generate/github/[widget]", () => {
   });
 
   it("generateStaticParams lists only github widgets", () => {
-    expect(generateStaticParams()).toEqual([
-      { widget: "demo" },
-      { widget: "stats" },
-      { widget: "languages" },
-      { widget: "repo" },
-    ]);
+    expect(generateStaticParams()).toEqual(
+      ["demo", "stats", "languages", "repo", "top-repos", "contributions"].map(
+        (widget) => ({ widget }),
+      ),
+    );
     expect(generateStaticParams().map((row) => row.widget)).toEqual([
       ...PREVIEW_GITHUB_WIDGET_IDS,
     ]);

@@ -32,6 +32,7 @@ import {
   type PreviewCustomTheme,
   type PreviewFile,
   type PreviewRequest,
+  pluginForWidget,
 } from "@/src/preview/types";
 
 const navigation = vi.hoisted(() => ({
@@ -415,17 +416,19 @@ describe("requestFromPathname", () => {
   });
 
   it.each(PREVIEW_WIDGET_IDS)(
-    "scopes /generate/github/%s to that widget",
+    "scopes the gallery page for %s to its owning pack",
     (widget) => {
-      const request = requestFromPathname(`/generate/github/${widget}`);
+      const plugin = pluginForWidget(widget);
+      const href = `/generate/${plugin}/${widget}`;
+      const request = requestFromPathname(href);
 
       expect(request).toEqual({
         ...DEFAULT_GENERATE_REQUEST,
         scope: "widget",
-        plugin: GENERATE_PLUGIN_ID,
+        plugin,
         widget,
       });
-      expect(generatePath(request)).toBe(`/generate/github/${widget}`);
+      expect(generatePath(request)).toBe(href);
     },
   );
 

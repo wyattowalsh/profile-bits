@@ -43,11 +43,9 @@ describe("GET /playground/github/[widget]", () => {
   });
 
   it("prerenders the registered github widgets", () => {
-    expect(generateStaticParams().map((row) => row.widget)).toEqual([
-      ...PREVIEW_GITHUB_WIDGET_IDS,
-      "top-repos",
-      "contributions",
-    ]);
+    expect(generateStaticParams().map((row) => row.widget)).toEqual(
+      PREVIEW_GITHUB_WIDGET_IDS,
+    );
     expect(generateStaticParams().map((row) => row.widget)).not.toContain(
       "chips",
     );
@@ -74,14 +72,14 @@ describe("GET /playground/github/[widget]", () => {
     }
   });
 
-  it("handles a candidate widget on the existing static pack path", async () => {
+  it("renders the newly supported widget on the existing static pack path", async () => {
     const widget = "top-repos";
     const page = await GithubWidgetPlaygroundPage({
       params: Promise.resolve({ widget }),
     });
     const html = renderToStaticMarkup(page);
     expect(html).toContain(`data-href="/playground/github/${widget}"`);
-    expect(html).not.toContain("data-primary-cta");
+    expect(html).toContain("data-primary-cta");
   });
 
   it("calls notFound for unknown widget ids", async () => {

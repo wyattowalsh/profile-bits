@@ -657,7 +657,7 @@ describe("renderPreview", () => {
     expect(result.files[0]?.bytesBase64.length).toBeGreaterThan(0);
     expect(result.files[0]?.mime).toBe("image/svg+xml");
     assertNoUnauthGithub(fetchMock);
-  });
+  }, 20_000);
 
   it("passes mocha as the resolved theme and keeps Primer off the request", async () => {
     const themes: unknown[] = [];

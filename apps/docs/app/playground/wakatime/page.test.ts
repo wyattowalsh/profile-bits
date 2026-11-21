@@ -47,7 +47,13 @@ describe("/playground/wakatime page (server)", () => {
   it("locks wakatime widgets to PREVIEW_WAKATIME_WIDGET_IDS and Copy as the primary CTA", () => {
     expect(WAKATIME_PLAYGROUND_PLUGIN).toBe("wakatime");
     expect(WAKATIME_PLAYGROUND_HREF).toBe("/playground/wakatime");
-    expect(WAKATIME_WIDGET_IDS).toEqual(["coding"]);
+    expect(WAKATIME_WIDGET_IDS).toEqual([
+      "coding",
+      "editors",
+      "projects",
+      "os",
+      "langs",
+    ]);
     expect(WAKATIME_WIDGET_IDS).toEqual(PREVIEW_WAKATIME_WIDGET_IDS);
     expect(WAKATIME_WIDGET_IDS).not.toEqual(PREVIEW_WIDGET_IDS);
     expect(WAKATIME_WIDGET_IDS).not.toContain("chips");

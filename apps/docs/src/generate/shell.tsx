@@ -44,7 +44,8 @@ import {
 } from "@/src/preview/permalink";
 import {
   isPreviewBitName,
-  isPreviewWidgetId,
+  isPreviewPluginId,
+  isWidgetIdForPlugin,
   type PreviewFile,
   type PreviewOutputFormat,
   type PreviewProvenance,
@@ -367,19 +368,23 @@ export function requestFromPathname(
   const second = parts[1];
   const third = parts[2];
 
-  if (root === "generate" && second === GENERATE_PLUGIN_ID) {
-    if (third !== undefined && isPreviewWidgetId(third)) {
+  if (
+    root === "generate" &&
+    second !== undefined &&
+    isPreviewPluginId(second)
+  ) {
+    if (third !== undefined && isWidgetIdForPlugin(second, third)) {
       return {
         ...globals,
         scope: "widget",
-        plugin: GENERATE_PLUGIN_ID,
+        plugin: second,
         widget: third,
       };
     }
     return {
       ...globals,
       scope: "plugin",
-      plugin: GENERATE_PLUGIN_ID,
+      plugin: second,
     };
   }
 

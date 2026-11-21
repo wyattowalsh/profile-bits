@@ -289,14 +289,14 @@ describe("POST /api/preview", () => {
     const unknownPlugin = await POST(
       postRequest({
         ...PREVIEW_BODY,
-        plugin: "spotify",
+        plugin: "strava",
       }),
     );
     const unknownWidget = await POST(
       postRequest({
         scope: "widget",
         plugin: "github",
-        widget: "heatmap",
+        widget: "unknown-widget",
         options: {},
         format: "svg",
         theme: "dark",

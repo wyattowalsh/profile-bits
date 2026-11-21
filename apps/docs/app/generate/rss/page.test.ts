@@ -43,7 +43,7 @@ describe("GET /generate/rss", () => {
   it("locks the pack request to rss feed and pack bitsUsed", () => {
     expect(RSS_PLUGIN_ID).toBe("rss");
     expect(RSS_GENERATE_HREF).toBe("/generate/rss");
-    expect(RSS_GENERATE_WIDGET_IDS).toEqual(["feed"]);
+    expect(RSS_GENERATE_WIDGET_IDS).toEqual(["feed", "latest"]);
     expect(RSS_GENERATE_WIDGET_IDS).toEqual(PREVIEW_RSS_WIDGET_IDS);
     expect(PREVIEW_WIDGET_IDS).not.toEqual(PREVIEW_RSS_WIDGET_IDS);
     expect(RSS_GENERATE_BITS_USED).toEqual([...RSS_BITS_USED]);

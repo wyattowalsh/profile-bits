@@ -51,7 +51,11 @@ describe("GET /generate/wakatime/[widget]", () => {
   });
 
   it("generateStaticParams lists only wakatime widgets", () => {
-    expect(generateStaticParams()).toEqual([{ widget: "coding" }]);
+    expect(generateStaticParams()).toEqual(
+      ["coding", "editors", "projects", "os", "langs"].map((widget) => ({
+        widget,
+      })),
+    );
     expect(generateStaticParams().map((row) => row.widget)).toEqual([
       ...PREVIEW_WAKATIME_WIDGET_IDS,
     ]);

@@ -73,7 +73,7 @@ describe("pluginFromPathname", () => {
     expect(pluginFromPathname("/playground/http")).toBe("http");
     expect(pluginFromPathname("/playground/github/stats")).toBe("github");
     expect(pluginFromPathname("/playground/wakatime/coding")).toBe("wakatime");
-    expect(pluginFromPathname("/playground/chess")).toBe("github");
+    expect(pluginFromPathname("/playground/chess")).toBe("chess");
     expect(PLAYGROUND_PLUGIN).toBe("github");
   });
 });
@@ -239,7 +239,9 @@ describe("PlaygroundShell (client island)", () => {
     for (const pack of PREVIEW_PLUGIN_IDS) {
       expect(html).toContain(`value="${pack}"`);
     }
-    expect((html.match(/<option /g) ?? []).length).toBe(4);
+    expect((html.match(/<option /g) ?? []).length).toBe(
+      PREVIEW_PLUGIN_IDS.length,
+    );
 
     for (const widget of PREVIEW_GITHUB_WIDGET_IDS) {
       expect(html).toContain(`value="${widget}"`);
@@ -309,13 +311,14 @@ describe("PlaygroundShell (client island)", () => {
     expect(html).not.toContain("demo:");
   });
 
-  it("keeps candidate-only routes away from an unrelated GitHub preview", () => {
+  it("renders the selected provider’s controls", () => {
     navigation.pathname = "/playground/chess/game";
     const html = renderToStaticMarkup(
       createElement(PlaygroundShell, null, createElement("h2", null, "game")),
     );
     expect(html).toContain("game");
-    expect(html).not.toContain('data-slot="preview-stage"');
-    expect(html).not.toContain("github");
+    expect(html).toContain('data-slot="preview-stage"');
+    expect(html).toContain('data-plugin="chess"');
+    expect(html).toContain("game: {}");
   });
 });

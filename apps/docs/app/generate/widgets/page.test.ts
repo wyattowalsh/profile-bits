@@ -53,14 +53,19 @@ describe("generate widgets catalog", () => {
     expect(githubWidgetRegistry).not.toHaveProperty("chips");
   });
 
-  it("lists eight widgets with pack-scoped hrefs and pack bitsUsed", () => {
+  it("lists each widget with its pack-scoped href and bits", () => {
     const rows = widgetCatalogRows();
 
-    expect(WIDGETS_PLUGIN_IDS).toEqual(["github", "wakatime", "rss", "http"]);
+    expect(WIDGETS_PLUGIN_IDS).toHaveLength(18);
     expect(WIDGETS_PLUGIN_IDS).toEqual(PREVIEW_PLUGIN_IDS);
     expect(WIDGETS_HREF).toBe("/generate/widgets");
-    expect(rows.map((row) => row.id)).toEqual([...EIGHT_WIDGETS]);
-    expect(rows.map((row) => row.id)).toEqual([...PREVIEW_WIDGET_IDS]);
+    expect(rows.map((row) => row.id)).toEqual(
+      expect.arrayContaining([...EIGHT_WIDGETS]),
+    );
+    expect(rows.map((row) => row.id).sort()).toEqual(
+      [...PREVIEW_WIDGET_IDS].sort(),
+    );
+    expect(rows.every((row) => row.bitsUsed.length > 0)).toBe(true);
 
     const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
 
@@ -102,11 +107,11 @@ describe("generate widgets catalog", () => {
     expect(byId.coding.href).not.toBe("/generate/github/coding");
   });
 
-  it("renders four packs and eight widget rows without github/coding hrefs", () => {
+  it("renders registered widget rows with pack-scoped hrefs", () => {
     const html = renderToStaticMarkup(createElement(GenerateWidgetsPage));
 
     expect(html).toContain('data-slot="generate-widgets"');
-    expect(html).toContain('data-plugins="github wakatime rss http"');
+    expect(html).toContain(`data-plugins="${WIDGETS_PLUGIN_IDS.join(" ")}"`);
     expect(html).toContain('data-href="/generate/widgets"');
     for (const plugin of WIDGETS_PLUGIN_IDS) {
       expect(html).toContain(`<code>${plugin}</code>`);

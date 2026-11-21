@@ -8,11 +8,14 @@ import { BIT_EXPORTS } from "@profile-bits/bits/names";
 import {
   CODING_INCLUDE_TOKENS,
   CODING_RANGE_TOKENS,
+  FIRST_PARTY_PLUGIN_IDS,
+  FIRST_PARTY_WIDGET_IDS,
   HTTP_CHIP_PRESETS,
   HTTP_CHIP_TYPES,
   OUTPUT_FORMATS,
 } from "@profile-bits/core";
 import { NAMED_THEME_IDS, type ThemeId } from "@profile-bits/themes";
+import { PREVIEW_PACK_DESCRIPTORS } from "./preview-registry";
 
 export const PREVIEW_SCOPES = ["plugin", "widget", "bit"] as const;
 export type PreviewScope = (typeof PREVIEW_SCOPES)[number];
@@ -21,12 +24,7 @@ export type PreviewScope = (typeof PREVIEW_SCOPES)[number];
  * Docs preview packs. Index 0 is the github catalog landing.
  * Widget ids stay per pack — do not dump http/rss/wakatime ids into github.
  */
-export const PREVIEW_PLUGIN_IDS = [
-  "github",
-  "wakatime",
-  "rss",
-  "http",
-] as const;
+export const PREVIEW_PLUGIN_IDS = FIRST_PARTY_PLUGIN_IDS;
 export type PreviewPluginId = (typeof PREVIEW_PLUGIN_IDS)[number];
 
 export const PREVIEW_GITHUB_WIDGET_IDS = [
@@ -34,34 +32,36 @@ export const PREVIEW_GITHUB_WIDGET_IDS = [
   "stats",
   "languages",
   "repo",
+  "top-repos",
+  "contributions",
 ] as const;
 export type PreviewGithubWidgetId = (typeof PREVIEW_GITHUB_WIDGET_IDS)[number];
 
-export const PREVIEW_WAKATIME_WIDGET_IDS = ["coding"] as const;
+export const PREVIEW_WAKATIME_WIDGET_IDS = [
+  "coding",
+  "editors",
+  "projects",
+  "os",
+  "langs",
+] as const;
 export type PreviewWakatimeWidgetId =
   (typeof PREVIEW_WAKATIME_WIDGET_IDS)[number];
 
-export const PREVIEW_RSS_WIDGET_IDS = ["feed"] as const;
+export const PREVIEW_RSS_WIDGET_IDS = ["feed", "latest"] as const;
 export type PreviewRssWidgetId = (typeof PREVIEW_RSS_WIDGET_IDS)[number];
 
 export const PREVIEW_HTTP_WIDGET_IDS = ["json", "chips"] as const;
 export type PreviewHttpWidgetId = (typeof PREVIEW_HTTP_WIDGET_IDS)[number];
 
 /** POST `/api/preview` `widget` union. Github routes use PREVIEW_GITHUB_WIDGET_IDS. */
-export const PREVIEW_WIDGET_IDS = [
-  ...PREVIEW_GITHUB_WIDGET_IDS,
-  ...PREVIEW_WAKATIME_WIDGET_IDS,
-  ...PREVIEW_RSS_WIDGET_IDS,
-  ...PREVIEW_HTTP_WIDGET_IDS,
-] as const;
+export const PREVIEW_WIDGET_IDS = FIRST_PARTY_WIDGET_IDS;
 export type PreviewWidgetId = (typeof PREVIEW_WIDGET_IDS)[number];
 
-export const PREVIEW_WIDGETS_BY_PLUGIN = {
-  github: PREVIEW_GITHUB_WIDGET_IDS,
-  wakatime: PREVIEW_WAKATIME_WIDGET_IDS,
-  rss: PREVIEW_RSS_WIDGET_IDS,
-  http: PREVIEW_HTTP_WIDGET_IDS,
-} as const satisfies Record<PreviewPluginId, readonly PreviewWidgetId[]>;
+type PreviewWidgetMap = Readonly<Record<string, readonly PreviewWidgetId[]>>;
+
+export const PREVIEW_WIDGETS_BY_PLUGIN: PreviewWidgetMap = Object.fromEntries(
+  PREVIEW_PACK_DESCRIPTORS.map(({ id, widgets }) => [id, widgets]),
+);
 
 /** Plugin-scope github still omits opt-in `repo`. */
 export const PREVIEW_GITHUB_PLUGIN_SCOPE_WIDGETS = [
@@ -70,12 +70,18 @@ export const PREVIEW_GITHUB_PLUGIN_SCOPE_WIDGETS = [
   "languages",
 ] as const satisfies readonly PreviewGithubWidgetId[];
 
-export const PREVIEW_DEFAULT_WIDGETS_BY_PLUGIN = {
+export const PREVIEW_DEFAULT_WIDGETS_BY_PLUGIN: PreviewWidgetMap = {
+  ...Object.fromEntries(
+    PREVIEW_PACK_DESCRIPTORS.map(({ id, widgets }) => [
+      id,
+      widgets.slice(0, 1),
+    ]),
+  ),
   github: ["demo"],
   wakatime: ["coding"],
   rss: ["feed"],
   http: ["chips"],
-} as const satisfies Record<PreviewPluginId, readonly PreviewWidgetId[]>;
+};
 
 /** Bits export names. Do not import packages/bits. Unknown names stay string. */
 export const PREVIEW_BIT_IDS = BIT_EXPORTS;
@@ -389,7 +395,9 @@ export function pluginScopeWidgets(
   if (plugin === "github") {
     return PREVIEW_GITHUB_PLUGIN_SCOPE_WIDGETS;
   }
-  return widgetsForPlugin(plugin);
+  return plugin === "http"
+    ? widgetsForPlugin(plugin)
+    : defaultWidgetsForPlugin(plugin);
 }
 
 export function isPreviewBitName(

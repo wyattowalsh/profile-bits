@@ -43,7 +43,13 @@ describe("GET /generate/wakatime", () => {
   it("locks the pack request to wakatime coding and pack bitsUsed", () => {
     expect(WAKATIME_PLUGIN_ID).toBe("wakatime");
     expect(WAKATIME_GENERATE_HREF).toBe("/generate/wakatime");
-    expect(WAKATIME_GENERATE_WIDGET_IDS).toEqual(["coding"]);
+    expect(WAKATIME_GENERATE_WIDGET_IDS).toEqual([
+      "coding",
+      "editors",
+      "projects",
+      "os",
+      "langs",
+    ]);
     expect(WAKATIME_GENERATE_WIDGET_IDS).toEqual(PREVIEW_WAKATIME_WIDGET_IDS);
     expect(PREVIEW_WIDGET_IDS).not.toEqual(PREVIEW_WAKATIME_WIDGET_IDS);
     expect(WAKATIME_GENERATE_BITS_USED).toEqual([...WAKATIME_BITS_USED]);

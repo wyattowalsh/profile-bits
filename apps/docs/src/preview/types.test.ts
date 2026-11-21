@@ -1,3 +1,7 @@
+import {
+  FIRST_PARTY_PLUGIN_IDS,
+  FIRST_PARTY_WIDGET_IDS,
+} from "@profile-bits/core";
 import { describe, expect, it } from "vitest";
 import {
   defaultWidgetsForPlugin,
@@ -42,22 +46,25 @@ const PERMALINK_FIELDS = [
 
 describe("preview plugin and widget ids", () => {
   it("lists all first-party packs", () => {
-    expect(PREVIEW_PLUGIN_IDS).toEqual(["github", "wakatime", "rss", "http"]);
+    expect(PREVIEW_PLUGIN_IDS).toEqual(FIRST_PARTY_PLUGIN_IDS);
     expect(PREVIEW_PLUGIN_IDS[0]).toBe("github");
     expect(PREVIEW_PLUGIN_ID).toBe("github");
     expect(isPreviewPluginId("github")).toBe(true);
     expect(isPreviewPluginId("http")).toBe(true);
     expect(isPreviewPluginId("wakatime")).toBe(true);
     expect(isPreviewPluginId("rss")).toBe(true);
-    expect(isPreviewPluginId("chess")).toBe(false);
+    expect(isPreviewPluginId("chess")).toBe(true);
+    expect(isPreviewPluginId("strava")).toBe(false);
   });
 
-  it("keeps github widget ids to demo, stats, languages, and repo", () => {
+  it("keeps the GitHub widget IDs in their own pack", () => {
     expect(PREVIEW_GITHUB_WIDGET_IDS).toEqual([
       "demo",
       "stats",
       "languages",
       "repo",
+      "top-repos",
+      "contributions",
     ]);
     expect(widgetsForPlugin("github")).toEqual(PREVIEW_GITHUB_WIDGET_IDS);
     expect(PREVIEW_GITHUB_WIDGET_IDS).not.toContain("chips");
@@ -66,20 +73,17 @@ describe("preview plugin and widget ids", () => {
     expect(PREVIEW_GITHUB_WIDGET_IDS).not.toContain("feed");
   });
 
-  it("unions eight widgets for POST widget without dumping them onto github", () => {
-    expect(PREVIEW_WIDGET_IDS).toEqual([
-      "demo",
-      "stats",
-      "languages",
-      "repo",
-      "coding",
-      "feed",
-      "json",
-      "chips",
-    ]);
+  it("includes all registered widgets while retaining pack membership", () => {
+    expect(PREVIEW_WIDGET_IDS).toEqual(FIRST_PARTY_WIDGET_IDS);
     expect(PREVIEW_WIDGET_IDS).not.toEqual(PREVIEW_GITHUB_WIDGET_IDS);
-    expect(PREVIEW_WAKATIME_WIDGET_IDS).toEqual(["coding"]);
-    expect(PREVIEW_RSS_WIDGET_IDS).toEqual(["feed"]);
+    expect(PREVIEW_WAKATIME_WIDGET_IDS).toEqual([
+      "coding",
+      "editors",
+      "projects",
+      "os",
+      "langs",
+    ]);
+    expect(PREVIEW_RSS_WIDGET_IDS).toEqual(["feed", "latest"]);
     expect(PREVIEW_HTTP_WIDGET_IDS).toEqual(["json", "chips"]);
     expect(widgetsForPlugin("wakatime")).toEqual(PREVIEW_WAKATIME_WIDGET_IDS);
     expect(widgetsForPlugin("rss")).toEqual(PREVIEW_RSS_WIDGET_IDS);
@@ -128,7 +132,7 @@ describe("preview plugin and widget ids", () => {
   });
 
   it("defaults and plugin-scope widgets stay per pack", () => {
-    expect(PREVIEW_DEFAULT_WIDGETS_BY_PLUGIN).toEqual({
+    expect(PREVIEW_DEFAULT_WIDGETS_BY_PLUGIN).toMatchObject({
       github: ["demo"],
       wakatime: ["coding"],
       rss: ["feed"],
