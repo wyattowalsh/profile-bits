@@ -2,7 +2,7 @@ import { renderLlmsTxt } from "@/src/llms/llms-txt";
 
 export const dynamic = "force-static";
 
-/** T317: schema-derived llms.txt (T130b stub is public/llms.txt). */
+/** Serve the configuration and widget inventory from the current Action schema. */
 export function GET(): Response {
   return new Response(renderLlmsTxt(), {
     headers: {

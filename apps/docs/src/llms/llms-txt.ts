@@ -1,9 +1,10 @@
 import {
   ACTION_CONFIG_PATH_DEFAULT,
   PluginsConfigSchema,
+  THIN_ACTION_INPUT_NAMES,
 } from "@profile-bits/core";
 
-/** Next.js public URL for the Fumadocs llms.txt stub. */
+/** URL served by the schema-derived Next.js route. */
 export const LLMS_TXT_URL = "/llms.txt";
 
 type ZodUnwrappable = {
@@ -63,6 +64,9 @@ export function githubWidgetIdsFromSchemas(): string[] {
  */
 export function renderLlmsTxt(): string {
   const entries = pluginWidgetEntriesFromSchemas();
+  const inputNames = THIN_ACTION_INPUT_NAMES.map((name) => `\`${name}\``).join(
+    ", ",
+  );
   const pluginSections = entries
     .map((entry) => {
       const widgetList = entry.widgets.map((id) => `- \`${id}\``).join("\n");
@@ -74,11 +78,11 @@ export function renderLlmsTxt(): string {
 
 > GitHub profile widget generator. A plugin is a pack of widgets plus declared integrations.
 
-README delivery is the Action (commit widget files). Local CLI (\`just render\` / \`profile-bits render\`) is a local engine runner, not a public embed API. The docs playground is layout preview only, not a public embed API. \`/generate/catalog\` is a first-party visual gallery, not a plugin marketplace. Gist is an optional \`output_action\`, not a CDN. Customize via yaml plus first-party packs \`github\` / \`wakatime\` / \`rss\` / \`http\` (http widgets include \`json\` and \`chips\`), not a user plugin loader.
+README delivery is the Action (commit widget files). The local CLI (\`just render\` / \`profile-bits render\`) runs the same engine. The playground previews card layouts and exports workflow YAML, config YAML, and Markdown. \`/generate/catalog\` is a first-party visual gallery. Gist is an optional \`output_action\` for SVG. Configure first-party widgets in repository YAML.
 
 ## Widgets
 
-Widget ids come from plugin/widget option schemas (not a hand-copied option table):
+The configured packs and their widget IDs come from the Action schema. Live provider access depends on the pack's credential and account requirements.
 
 ${pluginSections}
 
@@ -86,7 +90,7 @@ ${pluginSections}
 
 Committed \`${ACTION_CONFIG_PATH_DEFAULT}\` is the config SSOT (\`additionalProperties: false\`). Widget options live in yaml and may change without a Marketplace input bump.
 
-Root \`action.yml\` is thin: \`user\`, \`github_token\`, \`committer_token\`, \`config\`, \`output_action\`, \`dry_run\`, optional format/theme overrides, optional \`plugin_github\`, optional \`wakatime_token\`, optional \`http_token_env\`. There are no flattened \`plugin_<plugin>_<widget>_<option>\` Action inputs (including \`plugin_github_stats_include\`).
+Root \`action.yml\` has a thin set of inputs. ${inputNames}.
 
 ## Theme
 
@@ -94,7 +98,7 @@ Yaml \`theme\` is a named catalog id or a custom object \`theme: { custom: { bg,
 
 \`/generate\` shares a family-grouped picker and customize mixer with playground GlobalBar. Named permalinks use \`theme=<id>\`; custom permalinks use \`theme=custom\` plus color refs. Generate yaml export emits the named id or the \`theme.custom\` object.
 
-Docs \`POST /api/preview\` is a layout/time-axis preview (fixtures when no App token; no live GitHub), not a public embed API. It accepts a named catalog id or the same custom yaml object. Do not cache or document it as an embed.
+Docs \`POST /api/preview\` serves layout and time-axis previews for the same-origin docs UI. GitHub previews use fixtures by default. When a server App token is configured, live GitHub previews use public-only data. Requests accept a named theme or a custom theme object.
 
 ## Docs
 

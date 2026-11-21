@@ -339,7 +339,7 @@ just docs-dev
 | Usage notes | `/docs` | Github pack notes |
 | Playground | `/playground` | Layout preview + YAML/markdown codegen — **not** an embed API |
 | Catalog | `/generate/catalog` | First-party visual gallery — **not** a marketplace |
-| Agent stub | [`apps/docs/public/llms.txt`](apps/docs/public/llms.txt) | Pack/widget ids + config locks |
+| Agent reference | [`/llms.txt` route](apps/docs/app/llms.txt/route.ts) | Pack and widget IDs from the configuration schema |
 
 ## Develop
 

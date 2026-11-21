@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   ACTION_CONFIG_PATH_DEFAULT,
   CodingOptionsSchema,
@@ -12,21 +9,18 @@ import {
   PluginsConfigSchema,
   RssWidgetsConfigSchema,
   StatsOptionsSchema,
+  THIN_ACTION_INPUT_NAMES,
   WakatimeWidgetsConfigSchema,
 } from "@profile-bits/core";
 import { NAMED_THEME_IDS } from "@profile-bits/themes";
 import { describe, expect, it } from "vitest";
+import { GET } from "@/app/llms.txt/route";
 import {
   githubWidgetIdsFromSchemas,
   pluginIdsFromSchemas,
   pluginWidgetEntriesFromSchemas,
   renderLlmsTxt,
 } from "@/src/llms/llms-txt";
-
-const PUBLIC_LLMS_TXT = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../public/llms.txt",
-);
 
 describe("llms.txt stub from schemas", () => {
   it("lists github widgets from widget option schemas, not a parallel table", () => {
@@ -63,6 +57,16 @@ describe("llms.txt stub from schemas", () => {
       "leetcode",
       "chess",
       "steam",
+      "hackernews",
+      "codewars",
+      "lobsters",
+      "crates",
+      "reddit",
+      "npm",
+      "pypi",
+      "bluesky",
+      "devto",
+      "codeforces",
     ]);
     expect(renderLlmsTxt()).toContain("`github`");
 
@@ -97,6 +101,10 @@ describe("llms.txt stub from schemas", () => {
     for (const id of http?.widgets ?? []) {
       expect(renderLlmsTxt()).toContain(`- \`${id}\``);
     }
+
+    const npm = entries.find((entry) => entry.plugin === "npm");
+    expect(npm?.widgets).toEqual(["npm-downloads", "npm-package"]);
+    expect(renderLlmsTxt()).toContain("### `npm`");
   });
 
   it("states yaml SSOT, thin action, and no flattened inputs", () => {
@@ -113,8 +121,10 @@ describe("llms.txt stub from schemas", () => {
     expect(txt).toContain("`output_action`");
     expect(txt).toContain("`dry_run`");
     expect(txt).toContain("`plugin_github`");
-    expect(txt).toContain("plugin_<plugin>_<widget>_<option>");
-    expect(txt).toContain("plugin_github_stats_include");
+    for (const name of THIN_ACTION_INPUT_NAMES) {
+      expect(txt).toContain(`\`${name}\``);
+    }
+    expect(txt).not.toContain("plugin_github_stats_include");
   });
 
   it("distinguishes Action delivery, local CLI, playground, catalog, gist, and customization", () => {
@@ -125,19 +135,12 @@ describe("llms.txt stub from schemas", () => {
     );
     expect(txt).toContain("`just render`");
     expect(txt).toContain("`profile-bits render`");
-    expect(txt).toContain("local engine runner");
-    expect(txt).toContain("not a public embed API");
-    expect(txt).toContain("layout preview only");
+    expect(txt).toContain("runs the same engine");
+    expect(txt).toContain("previews card layouts");
     expect(txt).toContain("`/generate/catalog`");
     expect(txt).toContain("first-party visual gallery");
-    expect(txt).toContain("not a plugin marketplace");
     expect(txt).toContain("optional `output_action`");
-    expect(txt).toContain("not a CDN");
-    expect(txt).toContain(
-      "first-party packs `github` / `wakatime` / `rss` / `http`",
-    );
-    expect(txt).toContain("http widgets include `json` and `chips`");
-    expect(txt).toContain("not a user plugin loader");
+    expect(txt).toContain("Configure first-party widgets in repository YAML");
   });
 
   it("is a stub, not a full widget option schema dump", () => {
@@ -191,18 +194,21 @@ describe("llms.txt stub from schemas", () => {
     const txt = renderLlmsTxt();
 
     expect(txt).toContain("POST /api/preview");
-    expect(txt).toContain("layout/time-axis preview");
-    expect(txt).toContain("fixtures when no App token");
-    expect(txt).toContain("no live GitHub");
-    expect(txt).toContain("Do not cache or document it as an embed");
+    expect(txt).toContain("layout and time-axis previews");
+    expect(txt).toContain("GitHub previews use fixtures by default");
+    expect(txt).toContain("public-only data");
+    expect(txt).toContain("same-origin docs UI");
     expect(txt).not.toMatch(
       /POST \/api\/preview is (?:a |an )?(?:stable |public )?embed/i,
     );
   });
 
-  it("publishes the stub at apps/docs/public/llms.txt", () => {
-    const published = readFileSync(PUBLIC_LLMS_TXT, "utf8");
-
-    expect(published).toBe(renderLlmsTxt());
+  it("serves the schema text from the plain-text route", async () => {
+    const response = GET();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "text/plain; charset=utf-8",
+    );
+    expect(await response.text()).toBe(renderLlmsTxt());
   });
 });
