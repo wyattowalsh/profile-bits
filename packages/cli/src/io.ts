@@ -82,6 +82,8 @@ export function formatJsonResult(result: JsonRenderResult): string {
 const ARGV_SECRET_FLAGS = {
   "--github-token": "github_token",
   "--wakatime-token": "wakatime_token",
+  "--spotify-token": "spotify_token",
+  "--steam-token": "steam_token",
   "--committer-token": "committer_token",
 } as const;
 
@@ -92,10 +94,14 @@ export function collectSecrets(
   const secrets: string[] = [];
   pushSecret(secrets, values.github_token);
   pushSecret(secrets, values.wakatime_token);
+  pushSecret(secrets, values.spotify_token);
+  pushSecret(secrets, values.steam_token);
   pushSecret(secrets, values.committer_token);
   pushSecret(secrets, env.GITHUB_TOKEN);
   pushSecret(secrets, env.GH_TOKEN);
   pushSecret(secrets, env.WAKATIME_TOKEN);
+  pushSecret(secrets, env.SPOTIFY_TOKEN);
+  pushSecret(secrets, env.STEAM_TOKEN);
   const httpTokenEnv = values.http_token_env;
   if (typeof httpTokenEnv === "string" && httpTokenEnv.trim() !== "") {
     pushSecret(secrets, env[httpTokenEnv]);

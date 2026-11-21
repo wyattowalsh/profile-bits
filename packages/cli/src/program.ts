@@ -72,6 +72,30 @@ export function createRenderParser(envContext: EnvContext) {
       },
     ),
   );
+  const spotifyToken = optional(
+    bindEnv(
+      option("--spotify-token", string({ metavar: "TOKEN" }), {
+        description: message`Spotify refresh token. Falls back to SPOTIFY_TOKEN. Never printed.`,
+      }),
+      {
+        context: envContext,
+        key: "SPOTIFY_TOKEN",
+        parser: string(),
+      },
+    ),
+  );
+  const steamToken = optional(
+    bindEnv(
+      option("--steam-token", string({ metavar: "TOKEN" }), {
+        description: message`Steam Web API key. Falls back to STEAM_TOKEN. Never printed.`,
+      }),
+      {
+        context: envContext,
+        key: "STEAM_TOKEN",
+        parser: string(),
+      },
+    ),
+  );
 
   return command(
     "render",
@@ -102,6 +126,8 @@ export function createRenderParser(envContext: EnvContext) {
           description: message`Name of the environment variable holding an optional HTTP Bearer token.`,
         }),
       ),
+      spotify_token: spotifyToken,
+      steam_token: steamToken,
       format: optional(
         option(
           "--format",

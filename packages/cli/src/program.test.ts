@@ -111,6 +111,52 @@ describe("program", () => {
     expect(result.value?.wakatime_token).toBe("waka_from_env");
   });
 
+  it("parses --spotify-token and --steam-token into Action inputs", async () => {
+    expect(THIN_KEBAB_FLAGS).toEqual(
+      expect.arrayContaining(["--spotify-token", "--steam-token"]),
+    );
+    const result = await parse([
+      "render",
+      "--spotify-token",
+      "sp_from_flag",
+      "--steam-token",
+      "steam_from_flag",
+    ]);
+    expect(result.code).toBe(0);
+    expect(result.value?.spotify_token).toBe("sp_from_flag");
+    expect(result.value?.steam_token).toBe("steam_from_flag");
+    expect(mapInputs(result.value as RenderParserValue)).toMatchObject({
+      spotify_token: "sp_from_flag",
+      steam_token: "steam_from_flag",
+      output_action: "none",
+    });
+  });
+
+  it("reads spotify_token and steam_token from env, with flags winning", async () => {
+    const fromEnv = await parse(["render"], {
+      SPOTIFY_TOKEN: "sp_from_env",
+      STEAM_TOKEN: "steam_from_env",
+    });
+    expect(fromEnv.code).toBe(0);
+    expect(fromEnv.value?.spotify_token).toBe("sp_from_env");
+    expect(fromEnv.value?.steam_token).toBe("steam_from_env");
+    const fromFlag = await parse(
+      [
+        "render",
+        "--spotify-token",
+        "sp_from_flag",
+        "--steam-token",
+        "steam_from_flag",
+      ],
+      {
+        SPOTIFY_TOKEN: "sp_from_env",
+        STEAM_TOKEN: "steam_from_env",
+      },
+    );
+    expect(fromFlag.value?.spotify_token).toBe("sp_from_flag");
+    expect(fromFlag.value?.steam_token).toBe("steam_from_flag");
+  });
+
   it("exits 2 for unknown flags", async () => {
     const result = await parse(["render", "--not-a-real-flag"]);
     expect(result.code).toBe(2);

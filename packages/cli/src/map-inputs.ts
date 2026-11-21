@@ -23,6 +23,8 @@ export function mapInputs(parsed: RenderParserValue): Record<string, unknown> {
   assignOptional(inputs, "config", parsed.config);
   assignOptional(inputs, "wakatime_token", parsed.wakatime_token);
   assignOptional(inputs, "http_token_env", parsed.http_token_env);
+  assignOptional(inputs, "spotify_token", parsed.spotify_token);
+  assignOptional(inputs, "steam_token", parsed.steam_token);
   assignOptional(inputs, "format", parsed.format);
   assignOptional(inputs, "theme", parsed.theme);
   assignOptional(inputs, "committer_branch", parsed.committer_branch);

@@ -62,23 +62,44 @@ describe("io", () => {
 
   it("redacts token values from output", () => {
     const token = "ghs_super_secret_token";
+    const spotify = "sp_refresh_secret";
+    const steam = "steam_web_api_secret";
     const secrets = collectSecrets(
-      { github_token: token, http_token_env: "HTTP_TOKEN" },
-      { HTTP_TOKEN: "http_secret_token", WAKATIME_TOKEN: "waka_secret" },
+      {
+        github_token: token,
+        http_token_env: "HTTP_TOKEN",
+        spotify_token: spotify,
+        steam_token: steam,
+      },
+      {
+        HTTP_TOKEN: "http_secret_token",
+        WAKATIME_TOKEN: "waka_secret",
+        SPOTIFY_TOKEN: "sp_env_secret",
+        STEAM_TOKEN: "steam_env_secret",
+      },
     );
     const redacted = redactOutput(
-      `failed ${token} ${"http_secret_token"} ${"waka_secret"}`,
+      `failed ${token} ${"http_secret_token"} ${"waka_secret"} ${spotify} ${steam} ${"sp_env_secret"} ${"steam_env_secret"}`,
       secrets,
     );
     expect(redacted).not.toContain(token);
     expect(redacted).not.toContain("http_secret_token");
     expect(redacted).not.toContain("waka_secret");
+    expect(redacted).not.toContain(spotify);
+    expect(redacted).not.toContain(steam);
+    expect(redacted).not.toContain("sp_env_secret");
+    expect(redacted).not.toContain("steam_env_secret");
     expect(redacted).toContain("[redacted]");
+    expect(redacted).toBe(
+      "failed [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted]",
+    );
   });
 
   it("collects argv token flags and http_token_env for unexpected-error redaction", () => {
     const token = "ghs_argv_secret_token";
     const waka = "waka_argv_secret";
+    const spotify = "sp_argv_secret";
+    const steam = "steam_argv_secret";
     const committer = "ghs_committer_secret";
     const http = "http_argv_secret";
     const secrets = collectSecretsFromArgv(
@@ -87,6 +108,9 @@ describe("io", () => {
         "--github-token",
         token,
         `--wakatime-token=${waka}`,
+        "--spotify-token",
+        spotify,
+        `--steam-token=${steam}`,
         "--committer-token",
         committer,
         "--http-token-env",
@@ -95,14 +119,19 @@ describe("io", () => {
       { HTTP_TOKEN: http },
     );
     const redacted = redactOutput(
-      `failed ${token} ${waka} ${committer} ${http}`,
+      `failed ${token} ${waka} ${spotify} ${steam} ${committer} ${http}`,
       secrets,
     );
     expect(redacted).not.toContain(token);
     expect(redacted).not.toContain(waka);
+    expect(redacted).not.toContain(spotify);
+    expect(redacted).not.toContain(steam);
     expect(redacted).not.toContain(committer);
     expect(redacted).not.toContain(http);
     expect(redacted).toContain("[redacted]");
+    expect(redacted).toBe(
+      "failed [redacted] [redacted] [redacted] [redacted] [redacted] [redacted]",
+    );
   });
 
   it("pins the Clack spinner to stderr", () => {

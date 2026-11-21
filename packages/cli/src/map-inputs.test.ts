@@ -62,6 +62,28 @@ describe("mapInputs", () => {
     });
   });
 
+  it("maps spotify and steam tokens without changing output_action", async () => {
+    const parsed = await parseCli({
+      args: [
+        "render",
+        "--spotify-token",
+        "sp_refresh",
+        "--steam-token",
+        "steam_key",
+      ],
+      env: {},
+      stdout: () => {},
+      stderr: () => {},
+      onExit: throwCliExit,
+      colors: false,
+    });
+    expect(mapInputs(parsed)).toEqual({
+      output_action: CLI_OUTPUT_ACTION_DEFAULT,
+      spotify_token: "sp_refresh",
+      steam_token: "steam_key",
+    });
+  });
+
   it("passes optional thin overrides through", async () => {
     const parsed = await parseCli({
       args: [
