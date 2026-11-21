@@ -1,3 +1,9 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import {
   createGitOutputPorts,
@@ -59,10 +65,11 @@ function jsonResponse(status: number, body: unknown = {}): Response {
 function createHarness(
   existing: Readonly<Record<string, string | Uint8Array>> = {},
   env: NodeJS.ProcessEnv = {},
+  workingFiles = existing,
 ) {
   const written = new Map<string, Uint8Array>();
   const disk = new Map<string, Uint8Array>(
-    Object.entries(existing).map(([path, contents]) => [
+    Object.entries(workingFiles).map(([path, contents]) => [
       path,
       typeof contents === "string" ? bytes(contents) : contents,
     ]),
@@ -72,11 +79,28 @@ function createHarness(
     disk.set(path, contents);
   });
   const mkdir = vi.fn(async () => {});
-  const run = vi.fn<GitHost["run"]>(async () => ({
-    code: 0,
-    stdout: "",
-    stderr: "",
-  }));
+  const run = vi.fn<GitHost["run"]>(async (args) => {
+    let stdout = "";
+    if (args.includes("ls-tree")) {
+      stdout = args
+        .slice(args.indexOf("--") + 1)
+        .flatMap((path) => {
+          const contents = existing[`${CWD}/${path}`];
+          if (contents === undefined) return [];
+          const blob =
+            typeof contents === "string" ? bytes(contents) : contents;
+          const oid = createHash("sha1")
+            .update(`blob ${blob.length}\0`)
+            .update(blob)
+            .digest("hex");
+          return [`100644 blob ${oid}\t${path}\0`];
+        })
+        .join("");
+    } else if (args.includes("--show-object-format")) {
+      stdout = "sha1\n";
+    }
+    return { code: 0, stdout, stderr: "" };
+  });
   const fetch = vi.fn<GitHost["fetch"]>(async () => jsonResponse(201));
   const host: GitHost = {
     cwd: CWD,
@@ -99,7 +123,7 @@ function createHarness(
     fetch,
   };
   const ports = createGitOutputPorts(host);
-  return { ports, run, writeFile, mkdir, fetch, written };
+  return { ports, host, run, writeFile, mkdir, fetch, written };
 }
 
 function gitArgLists(run: ReturnType<typeof vi.fn>): string[][] {
@@ -152,7 +176,7 @@ describe("commitWidgets dryRun", () => {
 });
 
 describe("commitWidgets skip identical blobs", () => {
-  it("does not write or commit when the blob already matches disk", async () => {
+  it("does not write or commit when the blob already matches the committed tree", async () => {
     const { ports, run, writeFile } = createHarness({
       [STATS_ABSOLUTE]: SVG,
     });
@@ -161,7 +185,11 @@ describe("commitWidgets skip identical blobs", () => {
 
     expect(result.didCommit).toBe(false);
     expect(writeFile).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
+    expect(
+      gitArgLists(run).some(
+        (args) => args.includes("commit") || args.includes("push"),
+      ),
+    ).toBe(false);
   });
 
   it("skips identical Uint8Array blobs via byte-compare", async () => {
@@ -177,7 +205,30 @@ describe("commitWidgets skip identical blobs", () => {
 
     expect(result.didCommit).toBe(false);
     expect(writeFile).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
+    expect(
+      gitArgLists(run).some(
+        (args) => args.includes("commit") || args.includes("push"),
+      ),
+    ).toBe(false);
+  });
+
+  it("publishes uncommitted output without rewriting its identical working file", async () => {
+    const { ports, run, writeFile } = createHarness(
+      {},
+      {},
+      { [STATS_ABSOLUTE]: SVG },
+    );
+
+    await expect(ports.commitWidgets(commitInput())).resolves.toEqual({
+      didCommit: true,
+      files: [],
+    });
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(gitArgLists(run)).toContainEqual([
+      "push",
+      "origin",
+      "HEAD:refs/heads/main",
+    ]);
   });
 
   it("writes and commits only blobs that differ", async () => {
@@ -203,7 +254,8 @@ describe("commitWidgets skip identical blobs", () => {
     expect(writeFile.mock.calls.some(([path]) => path === STATS_ABSOLUTE)).toBe(
       false,
     );
-    expect(gitArgLists(run).find((args) => args[0] === "add")).toEqual([
+    expect(gitArgLists(run).find((args) => args.includes("add"))).toEqual([
+      "--literal-pathspecs",
       "add",
       "--",
       LANGUAGES_RELATIVE,
@@ -442,9 +494,288 @@ describe("commitWidgets pull-request fetch", () => {
     );
 
     expect(result.didCommit).toBe(false);
-    expect(run).not.toHaveBeenCalled();
+    expect(
+      gitArgLists(run).some(
+        (args) => args.includes("commit") || args.includes("push"),
+      ),
+    ).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("confirms an existing matching pull request after a duplicate response", async () => {
+    const { ports, fetch } = createHarness();
+    fetch.mockResolvedValueOnce(jsonResponse(422));
+    fetch.mockResolvedValueOnce(
+      jsonResponse(200, [
+        {
+          head: { label: "owner:profile-bits/widgets" },
+          base: { ref: "main" },
+        },
+      ]),
+    );
+
+    await expect(
+      ports.commitWidgets(commitInput({ mode: "pull-request" })),
+    ).resolves.toMatchObject({ didCommit: true });
+    expect(new URL(fetchUrl(fetch, 1)).searchParams.get("head")).toBe(
+      "owner:profile-bits/widgets",
+    );
+  });
+});
+
+describe("explicit Git publishing authentication", () => {
+  const committer = "ghp_fixture_only";
+  const target = "https://github.com/owner/profile.git";
+  const encoded = Buffer.from(`x-access-token:${committer}`).toString("base64");
+  const header = `Authorization: Basic ${encoded}`;
+
+  function explicitHost(remote = target, configured?: string) {
+    const harness = createHarness();
+    harness.run.mockResolvedValueOnce({
+      code: 0,
+      stdout: `${remote}\n`,
+      stderr: "",
+    });
+    harness.run.mockResolvedValueOnce({
+      code: configured === undefined ? 1 : 0,
+      stdout: configured ?? "",
+      stderr: "",
+    });
+    return {
+      ...harness,
+      ports: createGitOutputPorts({
+        ...harness.host,
+        committerToken: committer,
+      }),
+    };
+  }
+
+  it("supplies a scoped header to Git push in the child environment only", async () => {
+    const { run, ports } = explicitHost();
+    await expect(ports.commitWidgets(commitInput())).resolves.toMatchObject({
+      didCommit: true,
+    });
+    const calls = run.mock.calls;
+    const push = calls.find(([args]) => args.includes("push"));
+    expect(push?.[0].slice(-3)).toEqual([
+      "push",
+      target,
+      "HEAD:refs/heads/main",
+    ]);
+    expect(push?.[0]).toContain(
+      `--config-env=http.${target}.extraHeader=PROFILE_BITS_GIT_AUTHORIZATION`,
+    );
+    expect(push?.[0]).toContain(`http.${target}.followRedirects=false`);
+    expect(push?.[0]).toContain(`http.${target}.sslVerify=true`);
+    expect(push?.[1]?.env?.PROFILE_BITS_GIT_AUTHORIZATION).toBe(header);
+    expect(push?.[1]?.env?.GIT_TRACE_CURL).toBe("0");
+    expect(calls.flatMap(([args]) => args).join("\n")).not.toContain(committer);
+    expect(calls.flatMap(([args]) => args).join("\n")).not.toContain(encoded);
+    expect(
+      calls.filter(
+        ([, opts]) => opts?.env?.PROFILE_BITS_GIT_AUTHORIZATION !== undefined,
+      ),
+    ).toHaveLength(1);
+    expect(process.env.PROFILE_BITS_GIT_AUTHORIZATION).not.toBe(header);
+  });
+
+  it("preserves existing checkout configuration when it uses the same credential", async () => {
+    const { run, ports } = explicitHost(
+      target,
+      `AUTHORIZATION: basic ${encoded}\n`,
+    );
+    await ports.commitWidgets(commitInput());
+    const push = run.mock.calls.find(([args]) => args.includes("push"));
+    expect(push?.[0]).toEqual(["push", "origin", "HEAD:refs/heads/main"]);
+    expect(push?.[1]?.env?.PROFILE_BITS_GIT_AUTHORIZATION).toBeUndefined();
+  });
+
+  it.each([
+    "https://github.com/other/profile.git",
+    "https://unrelated.example/owner/profile.git",
+    "http://github.com/owner/profile.git",
+    "https://developer:encoded@github.com/owner/profile.git",
+    "https://github.com/owner/profile.git?redirect=1",
+    "git@github.com:owner/profile.git",
+    `${target}\nhttps://unrelated.example/owner/profile.git`,
+  ])(
+    "rejects an unsupported destination before materializing files",
+    async (remote) => {
+      const { ports, run, writeFile } = explicitHost(remote);
+      await expect(ports.commitWidgets(commitInput())).rejects.toThrow(
+        /committer_token requires/,
+      );
+      expect(writeFile).not.toHaveBeenCalled();
+      expect(run.mock.calls).toHaveLength(1);
+    },
+  );
+
+  it("does not pass publishing credentials to a local origin", async () => {
+    const { host, run } = createHarness();
+    run.mockResolvedValueOnce({
+      code: 0,
+      stdout: "/local-fixture/origin.git\n",
+      stderr: "",
+    });
+    const ports = createGitOutputPorts({ ...host, committerToken: committer });
+    await ports.commitWidgets(commitInput());
+    const push = run.mock.calls.find(([args]) => args.includes("push"));
+    expect(push?.[0]).toEqual(["push", "origin", "HEAD:refs/heads/main"]);
+    expect(
+      run.mock.calls.some(
+        ([, opts]) => opts?.env?.PROFILE_BITS_GIT_AUTHORIZATION !== undefined,
+      ),
+    ).toBe(false);
+  });
+
+  it("redacts raw and encoded credentials from a Git error", async () => {
+    const { run, ports } = explicitHost();
+    run.mockImplementation(async (args) => ({
+      code: args.includes("push") ? 1 : 0,
+      stdout: "",
+      stderr: args.includes("push")
+        ? `remote rejected ${committer} ${encoded}`
+        : "",
+    }));
+
+    await expect(ports.commitWidgets(commitInput())).rejects.toSatisfy(
+      (error: unknown) => {
+        const message = String(error);
+        expect(message).toContain("git push failed: remote rejected");
+        expect(message).not.toContain(committer);
+        expect(message).not.toContain(encoded);
+        return true;
+      },
+    );
+  });
+});
+
+const gitProcess = promisify(execFile);
+
+async function inDisposableRepository(
+  runCase: (cwd: string, run: GitHost["run"]) => Promise<void>,
+) {
+  const temp = await mkdtemp(join(tmpdir(), "profile-bits-git-fixture-"));
+  try {
+    const cwd = join(temp, "workspace");
+    const origin = join(temp, "origin.git");
+    await mkdir(cwd);
+    const run: GitHost["run"] = async (args, opts) => {
+      try {
+        const { stdout, stderr } = await gitProcess("git", [...args], {
+          cwd: opts?.cwd ?? cwd,
+          timeout: 15_000,
+          env: {
+            PATH: process.env.PATH,
+            GIT_CONFIG_GLOBAL: "/dev/null",
+            GIT_CONFIG_NOSYSTEM: "1",
+          },
+        });
+        return { code: 0, stdout, stderr };
+      } catch (error) {
+        const failure = error as {
+          code?: number;
+          stdout?: string;
+          stderr?: string;
+        };
+        return {
+          code: failure.code ?? 1,
+          stdout: failure.stdout ?? "",
+          stderr: failure.stderr ?? String(error),
+        };
+      }
+    };
+    for (const args of [
+      ["init", "--bare", origin],
+      ["init", "--initial-branch=main"],
+      ["remote", "add", "origin", origin],
+      [
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "first",
+      ],
+      ["push", "origin", "HEAD:refs/heads/main"],
+    ]) {
+      expect(await run(args), args.join(" ")).toMatchObject({ code: 0 });
+    }
+    await runCase(cwd, run);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+describe("Git output in a disposable repository", () => {
+  it("publishes from detached HEAD without including an unrelated staged file", async () => {
+    await inDisposableRepository(async (cwd, run) => {
+      expect(await run(["switch", "--detach", "HEAD"])).toMatchObject({
+        code: 0,
+      });
+      await writeFile(join(cwd, "unrelated.txt"), "pending user change");
+      expect(await run(["add", "--", "unrelated.txt"])).toMatchObject({
+        code: 0,
+      });
+      const ports = createGitOutputPorts({
+        cwd,
+        run,
+        env: { GITHUB_REF: "refs/heads/main" },
+      });
+
+      await expect(ports.commitWidgets(commitInput())).resolves.toEqual({
+        didCommit: true,
+        files: [STATS_RELATIVE],
+      });
+      expect(
+        await run(["show", "--format=", "--name-only", "HEAD"]),
+      ).toMatchObject({ stdout: `${STATS_RELATIVE}\n` });
+      expect(await run(["diff", "--cached", "--name-only"])).toMatchObject({
+        stdout: "unrelated.txt\n",
+      });
+      await expect(ports.commitWidgets(commitInput())).resolves.toEqual({
+        didCommit: false,
+        files: [],
+      });
+      await expect(
+        ports.commitWidgets(
+          commitInput({
+            files: [{ path: STATS_RELATIVE, contents: "<svg id='updated' />" }],
+          }),
+        ),
+      ).resolves.toEqual({ didCommit: true, files: [STATS_RELATIVE] });
+    });
+  }, 60_000);
+
+  it("retries a failed PR without another file write or commit", async () => {
+    await inDisposableRepository(async (cwd, run) => {
+      const fetch = vi
+        .fn<GitHost["fetch"]>()
+        .mockResolvedValueOnce(jsonResponse(503))
+        .mockResolvedValueOnce(jsonResponse(201));
+      const ports = createGitOutputPorts({
+        cwd,
+        run,
+        fetch,
+        env: {
+          GITHUB_REPOSITORY: "owner/profile",
+          GITHUB_TOKEN: TOKEN,
+          GITHUB_REF_NAME: "main",
+        },
+      });
+      const input = commitInput({ mode: "pull-request" });
+      await expect(ports.commitWidgets(input)).rejects.toThrow(/HTTP 503/);
+      const before = await run(["rev-parse", "HEAD"]);
+      await expect(ports.commitWidgets(input)).resolves.toEqual({
+        didCommit: false,
+        files: [],
+      });
+      expect(await run(["rev-parse", "HEAD"])).toEqual(before);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+  }, 60_000);
 });
 
 describe("createGitOutputPorts", () => {

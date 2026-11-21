@@ -1,19 +1,28 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { redactSecrets } from "@profile-bits/core";
 import type {
   CommitWidgetsInput,
   CommitWidgetsResult,
   GistWidgetsResult,
   OutputPorts,
-  WidgetBlob,
 } from "./output.ts";
+import {
+  assertSafeWriteTargets,
+  underWidgetOutputDir,
+  validateWidgetPaths,
+  WriteFilesError,
+} from "./write-files.ts";
 
 const BOT_NAME = "github-actions[bot]";
 const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
 const DEFAULT_PR_HEAD = "profile-bits/widgets";
 const DEFAULT_PR_BASE = "main";
 const DEFAULT_API_URL = "https://api.github.com";
+const DEFAULT_GITHUB_SERVER = "https://github.com";
+const GIT_AUTH_HEADER_ENV = "PROFILE_BITS_GIT_AUTHORIZATION";
 const GITHUB_API_VERSION = "2022-11-28";
 const GIST_STUB_MESSAGE = "use T301 gist.ts";
 
@@ -43,12 +52,20 @@ export type GitRunResult = {
   stderr: string;
 };
 
+type GitRunOptions = {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+};
+
 export type GitHost = {
-  run(argv: readonly string[], opts?: { cwd?: string }): Promise<GitRunResult>;
+  run(argv: readonly string[], opts?: GitRunOptions): Promise<GitRunResult>;
   readFile(path: string): Promise<Uint8Array>;
   writeFile(path: string, contents: Uint8Array): Promise<void>;
   mkdir(path: string): Promise<void>;
   fetch(input: string | URL, init?: RequestInit): Promise<Response>;
+  token?: string;
+  /** Configured Git publishing credential. Omit to use checkout auth. */
+  committerToken?: string;
   env: NodeJS.ProcessEnv;
   cwd: string;
 };
@@ -58,6 +75,20 @@ type LocatedBlob = {
   absolute: string;
   bytes: Uint8Array;
 };
+
+type Destination = {
+  branch: string;
+  explicit: boolean;
+  localTip?: string;
+  remoteTip?: string;
+};
+
+type PublishingRemote = {
+  target: string;
+  authorization?: string;
+};
+
+const CHECKOUT_REMOTE: PublishingRemote = { target: "origin" };
 
 /**
  * Git commit/PR implementation of {@link OutputPorts.commitWidgets}.
@@ -82,82 +113,115 @@ async function commitWidgets(
   host: GitHost,
 ): Promise<CommitWidgetsResult> {
   if (input.dryRun) {
-    return { didCommit: false };
+    return { didCommit: false, files: [] };
   }
   if (input.outputCondition === "data-changed" && !input.dataChanged) {
-    return { didCommit: false };
+    return { didCommit: false, files: [] };
   }
   if (input.files.length === 0) {
-    return { didCommit: false };
+    return { didCommit: false, files: [] };
   }
 
-  const located = input.files.map((file) =>
-    locateBlob(host.cwd, input.outputDir, file),
-  );
-  const changed = await skipIdenticalBlobs(host, located);
+  const located = locateBlobs(host.cwd, input);
+  const paths = located.map((file) => file.relative);
+  await verifyWriteTargets(host, paths);
+  const remote = await publishingRemote(host);
+  const destination = await resolveDestination(input, host, remote);
+  const tree = destination.remoteTip ?? destination.localTip ?? "HEAD";
+  const changed = await changedBlobs(host, tree, located);
   if (changed.length === 0) {
-    return { didCommit: false };
+    if (input.mode === "pull-request" && destination.remoteTip !== undefined) {
+      // The caller can already be on the published branch. Compare with the
+      // actual PR base instead of HEAD before retrying a partial publication.
+      await gitRemote(
+        host,
+        remote,
+        ["fetch", "--no-tags"],
+        `refs/heads/${pullRequestBase(host)}`,
+      );
+      const merged = await host.run(
+        ["merge-base", "--is-ancestor", destination.remoteTip, "FETCH_HEAD"],
+        { cwd: host.cwd },
+      );
+      if (merged.code > 1) {
+        throw gitFailure("git merge-base", merged, host);
+      }
+      if (merged.code === 1) {
+        await openPullRequest(input, host, destination.branch);
+      }
+    }
+    return { didCommit: false, files: [] };
   }
 
+  if (destination.explicit) {
+    await selectBranch(host, destination);
+    await verifyWriteTargets(host, paths);
+  }
+
+  const written: string[] = [];
   for (const file of changed) {
+    if (await matchesWorkingFile(host, file)) {
+      continue;
+    }
     await host.mkdir(dirname(file.absolute));
     await host.writeFile(file.absolute, file.bytes);
+    written.push(file.relative);
   }
 
   const gitOpts = { cwd: host.cwd };
-  const headBranch = resolveHeadBranch(input);
-  if (headBranch !== undefined) {
-    const checkout = await host.run(["checkout", "-B", headBranch], gitOpts);
-    if (checkout.code !== 0) {
-      throw gitFailure("git checkout", checkout);
-    }
-  }
-
+  const changedPaths = changed.map((file) => file.relative);
   const add = await host.run(
-    ["add", "--", ...changed.map((file) => file.relative)],
+    ["--literal-pathspecs", "add", "--", ...changedPaths],
     gitOpts,
   );
   if (add.code !== 0) {
-    throw gitFailure("git add", add);
+    throw gitFailure("git add", add, host);
   }
 
   const committed = await host.run(
     [
+      "--literal-pathspecs",
       "-c",
       `user.name=${BOT_NAME}`,
       "-c",
       `user.email=${BOT_EMAIL}`,
       "commit",
+      "--only",
       "-m",
       input.message,
+      "--",
+      ...changedPaths,
     ],
     gitOpts,
   );
   if (isNothingToCommit(committed)) {
-    return { didCommit: false };
+    return { didCommit: false, files: written };
   }
   if (committed.code !== 0) {
-    throw gitFailure("git commit", committed);
+    throw gitFailure("git commit", committed, host);
   }
 
-  const push = await host.run(["push", "origin", "HEAD"], gitOpts);
-  if (push.code !== 0) {
-    throw gitFailure("git push", push);
-  }
+  await gitRemote(
+    host,
+    remote,
+    ["push"],
+    `HEAD:refs/heads/${destination.branch}`,
+  );
 
   if (input.mode === "pull-request") {
-    await openPullRequest(input, host, headBranch);
+    await openPullRequest(input, host, destination.branch);
   }
 
-  return { didCommit: true };
+  return { didCommit: true, files: written };
 }
 
 async function openPullRequest(
   input: CommitWidgetsInput,
   host: GitHost,
-  headBranch: string | undefined,
+  head: string,
 ): Promise<void> {
   const token = firstNonEmpty(
+    host.token,
     host.env.INPUT_COMMITTER_TOKEN,
     host.env.GITHUB_TOKEN,
   );
@@ -167,9 +231,12 @@ async function openPullRequest(
     );
   }
   const repository = host.env.GITHUB_REPOSITORY?.trim();
-  if (repository === undefined || !repository.includes("/")) {
+  if (
+    repository === undefined ||
+    !/^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(repository)
+  ) {
     throw new GitOutputError(
-      "output_action: pull-request requires GITHUB_REPOSITORY",
+      "output_action: pull-request requires GITHUB_REPOSITORY as owner/repo",
     );
   }
   const [owner, repo] = repository.split("/");
@@ -181,18 +248,18 @@ async function openPullRequest(
 
   const api = (host.env.GITHUB_API_URL ?? DEFAULT_API_URL).replace(/\/$/, "");
   const url = `${api}/repos/${owner}/${repo}/pulls`;
-  const head = headBranch ?? resolvePrHead(input);
-  const base = host.env.GITHUB_REF_NAME?.trim() || DEFAULT_PR_BASE;
+  const base = pullRequestBase(host);
 
+  const headers = {
+    Accept: "application/vnd.github+json",
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+    "X-GitHub-Api-Version": GITHUB_API_VERSION,
+    "User-Agent": "profile-bits",
+  };
   const response = await host.fetch(url, {
     method: "POST",
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      "X-GitHub-Api-Version": GITHUB_API_VERSION,
-      "User-Agent": "profile-bits",
-    },
+    headers,
     body: JSON.stringify({
       title: input.message,
       head,
@@ -200,88 +267,116 @@ async function openPullRequest(
       body: input.message,
     }),
   });
-  const body = await response.text();
-  interpretPullRequestResponse(response.status, body);
+  if (response.status === 422) {
+    const query = new URLSearchParams({
+      state: "open",
+      head: `${owner}:${head}`,
+      base,
+    });
+    const existing = await host.fetch(`${url}?${query}`, { headers });
+    interpretPullRequestResponse(existing.status);
+    const pulls: unknown = await existing.json();
+    if (
+      Array.isArray(pulls) &&
+      pulls.some(
+        (pull) =>
+          pull?.head?.label === `${owner}:${head}` && pull?.base?.ref === base,
+      )
+    ) {
+      return;
+    }
+  }
+  interpretPullRequestResponse(response.status);
 }
 
-export function interpretPullRequestResponse(
-  status: number,
-  body: string,
-): void {
+function interpretPullRequestResponse(status: number): void {
   if (status === 403) {
     throw new PullRequestPermissionError();
   }
-  if (status === 422 && /already exists/i.test(body)) {
-    return;
-  }
   if (status < 200 || status >= 300) {
-    throw new GitOutputError(
-      `failed to open pull request (HTTP ${status}): ${body}`,
-    );
+    throw new GitOutputError(`failed to open pull request (HTTP ${status})`);
   }
 }
 
-function locateBlob(
-  cwd: string,
-  outputDir: string,
-  file: WidgetBlob,
-): LocatedBlob {
-  const relative = locateUnderOutputDir(outputDir, file.path);
-  return {
-    relative,
-    absolute: join(cwd, relative),
-    bytes: blobBytes(file.contents),
-  };
+function locateBlobs(cwd: string, input: CommitWidgetsInput): LocatedBlob[] {
+  try {
+    const files = input.files.map((file) => {
+      const relative = underWidgetOutputDir(input.outputDir, file.path);
+      return {
+        relative,
+        absolute: join(cwd, relative),
+        bytes: blobBytes(file.contents),
+      };
+    });
+    validateWidgetPaths(files.map((file) => file.relative));
+    return files;
+  } catch (error) {
+    if (error instanceof WriteFilesError) {
+      throw new GitOutputError(error.message);
+    }
+    throw error;
+  }
 }
 
-function locateUnderOutputDir(outputDir: string, relativePath: string): string {
-  const trimmed = relativePath.replaceAll("\\", "/").replace(/^\.?\//, "");
-  if (isReadmePath(trimmed)) {
-    throw new GitOutputError("Action must not patch README.md");
-  }
-  const segments = trimmed
-    .split("/")
-    .filter((part) => part !== "" && part !== ".");
-  if (segments.includes("..") || outputDirHasEscape(outputDir)) {
-    throw new GitOutputError("widget file path escapes output_dir");
-  }
-  if (segments.includes("README.md")) {
-    throw new GitOutputError("Action must not patch README.md");
-  }
-  const root = outputDir.replaceAll("\\", "/").replace(/\/$/, "");
-  if (root === "" || root === ".") {
-    return segments.join("/");
-  }
-  const relative = segments.join("/");
-  if (relative === root || relative.startsWith(`${root}/`)) {
-    return relative;
-  }
-  return `${root}/${relative}`;
-}
-
-function outputDirHasEscape(outputDir: string): boolean {
-  return outputDir.replaceAll("\\", "/").split("/").includes("..");
-}
-
-function isReadmePath(path: string): boolean {
-  return path === "README.md" || path.endsWith("/README.md");
-}
-
-async function skipIdenticalBlobs(
+async function verifyWriteTargets(
   host: GitHost,
+  paths: readonly string[],
+): Promise<void> {
+  try {
+    await assertSafeWriteTargets(host.cwd, paths);
+  } catch (error) {
+    if (error instanceof WriteFilesError) {
+      throw new GitOutputError(error.message);
+    }
+    throw error;
+  }
+}
+
+async function changedBlobs(
+  host: GitHost,
+  tree: string,
   files: readonly LocatedBlob[],
 ): Promise<LocatedBlob[]> {
-  const changed: LocatedBlob[] = [];
-  for (const file of files) {
-    if (await isIdenticalBlob(host, file)) {
-      continue;
-    }
-    changed.push(file);
+  const output = await gitRead(host, [
+    "--literal-pathspecs",
+    "ls-tree",
+    "-z",
+    tree,
+    "--",
+    ...files.map((file) => file.relative),
+  ]);
+  if (output === "") {
+    return [...files];
   }
-  return changed;
+  const blobs = new Map<string, string>();
+  for (const record of output.split("\0")) {
+    const tab = record.indexOf("\t");
+    if (tab === -1) continue;
+    const [mode, kind, oid] = record.slice(0, tab).split(" ");
+    if (
+      kind === "blob" &&
+      oid !== undefined &&
+      (mode === "100644" || mode === "100755")
+    ) {
+      blobs.set(record.slice(tab + 1), oid);
+    }
+  }
+  const objectFormat = (
+    await gitRead(host, ["rev-parse", "--show-object-format"])
+  ).trim();
+  if (objectFormat !== "sha1" && objectFormat !== "sha256") {
+    throw new GitOutputError("unsupported Git object format");
+  }
+  return files.filter((file) => {
+    const oid = createHash(objectFormat)
+      .update(`blob ${file.bytes.length}\0`)
+      .update(file.bytes)
+      .digest("hex");
+    return blobs.get(file.relative) !== oid;
+  });
 }
 
-async function isIdenticalBlob(
+async function matchesWorkingFile(
   host: GitHost,
   file: LocatedBlob,
 ): Promise<boolean> {
@@ -309,27 +404,117 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   return left.every((byte, index) => byte === right[index]);
 }
 
-function resolveHeadBranch(input: CommitWidgetsInput): string | undefined {
-  if (input.mode === "pull-request") {
-    return resolvePrHead(input);
+async function resolveDestination(
+  input: CommitWidgetsInput,
+  host: GitHost,
+  remote: PublishingRemote,
+): Promise<Destination> {
+  const configured = input.branch?.trim();
+  if (input.mode === "commit" && !configured) {
+    const current = await host.run(
+      ["symbolic-ref", "--quiet", "--short", "HEAD"],
+      { cwd: host.cwd },
+    );
+    if (current.code > 1) {
+      throw gitFailure("git symbolic-ref", current, host);
+    }
+    const branch = firstNonEmpty(current.stdout.trim(), workflowBranch(host));
+    if (branch === undefined) {
+      throw new GitOutputError(
+        "detached HEAD requires a branch workflow ref or committer_branch",
+      );
+    }
+    return { branch: assertSafeRef(branch), explicit: false };
   }
-  const branch = input.branch?.trim();
-  return branch === undefined || branch === ""
-    ? undefined
-    : assertSafeRef(branch);
+  const branch = assertSafeRef(configured || DEFAULT_PR_HEAD);
+  if (input.mode === "pull-request" && branch === pullRequestBase(host)) {
+    throw new GitOutputError(
+      "pull-request output branch must differ from the base branch",
+    );
+  }
+  const local = await host.run(
+    ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`],
+    { cwd: host.cwd },
+  );
+  if (local.code > 1) {
+    throw gitFailure("git rev-parse", local, host);
+  }
+  const localTip = local.stdout.trim();
+  const destination: Destination = { branch, explicit: true };
+  if (isObjectId(localTip)) {
+    destination.localTip = localTip;
+  }
+  const ref = `refs/heads/${branch}`;
+  const output = (
+    await gitRemote(host, remote, ["ls-remote", "--heads"], ref)
+  ).trim();
+  if (output === "") return destination;
+  const [remoteTip, remoteRef] = output.split("\t");
+  if (remoteTip === undefined || !isObjectId(remoteTip) || remoteRef !== ref) {
+    throw new GitOutputError(
+      "unexpected response for widget destination branch",
+    );
+  }
+  await gitRemote(host, remote, ["fetch", "--no-tags"], ref);
+  if ((await gitRead(host, ["rev-parse", "FETCH_HEAD"])).trim() !== remoteTip) {
+    throw new GitOutputError(
+      "widget destination branch changed during fetch; rerun the Action",
+    );
+  }
+  return { ...destination, remoteTip };
 }
 
-function resolvePrHead(input: CommitWidgetsInput): string {
-  return assertSafeRef(input.branch?.trim() || DEFAULT_PR_HEAD);
+async function selectBranch(
+  host: GitHost,
+  destination: Destination,
+): Promise<void> {
+  const { branch, localTip, remoteTip } = destination;
+  if (localTip !== undefined) {
+    if (remoteTip !== undefined && localTip !== remoteTip) {
+      throw new GitOutputError(
+        "local widget branch differs from its remote tip; reconcile it before publishing",
+      );
+    }
+    await gitRead(host, ["switch", branch]);
+  } else {
+    await gitRead(host, ["switch", "--create", branch, remoteTip ?? "HEAD"]);
+  }
+}
+
+function isObjectId(value: string): boolean {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value);
+}
+
+function workflowBranch(host: GitHost): string | undefined {
+  const ref = host.env.GITHUB_REF;
+  if (ref?.startsWith("refs/heads/")) {
+    return ref.slice("refs/heads/".length);
+  }
+  if (ref === undefined && host.env.GITHUB_REF_TYPE !== "tag") {
+    return host.env.GITHUB_REF_NAME?.trim();
+  }
+}
+
+function pullRequestBase(host: GitHost): string {
+  return assertSafeRef(
+    firstNonEmpty(host.env.GITHUB_BASE_REF?.trim(), workflowBranch(host)) ??
+      DEFAULT_PR_BASE,
+  );
 }
 
 function assertSafeRef(ref: string): string {
   if (
     ref.startsWith("-") ||
     ref.includes("..") ||
+    ref.endsWith(".") ||
+    ref
+      .split("/")
+      .some(
+        (part) => part === "" || part.startsWith(".") || part.endsWith(".lock"),
+      ) ||
     !/^[A-Za-z0-9._/-]+$/.test(ref)
   ) {
-    throw new GitOutputError(`unsafe git ref: ${ref}`);
+    throw new GitOutputError("unsafe Git destination branch");
   }
   return ref;
 }
@@ -338,10 +523,189 @@ function isNothingToCommit(result: GitRunResult): boolean {
   return /nothing to commit/i.test(`${result.stdout}\n${result.stderr}`);
 }
 
-function gitFailure(step: string, result: GitRunResult): GitOutputError {
+async function gitRead(host: GitHost, args: string[]): Promise<string> {
+  const result = await host.run(args, { cwd: host.cwd });
+  if (result.code !== 0) {
+    const command = args[0] === "--literal-pathspecs" ? args[1] : args[0];
+    throw gitFailure(`git ${command}`, result, host);
+  }
+  return result.stdout;
+}
+
+async function publishingRemote(host: GitHost): Promise<PublishingRemote> {
+  const token = host.committerToken?.trim();
+  if (!token) {
+    return CHECKOUT_REMOTE;
+  }
+
+  const urls = (
+    await gitRead(host, ["remote", "get-url", "--push", "--all", "origin"])
+  )
+    .trim()
+    .split(/\r?\n/);
+  const remote = urls[0];
+  if (urls.length !== 1 || !remote) {
+    throw new GitOutputError(
+      "committer_token requires a single Git push URL for origin",
+    );
+  }
+  if (isLocalRemote(remote)) {
+    return CHECKOUT_REMOTE;
+  }
+
+  const target = verifyGithubOrigin(remote, host.env);
+  if (target.includes(token)) {
+    throw new GitOutputError(
+      "committer_token must not appear in the Git origin URL",
+    );
+  }
+  const encoded = gitAuthorizationValue(token);
+  const configured = await host.run(
+    ["config", "--get-urlmatch", "http.extraHeader", target],
+    { cwd: host.cwd },
+  );
+  if (configured.code !== 0 && configured.code !== 1) {
+    throw new GitOutputError(
+      "could not verify existing Git checkout credentials",
+    );
+  }
+  const existing = /^authorization:\s*basic\s+(\S+)\s*$/i.exec(
+    configured.stdout,
+  );
+  if (configured.code === 0 && existing?.[1] === encoded) {
+    return CHECKOUT_REMOTE;
+  }
+  return { target, authorization: `Authorization: Basic ${encoded}` };
+}
+
+function isLocalRemote(remote: string): boolean {
+  if (!remote.includes(":") || /^[A-Za-z]:[\\/]/.test(remote)) {
+    return !remote.startsWith("-");
+  }
+  const url = URL.parse(remote);
+  return (
+    url?.protocol === "file:" &&
+    (url.hostname === "" || url.hostname === "localhost")
+  );
+}
+
+function verifyGithubOrigin(remote: string, env: NodeJS.ProcessEnv): string {
+  const url = URL.parse(remote);
+  const server = URL.parse(
+    env.GITHUB_SERVER_URL?.trim() || DEFAULT_GITHUB_SERVER,
+  );
+  const path = url?.pathname.replace(/\/$/, "");
+  const repository = path?.slice(1).replace(/\.git$/, "");
+  const expected = env.GITHUB_REPOSITORY?.trim();
+  if (
+    !url ||
+    !server ||
+    url.protocol !== "https:" ||
+    server.protocol !== "https:" ||
+    url.origin !== server.origin ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    server.username ||
+    server.password ||
+    server.search ||
+    server.hash ||
+    server.pathname !== "/" ||
+    !repository ||
+    !/^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
+    (expected && expected.toLowerCase() !== repository.toLowerCase())
+  ) {
+    throw new GitOutputError(
+      "committer_token requires an HTTPS origin for the verified GitHub repository",
+    );
+  }
+  return `${url.origin}${path}`;
+}
+
+function gitAuthorizationValue(token: string): string {
+  return Buffer.from(`x-access-token:${token}`, "utf8").toString("base64");
+}
+
+async function gitRemote(
+  host: GitHost,
+  remote: PublishingRemote,
+  command: string[],
+  refspec: string,
+): Promise<string> {
+  const args = [...command, remote.target, refspec];
+  const opts: GitRunOptions = { cwd: host.cwd };
+  if (remote.authorization !== undefined) {
+    const headerKey = `http.${remote.target}.extraHeader`;
+    // Git applies URL-matched headers to its own HTTPS requests. Clear the
+    // checkout header for this process so retries use just the selected token.
+    args.unshift(
+      "-c",
+      `${headerKey}=`,
+      `--config-env=${headerKey}=${GIT_AUTH_HEADER_ENV}`,
+      "-c",
+      `http.${remote.target}.followRedirects=false`,
+      "-c",
+      `http.${remote.target}.sslVerify=true`,
+      "-c",
+      "credential.helper=",
+      "-c",
+      "core.askPass=",
+    );
+    opts.env = scopedGitEnvironment(remote.authorization);
+  }
+  const result = await host.run(args, opts);
+  if (result.code !== 0) {
+    throw gitFailure(`git ${command[0]}`, result, host);
+  }
+  return result.stdout;
+}
+
+function scopedGitEnvironment(authorization: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    [GIT_AUTH_HEADER_ENV]: authorization,
+    GIT_TERMINAL_PROMPT: "0",
+  };
+  for (const name of [
+    "GIT_TRACE",
+    "GIT_TRACE_PACKET",
+    "GIT_TRACE_CURL",
+    "GIT_CURL_VERBOSE",
+    "GIT_TRACE2",
+    "GIT_TRACE2_EVENT",
+    "GIT_TRACE2_PERF",
+  ]) {
+    env[name] = "0";
+  }
+  delete env.GIT_TRACE2_CONFIG_PARAMS;
+  delete env.GIT_TRACE2_ENV_VARS;
+  delete env.GIT_SSL_NO_VERIFY;
+  delete env.GIT_ASKPASS;
+  delete env.SSH_ASKPASS;
+  return env;
+}
+
+function gitFailure(
+  step: string,
+  result: GitRunResult,
+  host: GitHost,
+): GitOutputError {
   const detail =
     result.stderr.trim() || result.stdout.trim() || `exit ${result.code}`;
-  return new GitOutputError(`${step} failed: ${detail}`);
+  const safe = redactSecrets(detail, [
+    host.token,
+    host.committerToken,
+    host.committerToken
+      ? gitAuthorizationValue(host.committerToken.trim())
+      : undefined,
+    host.env.INPUT_COMMITTER_TOKEN,
+    host.env.INPUT_GITHUB_TOKEN,
+    host.env.GITHUB_TOKEN,
+  ]);
+  return new GitOutputError(
+    `${step} failed: ${safe.replace(/(https?:\/\/)[^\s/@]+@/gi, "$1[redacted]@")}`,
+  );
 }
 
 function isNotFound(error: unknown): boolean {
@@ -367,10 +731,17 @@ function firstNonEmpty(
 function resolveHost(options: Partial<GitHost>): GitHost {
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? env.GITHUB_WORKSPACE ?? process.cwd();
+  const committerToken = options.committerToken?.trim();
   return {
     cwd,
     env,
-    run: options.run ?? defaultGitRun,
+    ...(options.token === undefined ? {} : { token: options.token }),
+    ...(options.committerToken === undefined
+      ? {}
+      : { committerToken: options.committerToken }),
+    run:
+      options.run ??
+      ((argv, opts) => defaultGitRun(argv, opts, committerToken)),
     readFile: options.readFile ?? ((path) => readFile(path)),
     writeFile:
       options.writeFile ?? ((path, contents) => writeFile(path, contents)),
@@ -383,11 +754,22 @@ function resolveHost(options: Partial<GitHost>): GitHost {
 
 function defaultGitRun(
   argv: readonly string[],
-  opts: { cwd?: string } = {},
+  opts: GitRunOptions = {},
+  committerToken?: string,
 ): Promise<GitRunResult> {
   return new Promise((resolve) => {
+    // Git subprocesses need only the scoped header, never the raw override
+    // inherited from the Action's input environment or a CLI token variable.
+    const env = committerToken
+      ? Object.fromEntries(
+          Object.entries(opts.env ?? process.env).filter(
+            ([, value]) => value?.trim() !== committerToken,
+          ),
+        )
+      : opts.env;
     const child = spawn("git", [...argv], {
       cwd: opts.cwd,
+      ...(env === undefined ? {} : { env }),
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";

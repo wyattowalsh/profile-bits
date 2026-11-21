@@ -13,7 +13,9 @@ import {
   type RunEngineInput,
   runEngine,
   themesFor,
+  type WriteWidgetFiles,
 } from "./engine.ts";
+import { createGitOutputPorts, type GitHost } from "./git.ts";
 import { createNoopOutputPorts, type OutputPorts } from "./output.ts";
 
 const TOKEN = "ghs_test_token";
@@ -161,7 +163,7 @@ describe("runEngine skip policy", () => {
     const writeFiles = vi.fn(async (files: { path: string }[]) =>
       files.map((file) => file.path),
     );
-    const commitWidgets = vi.fn(async () => ({ didCommit: true }));
+    const commitWidgets = vi.fn(async () => ({ didCommit: true, files: [] }));
     const gistWidgets = vi.fn(async () => ({ files: [] }));
     const output: OutputPorts = { commitWidgets, gistWidgets };
 
@@ -256,6 +258,74 @@ describe("runEngine output_action none", () => {
   });
 });
 
+describe("runEngine Git delivery", () => {
+  it.each(["commit", "pull-request"] as const)(
+    "lets the Git port publish the first %s output",
+    async (mode) => {
+      const disk = new Map<string, Uint8Array>();
+      const run = vi.fn<GitHost["run"]>(async () => ({
+        code: 0,
+        stdout: "",
+        stderr: "",
+      }));
+      const localWriter = vi.fn<WriteWidgetFiles>(async (files) => {
+        for (const file of files) {
+          disk.set(
+            `/fixture/${file.path}`,
+            typeof file.contents === "string"
+              ? new TextEncoder().encode(file.contents)
+              : file.contents,
+          );
+        }
+        return files.map((file) => file.path);
+      });
+      const output = createGitOutputPorts({
+        cwd: "/fixture",
+        env: {
+          GITHUB_REPOSITORY: "example/profile-fixture",
+          GITHUB_TOKEN: TOKEN,
+          GITHUB_REF_NAME: "main",
+        },
+        run,
+        readFile: async (path) => {
+          const bytes = disk.get(path);
+          if (bytes === undefined) {
+            throw Object.assign(new Error("fixture file absent"), {
+              code: "ENOENT",
+            });
+          }
+          return bytes;
+        },
+        writeFile: async (path, contents) => {
+          disk.set(path, contents);
+        },
+        mkdir: async () => {},
+        fetch: async () => new Response(null, { status: 201 }),
+      });
+
+      const result = await runEngine(loaded({ output_action: mode }), {
+        renderWidget: ({ id }) => ({
+          id,
+          outcome: "render",
+          files: [{ path: `${id}.svg`, contents: "<svg />" }],
+        }),
+        writeFiles: localWriter,
+        output,
+      });
+
+      expect(result.did_commit).toBe(true);
+      expect(result.files).toEqual([
+        "profile-bits/stats.svg",
+        "profile-bits/languages.svg",
+      ]);
+      expect(localWriter).not.toHaveBeenCalled();
+      expect(run.mock.calls.some(([args]) => args.includes("commit"))).toBe(
+        true,
+      );
+    },
+  );
+});
+
 describe("runEngine gist", () => {
   it("fails the run when output_action is gist without canGist", async () => {
     await expect(
@@ -293,7 +363,7 @@ describe("runEngine gist", () => {
 
 describe("runEngine dry_run", () => {
   it("leaves did_commit false and does not publish", async () => {
-    const commitWidgets = vi.fn(async () => ({ didCommit: true }));
+    const commitWidgets = vi.fn(async () => ({ didCommit: true, files: [] }));
     const gistWidgets = vi.fn(async () => ({ files: [] }));
 
     const result = await runEngine(
@@ -1136,7 +1206,7 @@ describe("runEngine wakatime coding", () => {
   });
 
   it("lists coding files on dry_run without committing or publishing", async () => {
-    const commitWidgets = vi.fn(async () => ({ didCommit: true }));
+    const commitWidgets = vi.fn(async () => ({ didCommit: true, files: [] }));
     const gistWidgets = vi.fn(async () => ({ files: [] }));
 
     const result = await runEngine(

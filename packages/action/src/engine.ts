@@ -36,6 +36,11 @@ import {
   type WidgetBlob,
   widgetCommitMessage,
 } from "./output.ts";
+import {
+  underWidgetOutputDir,
+  validateWidgetPaths,
+  WriteFilesError,
+} from "./write-files.ts";
 
 const PUBLIC_CAPABILITIES: Capabilities = {
   canPrivate: false,
@@ -306,24 +311,18 @@ export async function runEngine(
     throw new EngineError(`widget ${failedWidget} failed`, "fail_widget");
   }
 
-  const files =
-    pendingWrites.length === 0
-      ? []
-      : [...(await Promise.resolve(writeFiles(pendingWrites)))];
+  try {
+    validateWidgetPaths(pendingWrites.map((file) => file.path));
+  } catch (error) {
+    if (error instanceof WriteFilesError) {
+      throw new EngineError(error.message, "fail_run");
+    }
+    throw error;
+  }
 
   const dryRun = inputs.dry_run === true;
   const outputAction = inputs.output_action;
-  let didCommit = false;
-
-  if (!dryRun && outputAction === "gist") {
-    await ports.gistWidgets({
-      files: pendingWrites,
-      gistId: inputs.committer_gist,
-      format: config.format,
-      canGist: capabilities.canGist,
-      dryRun: false,
-    });
-  } else if (
+  if (
     !dryRun &&
     (outputAction === "commit" || outputAction === "pull-request")
   ) {
@@ -338,12 +337,29 @@ export async function runEngine(
       dataChanged,
       outputCondition: inputs.output_condition,
     });
-    didCommit = published.didCommit;
+    return {
+      files: [...published.files],
+      did_commit: published.didCommit,
+      skipped: unique(skipped),
+    };
+  }
+
+  const files =
+    pendingWrites.length === 0 ? [] : [...(await writeFiles(pendingWrites))];
+
+  if (!dryRun && outputAction === "gist") {
+    await ports.gistWidgets({
+      files: pendingWrites,
+      gistId: inputs.committer_gist,
+      format: config.format,
+      canGist: capabilities.canGist,
+      dryRun: false,
+    });
   }
 
   return {
     files,
-    did_commit: didCommit,
+    did_commit: false,
     skipped: unique(skipped),
   };
 }
@@ -484,22 +500,14 @@ export function applyPolarityFilename(
 }
 
 function locateBlob(outputDir: string, file: WidgetBlob): WidgetBlob {
-  return { ...file, path: underOutputDir(outputDir, file.path) };
-}
-
-function underOutputDir(outputDir: string, relativePath: string): string {
-  const trimmed = relativePath.replaceAll("\\", "/").replace(/^\.?\//, "");
-  if (trimmed === "README.md" || trimmed.endsWith("/README.md")) {
-    throw new EngineError("Action must not patch README.md", "fail_run");
+  try {
+    return { ...file, path: underWidgetOutputDir(outputDir, file.path) };
+  } catch (error) {
+    if (error instanceof WriteFilesError) {
+      throw new EngineError(error.message, "fail_run");
+    }
+    throw error;
   }
-  if (trimmed.startsWith("../") || trimmed.split("/").includes("..")) {
-    throw new EngineError("widget file path escapes output_dir", "fail_run");
-  }
-  const root = outputDir.replace(/\/$/, "");
-  if (trimmed === root || trimmed.startsWith(`${root}/`)) {
-    return trimmed;
-  }
-  return `${root}/${trimmed}`;
 }
 
 function defaultWriteFiles(files: readonly WidgetBlob[]): readonly string[] {

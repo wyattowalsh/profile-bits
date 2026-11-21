@@ -80,7 +80,7 @@ describe("runEngine wakatime publish probe", () => {
     const writeFiles = vi.fn(async (files: { path: string }[]) =>
       files.map((file) => file.path),
     );
-    const commitWidgets = vi.fn(async () => ({ didCommit: true }));
+    const commitWidgets = vi.fn(async () => ({ didCommit: true, files: [] }));
     const gistWidgets = vi.fn(async () => ({
       files: ["profile-bits/wakatime.svg"],
     }));
@@ -122,7 +122,7 @@ describe("runEngine wakatime publish probe", () => {
   });
 
   it("omits [skip ci] from the WakaTime-only commit message when tokenClass is user_pat", async () => {
-    const commitWidgets = vi.fn(async () => ({ didCommit: true }));
+    const commitWidgets = vi.fn(async () => ({ didCommit: true, files: [] }));
     const gistWidgets = vi.fn(async () => ({ files: [] }));
 
     const result = await runEngine(loaded({ output_action: "commit" }), {
@@ -145,7 +145,7 @@ describe("runEngine wakatime publish probe", () => {
   });
 
   it("includes [skip ci] in the WakaTime-only commit message when tokenClass is omitted", async () => {
-    const commitWidgets = vi.fn(async () => ({ didCommit: true }));
+    const commitWidgets = vi.fn(async () => ({ didCommit: true, files: [] }));
     const gistWidgets = vi.fn(async () => ({ files: [] }));
 
     const result = await runEngine(loaded({ output_action: "commit" }), {
@@ -168,7 +168,7 @@ describe("runEngine wakatime publish probe", () => {
     const writeFiles = vi.fn(async (files: { path: string }[]) =>
       files.map((file) => file.path),
     );
-    const commitWidgets = vi.fn(async () => ({ didCommit: true }));
+    const commitWidgets = vi.fn(async () => ({ didCommit: true, files: [] }));
     const gistWidgets = vi.fn(async () => ({ files: [] }));
 
     await expect(

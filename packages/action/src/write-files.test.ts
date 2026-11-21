@@ -1,3 +1,14 @@
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createWriteWidgetFiles } from "./write-files.ts";
 
@@ -83,5 +94,62 @@ describe("createWriteWidgetFiles", () => {
     expect(paths).toEqual([]);
     expect(writeFile).not.toHaveBeenCalled();
     expect(mkdir).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "/absolute.svg",
+    "C:/absolute.svg",
+    "nested/.git/config",
+    "nested/readme.md",
+    "card\noutput.svg",
+  ])("rejects unsafe output path before writing any files", async (unsafe) => {
+    const { writeFiles, writeFile, mkdir } = createHarness();
+    await expect(
+      writeFiles([
+        { path: RELATIVE, contents: SVG },
+        { path: unsafe, contents: SVG },
+      ]),
+    ).rejects.toThrow();
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(mkdir).not.toHaveBeenCalled();
+  });
+
+  it("rejects equivalent output paths before any disk writes", async () => {
+    const { writeFiles, writeFile, mkdir } = createHarness();
+    await expect(
+      writeFiles([
+        { path: RELATIVE, contents: SVG },
+        { path: "profile-bits/./wakatime.svg", contents: SVG },
+      ]),
+    ).rejects.toThrow(/same output file/);
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(mkdir).not.toHaveBeenCalled();
+  });
+
+  it("rejects a linked target without materializing the earlier valid file", async () => {
+    const root = await mkdtemp(join(tmpdir(), "profile-bits-files-fixture-"));
+    try {
+      const cwd = join(root, "checkout");
+      const outside = join(root, "outside");
+      await mkdir(cwd);
+      await mkdir(outside);
+      await writeFile(join(outside, "card.svg"), "outside original");
+      await symlink(outside, join(cwd, "link"), "dir");
+
+      await expect(
+        createWriteWidgetFiles({ cwd })([
+          { path: RELATIVE, contents: SVG },
+          { path: "link/card.svg", contents: SVG },
+        ]),
+      ).rejects.toThrow(/unsafe file or directory/);
+      await expect(readFile(join(outside, "card.svg"), "utf8")).resolves.toBe(
+        "outside original",
+      );
+      await expect(stat(join(cwd, RELATIVE))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { publishProbeFromGithubToken } from "./publish-probe.ts";
+import {
+  publishProbeFromGithubToken,
+  selectPublishingCredentials,
+} from "./publish-probe.ts";
 
 const PAT_CLASSIC = "ghp_probe_secret_do_not_log";
 const PAT_FINE_GRAINED = "github_pat_probe_secret_do_not_log";
@@ -23,6 +26,60 @@ const consoleSpies = [
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+describe("selectPublishingCredentials", () => {
+  it("keeps checkout credentials separate from the data token", () => {
+    expect(
+      selectPublishingCredentials(PAT_CLASSIC, undefined, INSTALLATION),
+    ).toEqual({
+      token: INSTALLATION,
+      tokenClass: "actions_installation",
+      canGist: false,
+    });
+  });
+
+  it("selects the explicit different credential for publication", () => {
+    expect(
+      selectPublishingCredentials(
+        INSTALLATION,
+        ` ${PAT_CLASSIC} `,
+        INSTALLATION,
+      ),
+    ).toEqual({
+      token: PAT_CLASSIC,
+      tokenClass: "user_pat",
+      canGist: true,
+      committerToken: PAT_CLASSIC,
+    });
+  });
+
+  it.each([INSTALLATION, "   "])(
+    "preserves checkout authentication when the explicit input doesn't change it",
+    (committerToken) => {
+      expect(
+        Object.hasOwn(
+          selectPublishingCredentials(
+            PAT_CLASSIC,
+            committerToken,
+            INSTALLATION,
+          ),
+          "committerToken",
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it("uses the data token as API fallback without overriding Git transport", () => {
+    expect(
+      selectPublishingCredentials(PAT_CLASSIC, undefined, undefined),
+    ).toEqual({
+      token: PAT_CLASSIC,
+      tokenClass: "user_pat",
+      canGist: true,
+    });
+    expect(serializedSpyArgs()).not.toContain(PAT_CLASSIC);
+  });
 });
 
 function serializedSpyArgs(): string {

@@ -53,6 +53,8 @@ export type CommitWidgetsInput = {
 export type CommitWidgetsResult = {
   /** True only when a git commit was created. */
   didCommit: boolean;
+  /** Workspace-relative paths written by the Git publisher this run. */
+  files: readonly string[];
 };
 
 export type GistWidgetsInput = {
@@ -72,7 +74,7 @@ export type GistWidgetsResult = {
  * Commit / gist ports. T300 (`git.ts`) and T301 (`gist.ts`) implement these.
  * Engine owns the interface; implementations must not edit `engine.ts`.
  *
- * - `commitWidgets`: write under `output_dir` only; skip identical blobs;
+ * - `commitWidgets`: own writes for commit/PR mode; skip identical blobs;
  *   use `message` (`[skip ci]` unless `user_pat`).
  * - `gistWidgets`: SVG only and require `canGist` (engine fails the run first).
  */
@@ -87,7 +89,7 @@ export type PublishMode = Extract<OutputAction, "commit" | "pull-request">;
 export function createNoopOutputPorts(): OutputPorts {
   return {
     async commitWidgets() {
-      return { didCommit: false };
+      return { didCommit: false, files: [] };
     },
     async gistWidgets(input) {
       return { files: input.files.map((file) => file.path) };
