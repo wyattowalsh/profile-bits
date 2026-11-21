@@ -1,6 +1,5 @@
 import type { Keyframes } from "@takumi-rs/core";
 import type { Node } from "@takumi-rs/helpers";
-import { renderAnimation as encodeAnimation } from "takumi-js";
 import { CARD_HEIGHT, CARD_WIDTH, getRenderer } from "./fonts.js";
 import { withTakumi } from "./takumi-wrap.js";
 
@@ -14,7 +13,7 @@ export const ANIMATION_DURATION_MS_DEFAULT = 400;
 export type AnimationOptions = {
   fps?: number;
   durationMs?: number;
-  stylesheets?: string[];
+  stylesheets?: readonly string[];
   keyframes?: Keyframes;
 };
 
@@ -61,15 +60,14 @@ export async function renderAnimation(
 
   return withTakumi(async () => {
     const renderer = await getRenderer();
-    const bytes = await encodeAnimation({
-      renderer,
-      emoji: "from-font",
+    const bytes = await renderer.renderAnimation({
       width: CARD_WIDTH,
       height: CARD_HEIGHT,
       fps,
       format,
       scenes: [{ node, durationMs }],
-      stylesheets: options.stylesheets,
+      images: [],
+      stylesheets: options.stylesheets && [...options.stylesheets],
       keyframes: options.keyframes,
     });
 

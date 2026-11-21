@@ -1,7 +1,12 @@
 export type { Node } from "@takumi-rs/helpers";
 export { container, percentage, style, text } from "@takumi-rs/helpers";
 export { assertTakumiTree, TakumiTreeError } from "./assert-tree.js";
-export { CARD_HEIGHT, CARD_WIDTH, getRenderer } from "./fonts.js";
+export {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  getRenderer,
+  getRendererBackend,
+} from "./fonts.js";
 export { fromHtml } from "./from-html.js";
 export { type FromJsxResult, fromJsx, fromJsxResult } from "./from-jsx.js";
 export {
@@ -21,6 +26,11 @@ export {
   isAnimationFormat,
   renderAnimation,
 } from "./render-animation.js";
+export {
+  type CardFormat,
+  type CardRenderOptions,
+  renderCard,
+} from "./render-card.js";
 export { renderSvg } from "./render-svg.js";
 export {
   COMPILED_CSS_FIXTURE,

@@ -1,6 +1,6 @@
 import { container, text } from "@takumi-rs/helpers";
 import { describe, expect, it } from "vitest";
-import { CARD_HEIGHT, CARD_WIDTH, getRenderer } from "./fonts.js";
+import { CARD_HEIGHT, CARD_WIDTH } from "./fonts.js";
 import { render, STILL_FORMATS, type StillFormat } from "./render.js";
 import { renderSvg } from "./render-svg.js";
 import { TakumiRenderError } from "./takumi-wrap.js";
@@ -26,47 +26,6 @@ const SMOKE_NODE = container({
     }),
   ],
 });
-
-async function wasmCanRender(): Promise<boolean> {
-  try {
-    const { Renderer } = await import("@takumi-rs/wasm");
-    const renderer = new Renderer();
-    await renderer.render(SMOKE_NODE, {
-      width: CARD_WIDTH,
-      height: CARD_HEIGHT,
-      format: "png",
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function probeNativeRenderer(): Promise<{
-  skip: boolean;
-  message?: string;
-}> {
-  try {
-    await getRenderer();
-    return { skip: false };
-  } catch (error) {
-    const nativeMessage =
-      error instanceof Error ? error.message : String(error);
-    if (await wasmCanRender()) {
-      return {
-        skip: true,
-        message: `native Takumi failed (${nativeMessage}); wasm works — skipping still smoke`,
-      };
-    }
-    throw error;
-  }
-}
-
-const nativeProbe = await probeNativeRenderer();
-
-if (nativeProbe.skip && nativeProbe.message) {
-  console.warn(nativeProbe.message);
-}
 
 function startsWith(bytes: Uint8Array, magic: readonly number[]): boolean {
   return magic.every((value, index) => bytes[index] === value);
@@ -105,7 +64,7 @@ function assertMagic(format: StillFormat, bytes: Uint8Array): void {
   expect(startsWith(bytes, [0x00, 0x00, 0x01, 0x00])).toBe(true);
 }
 
-describe.skipIf(nativeProbe.skip)("still format smoke", () => {
+describe("still format smoke", () => {
   it.each(STILL_FORMATS)("renders deterministic %s", async (format) => {
     const first = await render(SMOKE_NODE, format);
     const second = await render(SMOKE_NODE, format);

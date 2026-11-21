@@ -1,6 +1,6 @@
-import { container } from "@takumi-rs/helpers";
-import { describe, expect, it } from "vitest";
-import { CARD_HEIGHT, CARD_WIDTH, getRenderer } from "./fonts.js";
+import { container, image, text } from "@takumi-rs/helpers";
+import { describe, expect, it, vi } from "vitest";
+import { CARD_HEIGHT, CARD_WIDTH } from "./fonts.js";
 import {
   ANIMATION_DURATION_MS_DEFAULT,
   ANIMATION_FORMATS,
@@ -43,47 +43,6 @@ const SMOKE_OPTIONS = {
   durationMs: ANIMATION_DURATION_MS_DEFAULT,
   stylesheets: [KEYFRAMES_CSS],
 } as const;
-
-async function wasmCanRender(): Promise<boolean> {
-  try {
-    const { Renderer } = await import("@takumi-rs/wasm");
-    const renderer = new Renderer();
-    await renderer.render(SMOKE_NODE, {
-      width: CARD_WIDTH,
-      height: CARD_HEIGHT,
-      format: "png",
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function probeNativeRenderer(): Promise<{
-  skip: boolean;
-  message?: string;
-}> {
-  try {
-    await getRenderer();
-    return { skip: false };
-  } catch (error) {
-    const nativeMessage =
-      error instanceof Error ? error.message : String(error);
-    if (await wasmCanRender()) {
-      return {
-        skip: true,
-        message: `native Takumi failed (${nativeMessage}); wasm works — skipping animation smoke`,
-      };
-    }
-    throw error;
-  }
-}
-
-const nativeProbe = await probeNativeRenderer();
-
-if (nativeProbe.skip && nativeProbe.message) {
-  console.warn(nativeProbe.message);
-}
 
 function startsWith(bytes: Uint8Array, magic: readonly number[]): boolean {
   return magic.every((value, index) => bytes[index] === value);
@@ -145,7 +104,7 @@ describe("animation naming", () => {
   });
 });
 
-describe.skipIf(nativeProbe.skip)("animation format smoke", () => {
+describe("animation format smoke", () => {
   it.each(ANIMATION_FORMATS)(
     "renders deterministic %s from CSS @keyframes",
     async (format) => {
@@ -161,5 +120,25 @@ describe.skipIf(nativeProbe.skip)("animation format smoke", () => {
     await expect(
       renderAnimation(SMOKE_NODE, "png" as AnimationFormat, SMOKE_OPTIONS),
     ).rejects.toThrow(/unsupported animation format: png/);
+  });
+
+  it("does not fetch remote image sources while encoding animation", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error());
+    try {
+      const card = container({
+        children: [
+          text("offline card"),
+          image({
+            src: "https://example.invalid/avatar.png",
+            style: { width: 16, height: 16 },
+          }),
+        ],
+      });
+      const bytes = await renderAnimation(card, "gif");
+      assertMagic("gif", bytes);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });

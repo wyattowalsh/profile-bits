@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Renderer } from "@takumi-rs/core";
+import type { Renderer as NativeRenderer } from "@takumi-rs/core";
+import type { Renderer as WasmRenderer } from "@takumi-rs/wasm/node";
 
 export const CARD_WIDTH = 480;
 export const CARD_HEIGHT = 160;
@@ -17,14 +18,35 @@ const GEIST_FACES = [
   { file: "Geist-ExtraBold.woff2", weight: 800 },
 ] as const;
 
-let rendererPromise: Promise<Renderer> | undefined;
+type SharedRenderer =
+  | { backend: "native"; renderer: NativeRenderer }
+  | { backend: "wasm"; renderer: WasmRenderer };
 
-async function createRenderer(): Promise<Renderer> {
-  const renderer = new Renderer();
+let rendererPromise: Promise<SharedRenderer> | undefined;
+
+async function loadBackend(): Promise<SharedRenderer> {
+  try {
+    const { Renderer } = await import("@takumi-rs/core");
+    return { backend: "native", renderer: new Renderer() };
+  } catch (nativeError) {
+    try {
+      const { Renderer } = await import("@takumi-rs/wasm/node");
+      return { backend: "wasm", renderer: new Renderer() };
+    } catch (wasmError) {
+      throw new AggregateError(
+        [nativeError, wasmError],
+        "Unable to initialize either Takumi renderer backend",
+      );
+    }
+  }
+}
+
+async function createRenderer(): Promise<SharedRenderer> {
+  const shared = await loadBackend();
 
   for (const face of GEIST_FACES) {
     const data = await readFile(join(FONTS_DIR, face.file));
-    await renderer.registerFont({
+    await shared.renderer.registerFont({
       name: "Geist",
       data,
       weight: face.weight,
@@ -33,14 +55,23 @@ async function createRenderer(): Promise<Renderer> {
     });
   }
 
-  return renderer;
+  return shared;
 }
 
-/** Shared native Renderer with vendored Geist last-resort faces registered once. */
-export function getRenderer(): Promise<Renderer> {
+function getSharedRenderer(): Promise<SharedRenderer> {
   rendererPromise ??= createRenderer().catch((error: unknown) => {
     rendererPromise = undefined;
     throw error;
   });
   return rendererPromise;
+}
+
+/** Shared renderer with vendored Geist last-resort faces registered once. */
+export async function getRenderer(): Promise<SharedRenderer["renderer"]> {
+  return (await getSharedRenderer()).renderer;
+}
+
+/** Reports the initialized backend used to render cards. */
+export async function getRendererBackend(): Promise<SharedRenderer["backend"]> {
+  return (await getSharedRenderer()).backend;
 }
