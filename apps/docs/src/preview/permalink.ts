@@ -1,5 +1,18 @@
 import {
+  CODING_LIMIT_MAX,
+  CODING_LIMIT_MIN,
+  FEED_LIMIT_MAX,
+  FEED_LIMIT_MIN,
+  isForbiddenApiDomain,
+  JSON_TIMEOUT_MS_MAX,
+  JSON_TIMEOUT_MS_MIN,
+} from "@profile-bits/core";
+import {
   type BitPreviewRequest,
+  isPreviewChipPreset,
+  isPreviewChipType,
+  isPreviewCodingIncludeToken,
+  isPreviewCodingRange,
   isPreviewOutputFormat,
   isPreviewPluginId,
   isPreviewRepoIncludeToken,
@@ -10,8 +23,12 @@ import {
   isTokenQueryKey,
   type PluginPreviewRequest,
   type PreviewBitName,
+  type PreviewChipsOptions,
+  type PreviewCodingOptions,
   type PreviewCustomRoles,
   type PreviewDemoOptions,
+  type PreviewFeedOptions,
+  type PreviewJsonOptions,
   type PreviewLanguagesOptions,
   type PreviewOptions,
   type PreviewOutputFormat,
@@ -52,6 +69,23 @@ function pickNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
     ? value
     : undefined;
+}
+
+function pickIntegerInRange(
+  value: unknown,
+  min: number,
+  max: number,
+): number | undefined {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+    ? value
+    : undefined;
+}
+
+function pickHttpTimeout(value: unknown): number | undefined {
+  return pickIntegerInRange(value, JSON_TIMEOUT_MS_MIN, JSON_TIMEOUT_MS_MAX);
 }
 
 function pickDemo(value: unknown): PreviewDemoOptions {
@@ -227,6 +261,75 @@ function pickTheme(value: unknown): PreviewTheme | undefined {
   return isPreviewTheme(value) ? value : undefined;
 }
 
+function isCredentialKey(key: string): boolean {
+  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return (
+    isTokenQueryKey(key) ||
+    /(?:apikey|token|secret|password|credentials?|signature)$/.test(
+      normalized,
+    ) ||
+    /^(?:auth|authorization|jwt|key|keypairid|pwd|sig)$/.test(normalized)
+  );
+}
+
+function pickPublicHttpsUrl(value: unknown): string | undefined {
+  const input = pickString(value)?.trim();
+  if (!input) {
+    return undefined;
+  }
+  try {
+    const url = new URL(input);
+    if (
+      url.protocol === "https:" &&
+      url.username === "" &&
+      url.password === "" &&
+      url.hash === "" &&
+      ![...url.searchParams.keys()].some(isCredentialKey)
+    ) {
+      return input;
+    }
+  } catch {
+    // A malformed location is omitted, leaving the default fixture available.
+  }
+  return undefined;
+}
+
+function pickFields<T extends object>(
+  value: unknown,
+  fields: { [K in keyof T]-?: (value: unknown) => T[K] | undefined },
+): Partial<T> {
+  const rec = asRecord(value);
+  const out: Partial<T> = {};
+  if (rec) {
+    for (const key in fields) {
+      const option = fields[key](rec[key]);
+      if (option !== undefined) {
+        out[key] = option;
+      }
+    }
+  }
+  return out;
+}
+
+function pickCoding(value: unknown): PreviewCodingOptions {
+  return pickFields<PreviewCodingOptions>(value, {
+    filename: pickString,
+    range: (range) =>
+      typeof range === "string" && isPreviewCodingRange(range)
+        ? range
+        : undefined,
+    include: (include) =>
+      pickStringArray(include)?.filter(isPreviewCodingIncludeToken),
+    limit: (limit) =>
+      pickIntegerInRange(limit, CODING_LIMIT_MIN, CODING_LIMIT_MAX),
+    api_domain: (domain) =>
+      typeof domain === "string" && !isForbiddenApiDomain(domain)
+        ? domain.trim()
+        : undefined,
+    animate: pickBoolean,
+  });
+}
+
 /** Drop token keys and keep yaml-shaped option fields only. */
 export function pickOptions(value: unknown): PreviewOptions {
   const rec = asRecord(value);
@@ -245,6 +348,42 @@ export function pickOptions(value: unknown): PreviewOptions {
   }
   if ("repo" in rec) {
     out.repo = pickRepo(rec.repo);
+  }
+  if ("coding" in rec) {
+    out.coding = pickCoding(rec.coding);
+  }
+  if ("feed" in rec) {
+    out.feed = pickFields<PreviewFeedOptions>(rec.feed, {
+      filename: pickString,
+      url: pickPublicHttpsUrl,
+      limit: (limit) =>
+        pickIntegerInRange(limit, FEED_LIMIT_MIN, FEED_LIMIT_MAX),
+      animate: pickBoolean,
+    });
+  }
+  if ("json" in rec) {
+    out.json = pickFields<PreviewJsonOptions>(rec.json, {
+      filename: pickString,
+      url: pickPublicHttpsUrl,
+      jmespath: pickString,
+      timeout_ms: pickHttpTimeout,
+      animate: pickBoolean,
+    });
+  }
+  if ("chips" in rec) {
+    out.chips = pickFields<PreviewChipsOptions>(rec.chips, {
+      filename: pickString,
+      preset: (preset) =>
+        typeof preset === "string" && isPreviewChipPreset(preset)
+          ? preset
+          : undefined,
+      types: (types) => pickStringArray(types)?.filter(isPreviewChipType),
+      package: pickString,
+      repo: pickString,
+      workflow: pickString,
+      timeout_ms: pickHttpTimeout,
+      animate: pickBoolean,
+    });
   }
   const format = pickFormat(rec.format);
   const theme = pickTheme(rec.theme);
@@ -447,8 +586,7 @@ function parseThemeParam(params: URLSearchParams): PreviewTheme {
  * Path/host (embed URL shape) is ignored; only URLSearchParams are read.
  */
 export function parse(input: string | URLSearchParams | URL): PreviewRequest {
-  const raw = toSearchParams(input);
-  const params = stripTokens(raw);
+  const params = toSearchParams(input);
   const scope = parseScopeParam(params.get("scope"));
   const format = parseFormatParam(params.get("format"));
   const theme = parseThemeParam(params);
@@ -499,9 +637,15 @@ export function parse(input: string | URLSearchParams | URL): PreviewRequest {
 export function stripTokens(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params);
   for (const key of [...next.keys()]) {
-    if (isTokenQueryKey(key)) {
+    if (isCredentialKey(key)) {
       next.delete(key);
     }
+  }
+  if (next.has(OPTIONS_KEY)) {
+    next.set(
+      OPTIONS_KEY,
+      JSON.stringify(parseOptionsParam(next.get(OPTIONS_KEY))),
+    );
   }
   return next;
 }

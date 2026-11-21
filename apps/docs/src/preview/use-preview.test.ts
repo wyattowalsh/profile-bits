@@ -133,6 +133,7 @@ function tokenBag(
     access_token: "access_secret",
     authorization: "Bearer secret",
     gist_token: "gist_secret",
+    wakatime_token: "waka_secret",
     http_token_env: "HTTP_TOKEN",
     http_token: "http_secret",
   };
@@ -228,6 +229,33 @@ describe("toPreviewBody / permalink tokens", () => {
     });
     expect(toPreviewBody(motion, false)).toMatchObject({ format: "gif" });
   });
+
+  it.each([
+    ["wakatime", "coding"],
+    ["rss", "feed"],
+    ["http", "json"],
+    ["http", "chips"],
+  ] as const)(
+    "disables %s %s WebP animation for reduced motion",
+    (plugin, widget) => {
+      const motion: PreviewRequest = {
+        ...DEMO,
+        scope: "widget",
+        plugin,
+        widget,
+        format: "webp",
+        options: { [widget]: { filename: "preview", animate: true } },
+      };
+
+      expect(toPreviewBody(motion, true)).toMatchObject({
+        format: "webp",
+        options: { [widget]: { filename: "preview", animate: false } },
+      });
+      expect(toPreviewBody(motion, false)).toMatchObject({
+        options: { [widget]: { filename: "preview", animate: true } },
+      });
+    },
+  );
 
   it("returns undefined until custom theme has all six roles", () => {
     expect(toPreviewBody(INCOMPLETE_DEMO)).toBeUndefined();

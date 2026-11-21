@@ -149,6 +149,18 @@ function withStillOptions(
   if (options.repo !== undefined) {
     next.repo = { ...options.repo, animate: false };
   }
+  if (options.coding !== undefined) {
+    next.coding = { ...options.coding, animate: false };
+  }
+  if (options.feed !== undefined) {
+    next.feed = { ...options.feed, animate: false };
+  }
+  if (options.json !== undefined) {
+    next.json = { ...options.json, animate: false };
+  }
+  if (options.chips !== undefined) {
+    next.chips = { ...options.chips, animate: false };
+  }
   return next;
 }
 

@@ -324,18 +324,36 @@ describe("POST /api/preview", () => {
   });
 
   it.each([
-    ["wakatime", "coding"],
-    ["rss", "feed"],
-    ["http", "json"],
-    ["http", "chips"],
+    ["wakatime", "coding", { coding: { range: "last_30_days", limit: 3 } }],
+    [
+      "rss",
+      "feed",
+      { feed: { url: "https://news.example/feed.xml", limit: 4 } },
+    ],
+    [
+      "http",
+      "json",
+      { json: { url: "https://data.example/metrics", timeout_ms: 1500 } },
+    ],
+    [
+      "http",
+      "chips",
+      {
+        chips: {
+          preset: "shieldcn",
+          types: ["stars"],
+          repo: "octocat/Hello-World",
+        },
+      },
+    ],
   ] as const)(
     "forwards POST plugin %s widget %s to renderPreview",
-    async (plugin, widget) => {
+    async (plugin, widget, options) => {
       const body = {
         scope: "widget" as const,
         plugin,
         widget,
-        options: {},
+        options,
         format: "svg" as const,
         theme: "dark" as const,
         output_pair: false,

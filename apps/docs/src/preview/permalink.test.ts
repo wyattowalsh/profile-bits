@@ -124,6 +124,74 @@ describe("serialize/parse round-trip", () => {
     expect(restored.options.output_pair).toBe(false);
   });
 
+  it.each([
+    [
+      "wakatime",
+      "coding",
+      {
+        coding: {
+          filename: "dev-time",
+          range: "last_30_days",
+          include: ["languages", "projects"],
+          limit: 4,
+          api_domain: "wakapi.example",
+          animate: false,
+        },
+      },
+    ],
+    [
+      "rss",
+      "feed",
+      {
+        feed: {
+          filename: "notes",
+          url: "https://news.example/feed.xml?language=en",
+          limit: 4,
+          animate: true,
+        },
+      },
+    ],
+    [
+      "http",
+      "json",
+      {
+        json: {
+          filename: "metrics",
+          url: "https://data.example/metrics.json?view=summary",
+          jmespath: "items[0]",
+          timeout_ms: 1500,
+          animate: false,
+        },
+      },
+    ],
+    [
+      "http",
+      "chips",
+      {
+        chips: {
+          filename: "badges",
+          preset: "shieldcn",
+          types: ["stars", "forks"],
+          package: "profile-bits",
+          repo: "octocat/Hello-World",
+          workflow: "docs.yml",
+          timeout_ms: 2200,
+          animate: false,
+        },
+      },
+    ],
+  ] as const)("restores public %s %s options", (plugin, widget, options) => {
+    const state: PreviewRequest = {
+      ...PLUGIN_STATE,
+      scope: "widget",
+      plugin,
+      widget,
+      options,
+    };
+
+    expect(roundTrip(state)).toEqual(state);
+  });
+
   it.each(PREVIEW_OUTPUT_FORMATS)("restores format %s", (format) => {
     const state: PreviewRequest = { ...PLUGIN_STATE, format };
     expect(roundTrip(state).format).toBe(format);
@@ -256,6 +324,76 @@ describe("tokens", () => {
       expect(blob).not.toContain(`leaked-${key}`);
     }
     expect(restored).toEqual(PLUGIN_STATE);
+  });
+
+  it("preserves valid provider values while dropping unknown credentials and options", () => {
+    const raw = new URLSearchParams({
+      options: JSON.stringify({
+        coding: {
+          range: "invalid",
+          include: ["languages", false, "unknown"],
+          api_domain: "https://account:fixture@wakapi.example",
+          wakatime_token: "nested-wakatime-fixture",
+        },
+        chips: {
+          preset: "unknown",
+          types: ["stars", "unknown"],
+          timeout_ms: "5000",
+          headers: { authorization: "nested-header-fixture" },
+        },
+      }),
+      api_key: "top-level-api-key-fixture",
+      client_secret: "top-level-client-secret-fixture",
+    });
+    const expected = {
+      coding: { include: ["languages"] },
+      chips: { types: ["stars"] },
+    };
+
+    expect(parse(raw).options).toEqual(expected);
+    const link = toCrossLink(`/playground/http/chips?${raw}`);
+    expect(parse(link).options).toEqual(expected);
+    expect(link).not.toContain("fixture");
+  });
+
+  it.each([
+    "http://data.example/feed.xml",
+    "https://account:fixture@data.example/feed.xml",
+    "https://data.example/feed.xml?API-Key=fixture",
+    "https://data.example/feed.xml?%61ccess_token=fixture",
+    "https://data.example/feed.xml?X-Amz-Signature=fixture",
+    "https://data.example/feed.xml?sig=fixture",
+    "https://data.example/feed.xml#access_token=fixture",
+  ])("drops nonpublic source URLs from feed and JSON options (%s)", (url) => {
+    const options = {
+      feed: { limit: 4, url },
+      json: { timeout_ms: 1500, url },
+    };
+    const expected = { feed: { limit: 4 }, json: { timeout_ms: 1500 } };
+    const raw = new URLSearchParams({ options: JSON.stringify(options) });
+
+    expect(roundTrip({ ...PLUGIN_STATE, options }).options).toEqual(expected);
+    expect(parse(raw).options).toEqual(expected);
+    expect(toCrossLink(`/playground/rss/feed?${raw}`)).not.toContain("fixture");
+  });
+
+  it("drops provider limits and HTTP timeouts outside the config bounds", () => {
+    const options = {
+      coding: { limit: 17, animate: true },
+      feed: { limit: 1.5, animate: true },
+      json: { timeout_ms: 20_001, animate: true },
+      chips: { timeout_ms: 0, animate: true },
+    };
+    const expected = {
+      coding: { animate: true },
+      feed: { animate: true },
+      json: { animate: true },
+      chips: { animate: true },
+    };
+    const raw = new URLSearchParams({ options: JSON.stringify(options) });
+
+    expect(roundTrip({ ...PLUGIN_STATE, options }).options).toEqual(expected);
+    expect(parse(raw).options).toEqual(expected);
   });
 });
 
