@@ -13,6 +13,8 @@
 
 - [x] 3.1 `.github/workflows/release.yml` is the only pusher of `release/v1` and floating `v1`. Requires `refs/heads/main`. Refuses when orphan SHA equals main SHA. Never `git checkout release/v1`.
 - [x] 3.2 `dist/` stays gitignored on `main`.
+- [x] 3.3 Local archive and bare Git tests verify producer identity, byte digests, orphan shape, lease rejection, and atomic promotion.
+- [ ] 3.4 Verify the exact main Check dist, CI, and Secrets runs for the approved artifact before dispatch.
 
 ## 4. Screenshots (skip-if-green)
 

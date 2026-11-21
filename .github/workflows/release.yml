@@ -1,90 +1,125 @@
 name: Release
 
-# Manual only — do not tag v1 on every main push.
-# This workflow is the only pusher of orphan release/v1 and floating tag v1.
-# Never tag v1 at main. Never git checkout release/v1.
+# The operator promotes a verified exact-main Check dist artifact.
+# Never tag v1 at main and never checkout release/v1.
 on:
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full verified main commit SHA
+        required: true
+        type: string
+      check_dist_run:
+        description: Successful Check dist workflow run ID
+        required: true
+        type: string
+      check_dist_attempt:
+        description: Successful Check dist workflow run attempt
+        required: true
+        type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
-  group: release-${{ github.workflow }}-${{ github.ref }}
+  group: action-release-v1
   cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  verify:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      producer_artifact: ${{ steps.verify.outputs.producer_artifact }}
+      producer_digest: ${{ steps.verify.outputs.producer_digest }}
+      archive_sha256: ${{ steps.verify.outputs.archive_sha256 }}
+      manifest_sha256: ${{ steps.verify.outputs.manifest_sha256 }}
+      tree_oid: ${{ steps.verify.outputs.tree_oid }}
+      release_branch: ${{ steps.verify.outputs.release_branch }}
+      release_tag: ${{ steps.verify.outputs.release_tag }}
+      verified_artifact: ${{ steps.handoff.outputs.artifact-id }}
     steps:
-      - name: Checkout
+      - name: Bind the operator request to this main dispatch
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_SERVER_URL" != "https://github.com" ||
+                "$GITHUB_REPOSITORY" != "wyattowalsh/profile-bits" ||
+                "$GITHUB_REF" != "refs/heads/main" || "$GITHUB_SHA" != "$SOURCE_SHA" ]]; then
+            printf 'release requires the exact main SHA of wyattowalsh/profile-bits\n' >&2
+            exit 1
+          fi
+
+      - name: Checkout verified source revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify release provenance and tree
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_DIST_RUN: ${{ inputs.check_dist_run }}
+          CHECK_DIST_ATTEMPT: ${{ inputs.check_dist_attempt }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          verified="$RUNNER_TEMP/verified-action"
+          mkdir "$verified"
+          bash scripts/promote-action-tree.sh snapshot "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          python3 scripts/release-artifact.py verify "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
+            "$CHECK_DIST_RUN" "$CHECK_DIST_ATTEMPT" "$verified" >> "$GITHUB_OUTPUT"
+          orphan_sha="$(bash scripts/publish-action-tree.sh --commit-tree "$verified/tree")"
+          printf 'tree_oid=%s\n' "$(git rev-parse "$orphan_sha^{tree}")" >> "$GITHUB_OUTPUT"
+
+      - name: Hand off verified bytes within this release run
+        id: handoff
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-action-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-action/release.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  promote:
+    runs-on: ubuntu-24.04
+    needs: verify
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout only the exact publisher revision
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
 
-      - name: Require main
-        run: |
-          set -euo pipefail
-          if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
-            printf 'refusing to publish from %s; checkout current main SHA only (never checkout release/v1)\n' "${GITHUB_REF}" >&2
-            exit 1
-          fi
-          if [[ "$(git rev-parse HEAD)" != "${GITHUB_SHA}" ]]; then
-            printf 'HEAD %s is not github.sha %s\n' "$(git rev-parse HEAD)" "${GITHUB_SHA}" >&2
-            exit 1
-          fi
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - name: Retrieve the verified release bytes from this run
+        uses: actions/download-artifact@v8
         with:
-          node-version: 24
-          cache: pnpm
+          artifact-ids: ${{ needs.verify.outputs.verified_artifact }}
+          path: ${{ runner.temp }}/verified-action
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Publish local orphan tree
-        run: bash scripts/publish-action-tree.sh
-
-      - name: Push release/v1 and floating v1
+      - name: Promote release/v1 and v1 together
+        env:
+          TREE_OID: ${{ needs.verify.outputs.tree_oid }}
+          ARCHIVE_SHA256: ${{ needs.verify.outputs.archive_sha256 }}
+          MANIFEST_SHA256: ${{ needs.verify.outputs.manifest_sha256 }}
+          RELEASE_BRANCH: ${{ needs.verify.outputs.release_branch }}
+          RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
+          PRODUCER_ARTIFACT: ${{ needs.verify.outputs.producer_artifact }}
+          PRODUCER_DIGEST: ${{ needs.verify.outputs.producer_digest }}
         run: |
           set -euo pipefail
-
-          orphan_sha="$(git rev-parse --verify refs/heads/release/v1)"
-          main_sha="${GITHUB_SHA}"
-
-          printf 'orphan release/v1 %s (main %s)\n' "${orphan_sha}" "${main_sha}"
-
-          if [[ "${orphan_sha}" == "${main_sha}" ]]; then
-            printf 'refusing to tag v1 at main SHA %s\n' "${main_sha}" >&2
-            exit 1
-          fi
-
-          git fetch origin refs/heads/release/v1:refs/remotes/origin/release/v1 || true
-
-          if git rev-parse --verify --quiet refs/remotes/origin/release/v1 >/dev/null; then
-            git push --force-with-lease=refs/heads/release/v1:"$(git rev-parse refs/remotes/origin/release/v1)" \
-              origin refs/heads/release/v1:refs/heads/release/v1
-          else
-            git push --force-with-lease=refs/heads/release/v1: \
-              origin refs/heads/release/v1:refs/heads/release/v1
-          fi
-
-          # Floating @v1 MUST point at the orphan commit only.
-          # Never: git tag v1 "$GITHUB_SHA"
-          git tag --force v1 "${orphan_sha}"
-
-          tag_sha="$(git rev-parse --verify refs/tags/v1)"
-          if [[ "${tag_sha}" == "${main_sha}" ]]; then
-            printf 'refusing to push v1 at main SHA %s\n' "${main_sha}" >&2
-            exit 1
-          fi
-          if [[ "${tag_sha}" != "${orphan_sha}" ]]; then
-            printf 'v1 points at %s, not orphan %s\n' "${tag_sha}" "${orphan_sha}" >&2
-            exit 1
-          fi
-
-          git push --force origin refs/tags/v1:refs/tags/v1
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          verified="$RUNNER_TEMP/verified-action"
+          python3 scripts/release-artifact.py unpack "$GITHUB_SHA" "$verified/release.tar" \
+            "$ARCHIVE_SHA256" "$MANIFEST_SHA256" "$verified/tree"
+          orphan_sha="$(bash scripts/publish-action-tree.sh --commit-tree "$verified/tree")"
+          [[ "$(git rev-parse "$orphan_sha^{tree}")" == "$TREE_OID" ]]
+          printf 'Source %s, artifact %s (%s), tar %s, manifest %s, tree %s\n' \
+            "$GITHUB_SHA" "$PRODUCER_ARTIFACT" "$PRODUCER_DIGEST" \
+            "$ARCHIVE_SHA256" "$MANIFEST_SHA256" "$TREE_OID"
+          bash scripts/promote-action-tree.sh promote "$GITHUB_SHA" "$orphan_sha" \
+            "$RELEASE_BRANCH" "$RELEASE_TAG"

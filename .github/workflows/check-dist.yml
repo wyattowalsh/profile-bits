@@ -2,7 +2,7 @@ name: Check dist
 
 on:
   push:
-    branches: [main, release/v1]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check-dist:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -25,30 +25,60 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 24.21.0
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Pack
         run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/package-action.mts
+      - name: Stage the release tree
+        run: bash scripts/publish-action-tree.sh --stage-tree "$RUNNER_TEMP/profile-bits-release-tree"
       - name: Check action size
-        run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-action-size.mts
-      # dist/ is gitignored on main; git diff --exit-code dist would always fail there.
-      # Compare only on the orphan branch (do not checkout release/v1 from main).
-      - name: Assert committed dist matches pack
-        if: ${{ github.ref_name == 'release/v1' }}
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-action-size.mts --dir "$RUNNER_TEMP/profile-bits-release-tree/dist"
+      - name: Smoke the packed Action with native and WASM backends
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/smoke-action-dist.mts --dir "$RUNNER_TEMP/profile-bits-release-tree/dist"
+      - name: Record the verified tree
+        id: receipt
+        shell: bash
         run: |
-          set -euo pipefail
-          if [[ ! -d dist ]]; then
-            echo "dist/ missing after pack" >&2
-            exit 1
+          tree="$RUNNER_TEMP/profile-bits-release-tree"
+          artifact="$RUNNER_TEMP/profile-bits-verified-artifact"
+          dist_bytes=$(find "$tree/dist" -type f -printf '%s\n' | awk '{ n += $1 } END { print n + 0 }')
+          tree_bytes=$(find "$tree" -type f -printf '%s\n' | awk '{ n += $1 } END { print n + 0 }')
+          {
+            printf 'Source %s, run %s, attempt %s\n\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'Platform %s, %s. Node %s, pnpm %s.\n' "$(uname -m)" "$(getconf GNU_LIBC_VERSION)" "$(node --version)" "$(pnpm --version)"
+            printf 'Unpacked dist: %s bytes. Full orphan tree: %s bytes.\n' "$dist_bytes" "$tree_bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            mkdir "$artifact"
+            tar --format=ustar --sort=name -cf "$artifact/release.tar" -C "$tree" LICENSE README.md action.yml dist
+            read -r digest _ < <(sha256sum "$artifact/release.tar")
+            jq -n \
+              --arg repository "$GITHUB_REPOSITORY" --arg workflow .github/workflows/check-dist.yml \
+              --arg job check-dist --arg run_id "$GITHUB_RUN_ID" --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+              --arg source_sha "$GITHUB_SHA" --arg archive_sha256 "$digest" \
+              --argjson dist_bytes "$dist_bytes" --argjson tree_bytes "$tree_bytes" \
+              '{version:1, $repository, $workflow, $job, $run_id, $run_attempt, $source_sha, $archive_sha256, $dist_bytes, $tree_bytes}' \
+              > "$artifact/provenance.json"
+            printf 'archive_sha256=%s\n' "$digest" >> "$GITHUB_OUTPUT"
           fi
-          git add --force -A -- dist
-          if git diff --cached --quiet -- dist; then
-            echo "committed dist matches pack"
-            exit 0
-          fi
-          echo "committed dist does not match pack" >&2
-          git diff --cached --name-only -- dist >&2
-          git diff --cached --stat -- dist >&2
-          exit 1
+      - name: Upload the verified main artifact
+        id: artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: profile-bits-action-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/profile-bits-verified-artifact/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record the uploaded artifact identity
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          ARTIFACT_ID: ${{ steps.artifact.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.artifact.outputs.artifact-digest }}
+          ARCHIVE_DIGEST: ${{ steps.receipt.outputs.archive_sha256 }}
+        run: |
+          printf '\nArtifact ID %s, ZIP digest %s, release tar SHA-256 %s.\n' \
+            "$ARTIFACT_ID" "$ARTIFACT_DIGEST" "$ARCHIVE_DIGEST" >> "$GITHUB_STEP_SUMMARY"

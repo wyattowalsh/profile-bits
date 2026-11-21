@@ -19,7 +19,7 @@ SIZE_CMD=(
   scripts/check-action-size.mts
 )
 
-USAGE="Usage: publish-action-tree [--dry-run] [-h]
+USAGE="Usage: publish-action-tree [--dry-run | --stage-tree DIR | --commit-tree DIR]
 
 Pack the GitHub Action (scripts/package-action.mts), size-check dist/,
 then create a local orphan commit on refs/heads/release/v1 with:
@@ -30,29 +30,13 @@ then create a local orphan commit on refs/heads/release/v1 with:
   README.md  (from action/README.md)
 
   --dry-run   print the plan; do not pack, write refs, tag, or push
+  --stage-tree DIR   copy an already checked dist/ and source files into an empty directory
+  --commit-tree DIR  print the orphan commit for an assembled tree; do not write refs
   -h, --help  show this help
 
 Never git checkout the current worktree. Never tag v1 at main. Never push.
 Floating @v1 points at the orphan release/v1 commit only.
 "
-
-dry_run=0
-for arg in "$@"; do
-  case "$arg" in
-    -h | --help)
-      printf '%s' "$USAGE"
-      exit 0
-      ;;
-    --dry-run)
-      dry_run=1
-      ;;
-    *)
-      printf 'unknown argument: %s\n' "$arg" >&2
-      printf '%s' "$USAGE" >&2
-      exit 2
-      ;;
-  esac
-done
 
 require_sources() {
   if [[ ! -f action.yml || ! -f LICENSE || ! -f action/README.md ]]; then
@@ -77,76 +61,89 @@ Never tag v1 at main. Floating @v1 points at orphan release/v1 only.
 EOF
 }
 
-if [[ "$dry_run" -eq 1 ]]; then
-  require_sources
-  print_plan
-  exit 0
-fi
-
-require_sources
-
-HEAD_REF="$(git symbolic-ref -q HEAD || true)"
-if [[ "$HEAD_REF" == "refs/heads/release/v1" ]]; then
-  printf 'refusing to update refs/heads/release/v1 while it is the current branch\n' >&2
-  exit 1
-fi
-
-GIT_DIR="$(git rev-parse --absolute-git-dir)"
-export GIT_DIR
-
-"${PACK_CMD[@]}"
-
-if [[ ! -d dist || ! -f dist/index.js ]]; then
-  printf 'dist/index.js missing after pack\n' >&2
-  exit 1
-fi
-
-"${SIZE_CMD[@]}"
-
-WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/profile-bits-release-v1.XXXXXX")"
-INDEX="$(mktemp "${TMPDIR:-/tmp}/profile-bits-release-index.XXXXXX")"
-# git rejects a 0-byte GIT_INDEX_FILE ("index file smaller than expected").
-rm -f "$INDEX"
-cleanup() {
-  rm -rf "$WORKDIR"
-  rm -f "$INDEX"
-}
-trap cleanup EXIT
-
-cp "$ROOT/action.yml" "$WORKDIR/action.yml"
-cp "$ROOT/LICENSE" "$WORKDIR/LICENSE"
-cp "$ROOT/action/README.md" "$WORKDIR/README.md"
-cp -R "$ROOT/dist" "$WORKDIR/dist"
-
-export GIT_INDEX_FILE="$INDEX"
-export GIT_WORK_TREE="$WORKDIR"
-export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-profile-bits}"
-export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-profile-bits@users.noreply.github.com}"
-export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-$GIT_AUTHOR_NAME}"
-export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-$GIT_AUTHOR_EMAIL}"
-
-# dist/ and node_modules/ are gitignored on main; the orphan tree must
-# include them. --force also covers global excludesFile / info/exclude.
-git -c core.excludesFile=/dev/null -c core.sparseCheckout=false add --force -A -- .
-TREE="$(git write-tree)"
-unset GIT_WORK_TREE
-unset GIT_INDEX_FILE
-
-expected="$(printf '%s\n' LICENSE README.md action.yml dist | LC_ALL=C sort)"
-actual="$(git ls-tree --name-only "$TREE" | LC_ALL=C sort)"
-if [[ "$actual" != "$expected" ]]; then
-  printf 'orphan tree has unexpected top-level paths:\n%s\n' "$actual" >&2
-  exit 1
-fi
-for path in action.yml LICENSE README.md dist/index.js; do
-  if ! git cat-file -e "${TREE}:${path}"; then
-    printf 'orphan tree missing %s\n' "$path" >&2
-    exit 1
+require_plain_tree() {
+  local root="$1" unsafe
+  if [[ ! -d "$root" || -L "$root" ]]; then
+    printf 'expected a regular directory: %s\n' "$root" >&2
+    return 1
   fi
-done
+  unsafe="$(find "$root" ! -type d ! -type f -print -quit)"
+  if [[ -n "$unsafe" ]]; then
+    printf 'release tree contains a link or special file\n' >&2
+    return 1
+  fi
+}
 
-COMMIT="$(
-  git commit-tree "$TREE" -m "$(
+stage_tree() {
+  local workdir="$1" source
+  require_sources
+  require_plain_tree "$ROOT/dist"
+  if [[ ! -f "$ROOT/dist/index.js" ]]; then
+    printf 'dist/index.js missing after pack\n' >&2
+    return 1
+  fi
+  if [[ ! -e "$workdir" && ! -L "$workdir" ]]; then
+    mkdir "$workdir"
+  fi
+  if [[ ! -d "$workdir" || -L "$workdir" ||
+    -n "$(find "$workdir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+    printf 'stage destination must be an empty directory\n' >&2
+    return 1
+  fi
+  for source in action.yml LICENSE action/README.md; do
+    if [[ -L "$ROOT/$source" ]]; then
+      printf 'source files must be regular files\n' >&2
+      return 1
+    fi
+  done
+  cp -p "$ROOT/action.yml" "$workdir/action.yml"
+  cp -p "$ROOT/LICENSE" "$workdir/LICENSE"
+  cp -p "$ROOT/action/README.md" "$workdir/README.md"
+  cp -pR "$ROOT/dist" "$workdir/dist"
+}
+
+commit_tree() (
+  local workdir="$1" indexdir tree expected actual path mode oid
+  require_plain_tree "$workdir"
+  if [[ ! -d "$workdir/dist" ]]; then
+    printf 'orphan tree missing dist/\n' >&2
+    return 1
+  fi
+  for path in action.yml LICENSE README.md dist/index.js; do
+    if [[ ! -f "$workdir/$path" ]]; then
+      printf 'orphan tree missing %s\n' "$path" >&2
+      return 1
+    fi
+  done
+
+  expected="$(printf '%s\n' LICENSE README.md action.yml dist)"
+  actual="$(find "$workdir" -mindepth 1 -maxdepth 1 -exec basename {} \; | LC_ALL=C sort)"
+  if [[ "$actual" != "$expected" ]]; then
+    printf 'orphan tree has unexpected top-level paths\n' >&2
+    return 1
+  fi
+
+  indexdir="$(mktemp -d "${TMPDIR:-/tmp}/profile-bits-release-index.XXXXXX")"
+  trap 'rm -rf "$indexdir"' EXIT
+  export GIT_INDEX_FILE="$indexdir/index"
+  export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-profile-bits}"
+  export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-profile-bits@users.noreply.github.com}"
+  export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-$GIT_AUTHOR_NAME}"
+  export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-$GIT_AUTHOR_EMAIL}"
+
+  # Explicit blob and index operations preserve the verified bytes and mode
+  # without clean filters, ignore rules, or the caller's index.
+  find "$workdir" -type f -print0 | while IFS= read -r -d '' path; do
+    oid="$(git hash-object -w --no-filters -- "$path")"
+    mode=100644
+    if [[ -n "$(find "$path" -perm -100 -print -quit)" ]]; then
+      mode=100755
+    fi
+    printf '%s %s\t%s\0' "$mode" "$oid" "${path#"$workdir"/}"
+  done | git update-index -z --index-info
+  tree="$(git write-tree)"
+
+  git -c commit.gpgSign=false commit-tree "$tree" -m "$(
     cat <<'EOF'
 Publish slim Action tree for release/v1.
 
@@ -154,7 +151,52 @@ Orphan tree: action.yml, dist/**, LICENSE, README.md.
 Never tag v1 at main. Floating @v1 points at this branch only.
 EOF
   )"
-)"
+)
 
+case "${1:-}" in
+  -h | --help)
+    printf '%s' "$USAGE"
+    exit 0
+    ;;
+  --dry-run)
+    [[ "$#" -eq 1 ]] || exit 2
+    require_sources
+    print_plan
+    exit 0
+    ;;
+  --stage-tree | --commit-tree)
+    [[ "$#" -eq 2 && "$2" == /* ]] || {
+      printf 'expected one absolute tree directory\n' >&2
+      exit 2
+    }
+    if [[ "$1" == "--stage-tree" ]]; then
+      stage_tree "${2%/}"
+    else
+      commit_tree "${2%/}"
+    fi
+    exit 0
+    ;;
+  "")
+    [[ "$#" -eq 0 ]] || exit 2
+    ;;
+  *)
+    printf '%s' "$USAGE" >&2
+    exit 2
+    ;;
+esac
+
+require_sources
+HEAD_REF="$(git symbolic-ref -q HEAD || true)"
+if [[ "$HEAD_REF" == "refs/heads/release/v1" ]]; then
+  printf 'refusing to update refs/heads/release/v1 while it is the current branch\n' >&2
+  exit 1
+fi
+
+"${PACK_CMD[@]}"
+"${SIZE_CMD[@]}"
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/profile-bits-release-v1.XXXXXX")"
+trap 'rm -rf "$WORKDIR"' EXIT
+stage_tree "$WORKDIR"
+COMMIT="$(commit_tree "$WORKDIR")"
 git update-ref refs/heads/release/v1 "$COMMIT"
 printf 'Updated refs/heads/release/v1 -> %s\n' "$COMMIT"

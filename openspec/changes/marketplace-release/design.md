@@ -26,8 +26,8 @@ See `proposal.md` Why. Thin inputs, node24, orphan `@v1`, and README-not-patched
    - Alternative: extend `action-public-api` — rejected; that spec is the Marketplace *API*, this is the Marketplace *listing*.
 
 2. **Reuse existing T410/T411 machinery.**
-   - Why: `publish-action-tree.sh` already builds the orphan tree; `release.yml` already force-pushes `release/v1` and tags orphan SHA.
-   - Alternative: a second workflow for Marketplace publish — rejected; peak one publisher.
+   - The Check dist workflow packages the exact main revision, then verifies the staged files on Linux x64 GNU. It records the source and run identity, unpacked sizes, and tar digest.
+   - Release verifies the Check dist run and attempt, CI and Secrets results, and archive digests with read privileges. Promotion rebuilds the same orphan tree from verified bytes and updates `release/v1` and `v1` in one leased atomic push.
 
 3. **Screenshots are committed stills, not live Camo captures.**
    - Why: README assets already exist and match DESIGN.md stills; Camo is not an oracle.
@@ -45,5 +45,5 @@ See `proposal.md` Why. Thin inputs, node24, orphan `@v1`, and README-not-patched
 
 ## Migration Plan
 
-- No runtime migration. Listing publish is operator `workflow_dispatch` on `release.yml` after this change is applied.
+- Once the release candidate is approved, dispatch `release.yml` on `main` with the full source SHA and the successful Check dist run ID and attempt. Use the promotion receipt to confirm both refs resolve to the recorded orphan commit before updating the listing.
 - Rollback: delete this change folder before archive; do not retag `main`.

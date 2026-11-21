@@ -22,6 +22,17 @@ The listing and Marketplace README MUST tell consumers to pin `wyattowalsh/profi
 - **WHEN** the release workflow publishes
 - **THEN** it MUST tag floating `v1` at the orphan `release/v1` SHA and MUST refuse when that SHA equals main
 
+### Requirement: Promotion uses the verified main artifact
+Release MUST verify the source SHA, successful trusted Check dist run and attempt, CI and Secrets results, and artifact digests before granting write privileges. Promotion MUST reconstruct the verified parentless tree, update both release refs atomically using the observed ref OIDs as leases, and read back both refs.
+
+#### Scenario: Verified artifact promotion
+- **WHEN** the current main SHA and both release leases agree with the verification receipt
+- **THEN** a single atomic push MUST set `release/v1` and `v1` to the verified orphan commit
+
+#### Scenario: Artifact or ref mismatch
+- **WHEN** an artifact check fails or a required release ref disagrees with its expected OID
+- **THEN** the release workflow MUST fail without promoting either ref
+
 ### Requirement: Marketplace README is the orphan tree README
 The Marketplace README body MUST be `action/README.md` (copied to `README.md` on the orphan tree). Root repo `README.md` MUST remain the project homepage and MUST NOT be the Marketplace listing body. The Action MUST NOT patch consumer `README.md`.
 
@@ -30,7 +41,7 @@ The Marketplace README body MUST be `action/README.md` (copied to `README.md` on
 - **THEN** the tree MUST include `action.yml`, `dist/**`, `LICENSE`, and `README.md` sourced from `action/README.md`
 
 ### Requirement: Listing screenshots are committed stills
-Marketplace screenshots MUST be committed stills under `.github/assets/` (hero, stats, chips, architecture). Screenshots MUST NOT claim Camo sanitization, a public `POST /api/preview` embed, or first-party packs other than `github`, `wakatime`, `rss`, and `http`.
+Marketplace screenshots MUST be committed stills under `.github/assets/` (hero, stats, chips, architecture). Screenshots MUST NOT claim Camo sanitization or a public `POST /api/preview` embed. Listing copy MAY name whatever `FIRST_PARTY_PLUGIN_IDS` contains.
 
 #### Scenario: Listing does not advertise embed API
 - **WHEN** the Marketplace listing or Marketplace README describes delivery

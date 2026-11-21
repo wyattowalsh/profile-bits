@@ -19,6 +19,7 @@ const ACTION_README = join(ROOT, "action/README.md");
 const RELEASE_YML = join(ROOT, ".github/workflows/release.yml");
 const GITIGNORE = join(ROOT, ".gitignore");
 const PUBLISH_SH = join(ROOT, "scripts/publish-action-tree.sh");
+const PROMOTE_SH = join(ROOT, "scripts/promote-action-tree.sh");
 const OPENSPEC_TASKS = join(
   ROOT,
   "openspec/changes/marketplace-release/tasks.md",
@@ -124,11 +125,16 @@ describe("W1-M-01 git preconditions for the listing", () => {
 
   it("keeps release.yml as the only v1 publisher and refuses main SHA", () => {
     const yml = read(RELEASE_YML);
+    const promote = read(PROMOTE_SH);
     expect(yml).toMatch(/^on:\n {2}workflow_dispatch:\s*$/m);
     expect(yml).not.toMatch(/^on:\n {2}push:/m);
     expect(yml).toContain("refs/heads/main");
-    expect(yml).toContain("refusing to tag v1 at main SHA");
-    expect(yml).toMatch(/git tag --force v1 "\$\{orphan_sha\}"/);
+    expect(yml).toContain("scripts/promote-action-tree.sh promote");
+    expect(promote).toContain("refusing to tag v1 at main SHA");
+    expect(promote).toContain("git push --atomic");
+    expect(promote).toContain(
+      'origin "$orphan_sha:$RELEASE_REF" "$orphan_sha:$TAG_REF"',
+    );
     expect(yml).toContain("Never tag v1 at main");
     expect(yml).toContain("never checkout release/v1");
     const uncommented = yml
@@ -147,7 +153,7 @@ describe("W1-M-01 git preconditions for the listing", () => {
     expect(ignore).toMatch(/^dist$/m);
     const publish = read(PUBLISH_SH);
     expect(publish).toContain(
-      'cp "$ROOT/action/README.md" "$WORKDIR/README.md"',
+      'cp -p "$ROOT/action/README.md" "$workdir/README.md"',
     );
     expect(publish).toContain("Never tag");
     expect(publish).toContain("Never push");
