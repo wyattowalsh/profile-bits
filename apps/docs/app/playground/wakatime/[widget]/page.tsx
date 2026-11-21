@@ -1,9 +1,6 @@
 import { notFound } from "next/navigation";
-import {
-  isPreviewWakatimeWidgetId,
-  PREVIEW_WAKATIME_WIDGET_IDS,
-  type PreviewWakatimeWidgetId,
-} from "@/src/preview/types";
+import { registeredWidgetsForPack } from "@/src/preview/preview-registry";
+import { isPreviewWakatimeWidgetId } from "@/src/preview/types";
 
 export const dynamicParams = false;
 
@@ -15,13 +12,11 @@ type WakatimeWidgetPageProps = {
   params: Promise<WakatimeWidgetParams>;
 };
 
-export const PRIMARY_CTA = "Copy";
+const PRIMARY_CTA = "Copy";
+const widgets = registeredWidgetsForPack("wakatime");
 
-/** Wakatime widgets only. Do not dump the eight-id POST union onto this route. */
-export function generateStaticParams(): Array<{
-  widget: PreviewWakatimeWidgetId;
-}> {
-  return PREVIEW_WAKATIME_WIDGET_IDS.map((widget) => ({ widget }));
+export function generateStaticParams() {
+  return widgets.map((widget) => ({ widget }));
 }
 
 /**
@@ -32,9 +27,10 @@ export default async function WakatimeWidgetPlaygroundPage({
   params,
 }: WakatimeWidgetPageProps) {
   const { widget } = await params;
-  if (!isPreviewWakatimeWidgetId(widget)) {
+  if (!widgets.some((id) => id === widget)) {
     notFound();
   }
+  const canPreview = isPreviewWakatimeWidgetId(widget);
 
   return (
     <section
@@ -42,13 +38,15 @@ export default async function WakatimeWidgetPlaygroundPage({
       data-plugin="wakatime"
       data-widget={widget}
       data-href={`/playground/wakatime/${widget}`}
-      data-primary-cta={PRIMARY_CTA}
+      data-primary-cta={canPreview ? PRIMARY_CTA : undefined}
     >
       <h2>{widget}</h2>
-      <p>
-        Canonical playground for the <code>wakatime</code> <code>{widget}</code>{" "}
-        widget. Primary CTA is {PRIMARY_CTA}.
-      </p>
+      {canPreview && (
+        <p>
+          Canonical playground for the <code>wakatime</code>{" "}
+          <code>{widget}</code> widget. Primary CTA is {PRIMARY_CTA}.
+        </p>
+      )}
     </section>
   );
 }

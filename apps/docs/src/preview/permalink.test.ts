@@ -85,6 +85,29 @@ describe("serialize/parse round-trip", () => {
     expect(roundTrip(PLUGIN_STATE)).toEqual(PLUGIN_STATE);
   });
 
+  it("preserves an ordered and deduplicated widget selection in pack permalinks", () => {
+    const state = {
+      ...PLUGIN_STATE,
+      scope: "plugin" as const,
+      enabled: ["repo", "stats", "stats"] as const,
+    };
+    expect(roundTrip(state)).toEqual({ ...state, enabled: ["stats", "repo"] });
+    expect(roundTrip({ ...state, enabled: [] })).toEqual({
+      ...state,
+      enabled: [],
+    });
+  });
+
+  it("ignores invalid widget selections in both permalinks and cross-links", () => {
+    const params = new URLSearchParams(
+      "scope=plugin&plugin=github&enabled=%5B%22json%22%5D",
+    );
+    expect(parse(params)).not.toHaveProperty("enabled");
+    expect(toCrossLink(`/playground/github?${params}`)).not.toContain(
+      "enabled=",
+    );
+  });
+
   it.each(PREVIEW_WIDGET_IDS)("restores widget scope (%s)", (widget) => {
     const state: PreviewRequest = {
       scope: "widget",

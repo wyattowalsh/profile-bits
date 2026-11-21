@@ -7,6 +7,7 @@ import {
   JSON_TIMEOUT_MS_MAX,
   JSON_TIMEOUT_MS_MIN,
 } from "@profile-bits/core";
+import { validateEnabledWidgets } from "./preview-registry";
 import {
   type BitPreviewRequest,
   isPreviewChipPreset,
@@ -43,12 +44,14 @@ import {
   type PreviewWidgetId,
   previewThemeParam,
   type WidgetPreviewRequest,
+  widgetsForPlugin,
 } from "./types";
 
 export const PLAYGROUND_PATH_PREFIX = "/playground";
 export const GENERATE_PATH_PREFIX = "/generate";
 
 const OPTIONS_KEY = "options";
+const ENABLED_KEY = "enabled";
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (value == null || typeof value !== "object" || Array.isArray(value)) {
@@ -428,8 +431,14 @@ export function serialize(state: PreviewRequest): URLSearchParams {
     params.set("plugin", plugin);
   }
 
+  const enabled =
+    state.scope === "plugin"
+      ? validateEnabledWidgets(widgetsForPlugin(state.plugin), state.enabled)
+      : undefined;
   const widget = readWidget(state);
-  if (scope === "widget") {
+  if (enabled !== undefined) {
+    params.set(ENABLED_KEY, JSON.stringify(enabled));
+  } else if (scope === "widget") {
     params.set("widget", widget ?? "demo");
   } else if (widget !== undefined) {
     params.set("widget", widget);
@@ -488,6 +497,20 @@ function parseBooleanParam(value: string | null): boolean {
     return false;
   }
   return value === "true" || value === "1";
+}
+
+function parseEnabledParam(
+  raw: string | null,
+  plugin: PreviewPluginId,
+): PreviewWidgetId[] | undefined {
+  if (raw === null) {
+    return undefined;
+  }
+  try {
+    return validateEnabledWidgets(widgetsForPlugin(plugin), JSON.parse(raw));
+  } catch {
+    return undefined;
+  }
 }
 
 function parseOptionsParam(value: string | null): PreviewOptions {
@@ -628,7 +651,10 @@ export function parse(input: string | URLSearchParams | URL): PreviewRequest {
     scope: "plugin",
     plugin: plugin ?? "github",
   };
-  if (widget !== undefined) {
+  const enabled = parseEnabledParam(params.get(ENABLED_KEY), request.plugin);
+  if (enabled !== undefined) {
+    request.enabled = enabled;
+  } else if (widget !== undefined) {
     request.widget = widget;
   }
   return request;
@@ -646,6 +672,19 @@ export function stripTokens(params: URLSearchParams): URLSearchParams {
       OPTIONS_KEY,
       JSON.stringify(parseOptionsParam(next.get(OPTIONS_KEY))),
     );
+  }
+  if (next.has(ENABLED_KEY)) {
+    const plugin = parsePluginParam(next.get("plugin"));
+    const enabled =
+      plugin && next.get("scope") === "plugin"
+        ? parseEnabledParam(next.get(ENABLED_KEY), plugin)
+        : undefined;
+    if (enabled === undefined) {
+      next.delete(ENABLED_KEY);
+    } else {
+      next.set(ENABLED_KEY, JSON.stringify(enabled));
+      next.delete("widget");
+    }
   }
   return next;
 }

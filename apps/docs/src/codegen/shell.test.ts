@@ -15,6 +15,7 @@ import {
 
 const navigation = vi.hoisted(() => ({
   pathname: "/playground/github",
+  query: "",
   push: vi.fn(),
 }));
 
@@ -31,7 +32,7 @@ vi.mock("next/link", () => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(navigation.query),
   useRouter: () => ({ push: navigation.push }),
 }));
 
@@ -41,6 +42,7 @@ import {
   PlaygroundShell,
   playgroundHref,
   pluginFromPathname,
+  requestFromLocation,
   widgetFromPathname,
 } from "./shell";
 
@@ -104,9 +106,76 @@ describe("widgetFromPathname", () => {
   });
 });
 
+describe("playground request navigation", () => {
+  it("uses the widget path even when query scope, pack, and widget disagree", () => {
+    const query = new URLSearchParams({
+      scope: "plugin",
+      plugin: "github",
+      enabled: '["stats"]',
+      widget: "demo",
+      theme: "catppuccin-mocha",
+      options: JSON.stringify({ feed: { limit: 4 } }),
+    });
+    expect(requestFromLocation(query, "/playground/rss/feed")).toEqual({
+      scope: "widget",
+      plugin: "rss",
+      widget: "feed",
+      format: "svg",
+      theme: "catppuccin-mocha",
+      options: { feed: { limit: 4 } },
+      output_pair: false,
+      user: "",
+    });
+  });
+
+  it("keeps pack scope and restores explicit selections from same-path history", () => {
+    const path = "/playground/github";
+    const packSearch = "scope=plugin&plugin=github";
+    const conflicting = requestFromLocation(
+      "scope=widget&plugin=github&widget=repo",
+      path,
+    );
+    expect(conflicting).toMatchObject({ scope: "plugin", enabled: ["demo"] });
+    expect(conflicting).not.toHaveProperty("widget");
+    expect(
+      requestFromLocation(`${packSearch}&enabled=["languages","stats"]`, path),
+    ).toMatchObject({
+      scope: "plugin",
+      enabled: ["stats", "languages"],
+    });
+    expect(requestFromLocation(`${packSearch}&enabled=[]`, path)).toMatchObject(
+      {
+        scope: "plugin",
+        enabled: [],
+      },
+    );
+  });
+
+  it("validates a selection against the path's pack even without a matching query pack", () => {
+    const query = new URLSearchParams({
+      scope: "widget",
+      plugin: "github",
+      widget: "stats",
+      enabled: '["json"]',
+    });
+    expect(requestFromLocation(query, "/playground/http")).toMatchObject({
+      scope: "plugin",
+      plugin: "http",
+      enabled: ["json"],
+    });
+    query.delete("plugin");
+    expect(requestFromLocation(query, "/playground/rss")).toMatchObject({
+      scope: "plugin",
+      plugin: "rss",
+      enabled: ["feed"],
+    });
+  });
+});
+
 describe("PlaygroundShell (client island)", () => {
   beforeEach(() => {
     navigation.pathname = "/playground/github";
+    navigation.query = "";
     navigation.push.mockReset();
   });
 
@@ -230,5 +299,23 @@ describe("PlaygroundShell (client island)", () => {
     );
     expect(html).toContain("injected");
     expect(html).toContain('data-slot="playground-page"');
+  });
+
+  it("copies only the pack selection in the current path query", () => {
+    navigation.query = 'scope=plugin&plugin=github&enabled=["languages"]';
+    const html = renderToStaticMarkup(createElement(PlaygroundShell));
+    expect(html).toContain("languages:");
+    expect(html).not.toContain("stats:");
+    expect(html).not.toContain("demo:");
+  });
+
+  it("keeps candidate-only routes away from an unrelated GitHub preview", () => {
+    navigation.pathname = "/playground/chess/game";
+    const html = renderToStaticMarkup(
+      createElement(PlaygroundShell, null, createElement("h2", null, "game")),
+    );
+    expect(html).toContain("game");
+    expect(html).not.toContain('data-slot="preview-stage"');
+    expect(html).not.toContain("github");
   });
 });

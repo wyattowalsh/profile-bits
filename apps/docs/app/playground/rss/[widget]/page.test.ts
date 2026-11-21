@@ -13,11 +13,9 @@ vi.mock("next/navigation", () => ({
   notFound: mocks.notFound,
 }));
 
-import RssWidgetPlaygroundPage, {
-  generateStaticParams,
-  PRIMARY_CTA,
-} from "./page";
+import RssWidgetPlaygroundPage, { generateStaticParams } from "./page";
 
+const PRIMARY_CTA = "Copy";
 const PAGE_URL = new URL("./page.tsx", import.meta.url);
 const LANDING_URL = new URL("../../page.tsx", import.meta.url);
 
@@ -26,7 +24,7 @@ describe("GET /playground/rss/[widget]", () => {
     mocks.notFound.mockClear();
   });
 
-  it("is a server page that prerenders rss widgets only", async () => {
+  it("is a server page with pack-scoped static parameters", async () => {
     const source = await readFile(PAGE_URL, "utf8");
 
     expect(source).not.toContain("use client");
@@ -34,7 +32,7 @@ describe("GET /playground/rss/[widget]", () => {
     expect(source).toContain("dynamicParams");
     expect(source).toContain("notFound");
     expect(source).toContain("isPreviewRssWidgetId");
-    expect(source).toContain("PREVIEW_RSS_WIDGET_IDS");
+    expect(source).toContain("registeredWidgetsForPack");
     expect(source).not.toContain("isPreviewWidgetId");
     expect(source).not.toContain("PREVIEW_WIDGET_IDS");
     expect(source).not.toContain("PREVIEW_GITHUB_WIDGET_IDS");
@@ -45,10 +43,10 @@ describe("GET /playground/rss/[widget]", () => {
     expect(source).not.toContain("/generate/");
   });
 
-  it("prerenders feed only", () => {
-    expect(generateStaticParams()).toEqual([{ widget: "feed" }]);
+  it("prerenders the registered rss widgets", () => {
     expect(generateStaticParams().map((row) => row.widget)).toEqual([
       ...PREVIEW_RSS_WIDGET_IDS,
+      "latest",
     ]);
     expect(generateStaticParams().map((row) => row.widget)).not.toContain(
       "coding",
@@ -80,6 +78,16 @@ describe("GET /playground/rss/[widget]", () => {
       expect(html).not.toContain("/playground/wakatime");
       expect(html).not.toContain("/playground/http");
     }
+  });
+
+  it("handles a candidate widget on the existing static pack path", async () => {
+    const widget = "latest";
+    const page = await RssWidgetPlaygroundPage({
+      params: Promise.resolve({ widget }),
+    });
+    const html = renderToStaticMarkup(page);
+    expect(html).toContain(`data-href="/playground/rss/${widget}"`);
+    expect(html).not.toContain("data-primary-cta");
   });
 
   it("calls notFound for unknown widget ids", async () => {

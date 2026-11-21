@@ -97,6 +97,40 @@ describe("POST /api/preview", () => {
     );
   });
 
+  it.each([
+    { input: ["repo", "stats", "stats"], selected: ["stats", "repo"] },
+    { input: [], selected: [] },
+  ])(
+    "forwards only the normalized explicit widget set ($selected)",
+    async ({ input, selected }) => {
+      const response = await POST(
+        postRequest({ ...PREVIEW_BODY, enabled: input }),
+      );
+      expect(response.status).toBe(200);
+      expect(mocks.renderPreview).toHaveBeenCalledExactlyOnceWith({
+        ...PREVIEW_BODY,
+        enabled: selected,
+      });
+    },
+  );
+
+  it.each([
+    { enabled: ["stats", "json"] },
+    { enabled: "stats" },
+    { enabled: ["stats"], widget: "demo" },
+    { enabled: ["stats"], scope: "widget", widget: "stats" },
+  ])(
+    "rejects malformed or contradictory explicit widget sets (%j)",
+    async (override) => {
+      const response = await POST(
+        postRequest({ ...PREVIEW_BODY, ...override }),
+      );
+      expect(response.status).toBe(400);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(mocks.renderPreview).not.toHaveBeenCalled();
+    },
+  );
+
   it("sends Cache-Control no-store and X-Robots-Tag noindex", async () => {
     const response = await POST(postRequest(PREVIEW_BODY));
 

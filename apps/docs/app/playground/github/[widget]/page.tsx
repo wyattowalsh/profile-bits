@@ -1,10 +1,7 @@
 import { notFound } from "next/navigation";
 import { PLAYGROUND_PLUGIN } from "@/src/codegen/constants";
-import {
-  isPreviewGithubWidgetId,
-  PREVIEW_GITHUB_WIDGET_IDS,
-  type PreviewGithubWidgetId,
-} from "@/src/preview/types";
+import { registeredWidgetsForPack } from "@/src/preview/preview-registry";
+import { isPreviewGithubWidgetId } from "@/src/preview/types";
 
 export const dynamicParams = false;
 
@@ -16,13 +13,11 @@ type GithubWidgetPageProps = {
   params: Promise<GithubWidgetParams>;
 };
 
-export const PRIMARY_CTA = "Copy";
+const PRIMARY_CTA = "Copy";
+const widgets = registeredWidgetsForPack(PLAYGROUND_PLUGIN);
 
-/** Github widgets only. Do not dump the eight-id POST union onto this route. */
-export function generateStaticParams(): Array<{
-  widget: PreviewGithubWidgetId;
-}> {
-  return PREVIEW_GITHUB_WIDGET_IDS.map((widget) => ({ widget }));
+export function generateStaticParams() {
+  return widgets.map((widget) => ({ widget }));
 }
 
 /**
@@ -33,9 +28,10 @@ export default async function GithubWidgetPlaygroundPage({
   params,
 }: GithubWidgetPageProps) {
   const { widget } = await params;
-  if (!isPreviewGithubWidgetId(widget)) {
+  if (!widgets.some((id) => id === widget)) {
     notFound();
   }
+  const canPreview = isPreviewGithubWidgetId(widget);
 
   return (
     <section
@@ -43,13 +39,15 @@ export default async function GithubWidgetPlaygroundPage({
       data-plugin={PLAYGROUND_PLUGIN}
       data-widget={widget}
       data-href={`/playground/${PLAYGROUND_PLUGIN}/${widget}`}
-      data-primary-cta={PRIMARY_CTA}
+      data-primary-cta={canPreview ? PRIMARY_CTA : undefined}
     >
       <h2>{widget}</h2>
-      <p>
-        Canonical playground for the <code>{PLAYGROUND_PLUGIN}</code>{" "}
-        <code>{widget}</code> widget. Primary CTA is {PRIMARY_CTA}.
-      </p>
+      {canPreview && (
+        <p>
+          Canonical playground for the <code>{PLAYGROUND_PLUGIN}</code>{" "}
+          <code>{widget}</code> widget. Primary CTA is {PRIMARY_CTA}.
+        </p>
+      )}
     </section>
   );
 }

@@ -1,9 +1,6 @@
 import { notFound } from "next/navigation";
-import {
-  isPreviewRssWidgetId,
-  PREVIEW_RSS_WIDGET_IDS,
-  type PreviewRssWidgetId,
-} from "@/src/preview/types";
+import { registeredWidgetsForPack } from "@/src/preview/preview-registry";
+import { isPreviewRssWidgetId } from "@/src/preview/types";
 
 export const dynamicParams = false;
 
@@ -15,13 +12,11 @@ type RssWidgetPageProps = {
   params: Promise<RssWidgetParams>;
 };
 
-export const PRIMARY_CTA = "Copy";
+const PRIMARY_CTA = "Copy";
+const widgets = registeredWidgetsForPack("rss");
 
-/** Rss widgets only. Do not dump the eight-id POST union onto this route. */
-export function generateStaticParams(): Array<{
-  widget: PreviewRssWidgetId;
-}> {
-  return PREVIEW_RSS_WIDGET_IDS.map((widget) => ({ widget }));
+export function generateStaticParams() {
+  return widgets.map((widget) => ({ widget }));
 }
 
 /**
@@ -32,9 +27,10 @@ export default async function RssWidgetPlaygroundPage({
   params,
 }: RssWidgetPageProps) {
   const { widget } = await params;
-  if (!isPreviewRssWidgetId(widget)) {
+  if (!widgets.some((id) => id === widget)) {
     notFound();
   }
+  const canPreview = isPreviewRssWidgetId(widget);
 
   return (
     <section
@@ -42,13 +38,15 @@ export default async function RssWidgetPlaygroundPage({
       data-plugin="rss"
       data-widget={widget}
       data-href={`/playground/rss/${widget}`}
-      data-primary-cta={PRIMARY_CTA}
+      data-primary-cta={canPreview ? PRIMARY_CTA : undefined}
     >
       <h2>{widget}</h2>
-      <p>
-        Canonical playground for the <code>rss</code> <code>{widget}</code>{" "}
-        widget. Primary CTA is {PRIMARY_CTA}.
-      </p>
+      {canPreview && (
+        <p>
+          Canonical playground for the <code>rss</code> <code>{widget}</code>{" "}
+          widget. Primary CTA is {PRIMARY_CTA}.
+        </p>
+      )}
     </section>
   );
 }

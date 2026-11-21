@@ -10,6 +10,7 @@ import {
   CODING_RANGE_TOKENS,
   HTTP_CHIP_PRESETS,
   HTTP_CHIP_TYPES,
+  OUTPUT_FORMATS,
 } from "@profile-bits/core";
 import { NAMED_THEME_IDS, type ThemeId } from "@profile-bits/themes";
 
@@ -80,15 +81,7 @@ export const PREVIEW_DEFAULT_WIDGETS_BY_PLUGIN = {
 export const PREVIEW_BIT_IDS = BIT_EXPORTS;
 export type PreviewBitName = (typeof PREVIEW_BIT_IDS)[number] | (string & {});
 
-export const PREVIEW_OUTPUT_FORMATS = [
-  "svg",
-  "png",
-  "jpeg",
-  "webp",
-  "ico",
-  "gif",
-  "apng",
-] as const;
+export const PREVIEW_OUTPUT_FORMATS = OUTPUT_FORMATS;
 export type PreviewOutputFormat = (typeof PREVIEW_OUTPUT_FORMATS)[number];
 
 export const PREVIEW_THEMES = NAMED_THEME_IDS;
@@ -272,6 +265,7 @@ export type PluginPreviewRequest = PreviewGlobals & {
   scope: "plugin";
   plugin: PreviewPluginId;
   widget?: PreviewWidgetId;
+  enabled?: readonly PreviewWidgetId[];
   bit?: undefined;
 };
 

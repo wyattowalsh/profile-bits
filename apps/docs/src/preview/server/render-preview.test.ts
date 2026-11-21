@@ -158,6 +158,61 @@ describe("renderPreview", () => {
     assertNoUnauthGithub(fetchMock);
   });
 
+  it("renders only the selected pack widgets in catalog order", async () => {
+    const renderStill = vi.fn(async () => STILL_BYTES);
+    const result = await renderPreview(
+      {
+        ...STATS_REQUEST,
+        scope: "plugin",
+        plugin: "github",
+        widget: undefined,
+        enabled: ["repo", "stats", "repo"],
+      },
+      { renderStill },
+    );
+
+    expect(result.provenance).toBe("fixture");
+    expect(result.files.map(({ id }) => id)).toEqual(["stats", "repo"]);
+    expect(renderStill).toHaveBeenCalledTimes(2);
+    assertNoUnauthGithub(fetchMock);
+  });
+
+  it("returns no files and does no work for an explicit empty pack", async () => {
+    const readToken = vi.fn(() => "ghs_preview_test");
+    const result = await renderPreview(
+      {
+        ...STATS_REQUEST,
+        scope: "plugin",
+        plugin: "github",
+        widget: undefined,
+        enabled: [],
+      },
+      { readToken },
+    );
+
+    expect(result.files).toEqual([]);
+    expect(readToken).not.toHaveBeenCalled();
+    expect(fixtures.loadPreviewFixtures).not.toHaveBeenCalled();
+    assertNoUnauthGithub(fetchMock);
+  });
+
+  it("filters prebuilt fixture files to the requested pack subset", async () => {
+    fixtures.loadPreviewFixtures.mockResolvedValue([
+      FIXTURE_FILE,
+      { ...FIXTURE_FILE, id: "languages", filename: "languages.svg" },
+    ]);
+    const result = await renderPreview({
+      ...STATS_REQUEST,
+      scope: "plugin",
+      plugin: "github",
+      widget: undefined,
+      enabled: ["languages"],
+    });
+
+    expect(result.files.map(({ id }) => id)).toEqual(["languages"]);
+    assertNoUnauthGithub(fetchMock);
+  });
+
   it("empty and whitespace App tokens use fixtures (never unauth)", async () => {
     fixtures.loadPreviewFixtures.mockResolvedValue([FIXTURE_FILE]);
 

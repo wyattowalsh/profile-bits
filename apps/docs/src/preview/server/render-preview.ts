@@ -72,6 +72,7 @@ import {
   searchJson,
 } from "../../../../../packages/plugins/src/http/widgets/json/index";
 import { bitSampleElement } from "../../generate/bit-samples";
+import { validateEnabledWidgets } from "../preview-registry";
 import {
   isPreviewCodingRange,
   isPreviewGithubWidgetId,
@@ -87,6 +88,7 @@ import {
   type PreviewTheme,
   type PreviewWidgetId,
   pluginScopeWidgets,
+  widgetsForPlugin,
 } from "../types";
 import { loadPreviewFixtures } from "./fixtures";
 import { loadRssPreviewItems } from "./rss-fixtures";
@@ -237,6 +239,9 @@ export async function renderPreview(
 ): Promise<PreviewResponse> {
   const generatedAt = isoNow(host);
   const widgets = requestedWidgets(body);
+  if (body.scope === "plugin" && widgets.length === 0) {
+    return { files: [], provenance: "fixture", generatedAt };
+  }
   const needsGithub = widgets.some(usesGithubIntegration);
 
   if (!needsGithub) {
@@ -829,6 +834,15 @@ async function renderFromPayload(
 ): Promise<PreviewFile[]> {
   const direct = asPreviewFiles(payload);
   if (direct != null) {
+    if (body.scope === "plugin" && body.enabled !== undefined) {
+      const ids = new Set(
+        requestedWidgets(body).flatMap((widget) => [
+          fileId({ widget }, "light", body.output_pair),
+          fileId({ widget }, "dark", body.output_pair),
+        ]),
+      );
+      return direct.filter((file) => ids.has(file.id));
+    }
     return direct;
   }
   if (body.scope === "bit") {
@@ -988,6 +1002,11 @@ async function previewNode(input: PreviewRenderInput) {
 function requestedWidgets(body: PreviewRequest): PreviewWidgetId[] {
   if (body.scope === "bit") {
     return [];
+  }
+  if (body.scope === "plugin" && body.enabled !== undefined) {
+    return (
+      validateEnabledWidgets(widgetsForPlugin(body.plugin), body.enabled) ?? []
+    );
   }
   if (body.widget !== undefined) {
     return [body.widget];

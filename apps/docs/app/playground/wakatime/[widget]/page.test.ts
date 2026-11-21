@@ -13,11 +13,9 @@ vi.mock("next/navigation", () => ({
   notFound: mocks.notFound,
 }));
 
-import WakatimeWidgetPlaygroundPage, {
-  generateStaticParams,
-  PRIMARY_CTA,
-} from "./page";
+import WakatimeWidgetPlaygroundPage, { generateStaticParams } from "./page";
 
+const PRIMARY_CTA = "Copy";
 const PAGE_URL = new URL("./page.tsx", import.meta.url);
 const LANDING_URL = new URL("../../page.tsx", import.meta.url);
 
@@ -26,7 +24,7 @@ describe("GET /playground/wakatime/[widget]", () => {
     mocks.notFound.mockClear();
   });
 
-  it("is a server page that prerenders wakatime widgets only", async () => {
+  it("is a server page with pack-scoped static parameters", async () => {
     const source = await readFile(PAGE_URL, "utf8");
 
     expect(source).not.toContain("use client");
@@ -34,7 +32,7 @@ describe("GET /playground/wakatime/[widget]", () => {
     expect(source).toContain("dynamicParams");
     expect(source).toContain("notFound");
     expect(source).toContain("isPreviewWakatimeWidgetId");
-    expect(source).toContain("PREVIEW_WAKATIME_WIDGET_IDS");
+    expect(source).toContain("registeredWidgetsForPack");
     expect(source).not.toContain("isPreviewWidgetId");
     expect(source).not.toContain("PREVIEW_WIDGET_IDS");
     expect(source).not.toContain("PREVIEW_GITHUB_WIDGET_IDS");
@@ -45,10 +43,13 @@ describe("GET /playground/wakatime/[widget]", () => {
     expect(source).not.toContain("/generate/");
   });
 
-  it("prerenders coding only", () => {
-    expect(generateStaticParams()).toEqual([{ widget: "coding" }]);
+  it("prerenders the registered wakatime widgets", () => {
     expect(generateStaticParams().map((row) => row.widget)).toEqual([
       ...PREVIEW_WAKATIME_WIDGET_IDS,
+      "editors",
+      "projects",
+      "os",
+      "langs",
     ]);
     expect(generateStaticParams().map((row) => row.widget)).not.toContain(
       "feed",
@@ -80,6 +81,16 @@ describe("GET /playground/wakatime/[widget]", () => {
       expect(html).not.toContain("/playground/rss");
       expect(html).not.toContain("/playground/http");
     }
+  });
+
+  it("handles a candidate widget on the existing static pack path", async () => {
+    const widget = "editors";
+    const page = await WakatimeWidgetPlaygroundPage({
+      params: Promise.resolve({ widget }),
+    });
+    const html = renderToStaticMarkup(page);
+    expect(html).toContain(`data-href="/playground/wakatime/${widget}"`);
+    expect(html).not.toContain("data-primary-cta");
   });
 
   it("calls notFound for unknown widget ids", async () => {

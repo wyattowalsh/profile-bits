@@ -1,6 +1,7 @@
 import { type ThemeConfig, themeMembersFor } from "@profile-bits/core";
 import { TakumiRenderError, TakumiTreeError } from "@profile-bits/renderer";
 import { pickOptions } from "../../../src/preview/permalink";
+import { validateEnabledWidgets } from "../../../src/preview/preview-registry";
 import {
   assertPreviewOrigin,
   isPreviewOriginError,
@@ -22,6 +23,7 @@ import {
   type PreviewTheme,
   type PreviewWidgetId,
   type WidgetPreviewRequest,
+  widgetsForPlugin,
 } from "../../../src/preview/types";
 
 export const runtime = "nodejs";
@@ -92,6 +94,17 @@ function parsePreviewRequest(value: unknown): PreviewRequest | undefined {
     }
   }
 
+  let enabled: PreviewWidgetId[] | undefined;
+  if (rec.enabled !== undefined) {
+    if (scope !== "plugin" || plugin === undefined || widget !== undefined) {
+      return undefined;
+    }
+    enabled = validateEnabledWidgets(widgetsForPlugin(plugin), rec.enabled);
+    if (enabled === undefined) {
+      return undefined;
+    }
+  }
+
   const output_pair = rec.output_pair === true;
   try {
     themeMembersFor({
@@ -122,6 +135,9 @@ function parsePreviewRequest(value: unknown): PreviewRequest | undefined {
     };
     if (widget !== undefined) {
       request.widget = widget;
+    }
+    if (enabled !== undefined) {
+      request.enabled = enabled;
     }
     return request;
   }

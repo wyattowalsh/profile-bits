@@ -26,11 +26,12 @@ import {
   defaultWidgetsForPlugin,
   isPreviewPluginId,
   isWidgetIdForPlugin,
+  type PluginPreviewRequest,
   PREVIEW_PLUGIN_IDS,
   type PreviewOptions,
   type PreviewPluginId,
-  type PreviewRequest,
   type PreviewWidgetId,
+  type WidgetPreviewRequest,
   widgetsForPlugin,
 } from "@/src/preview/types";
 import { isAutoPreviewScope, usePreview } from "@/src/preview/use-preview";
@@ -163,6 +164,8 @@ export type PlaygroundShellProps = {
   className?: string;
 };
 
+type PlaygroundRequest = PluginPreviewRequest | WidgetPreviewRequest;
+
 export function widgetFromPathname(
   pathname: string,
 ): PreviewWidgetId | undefined {
@@ -193,13 +196,21 @@ function withGlobalOptions(
   };
 }
 
-function requestFromLocation(
+export function requestFromLocation(
   search: URLSearchParams | string,
   pathname: string,
-): PreviewRequest {
-  const parsed = parse(search);
+): PlaygroundRequest {
   const plugin = pluginFromPathname(pathname);
   const pathWidget = widgetFromPathname(pathname);
+  const params = new URLSearchParams(search);
+  params.set("plugin", plugin);
+  params.set("scope", pathWidget ? "widget" : "plugin");
+  if (pathWidget) {
+    params.set("widget", pathWidget);
+  } else {
+    params.delete("widget");
+  }
+  const parsed = parse(params);
   const globals = {
     options: parsed.options,
     format: parsed.format,
@@ -217,79 +228,34 @@ function requestFromLocation(
     };
   }
 
-  if (
-    parsed.scope === "widget" &&
-    parsed.widget !== undefined &&
-    isWidgetIdForPlugin(plugin, parsed.widget)
-  ) {
-    return {
-      ...globals,
-      scope: "widget",
-      plugin,
-      widget: parsed.widget,
-    };
-  }
-
-  const request: PreviewRequest = {
+  const fromOptions = widgetsForPlugin(plugin).filter(
+    (id) => parsed.options[id] !== undefined,
+  );
+  const selected = parsed.scope === "plugin" ? parsed.enabled : undefined;
+  return {
     ...globals,
     scope: "plugin",
     plugin,
+    enabled:
+      selected ??
+      (fromOptions.length > 0 ? fromOptions : defaultWidgetsForPlugin(plugin)),
   };
-  if (
-    parsed.widget !== undefined &&
-    isWidgetIdForPlugin(plugin, parsed.widget)
-  ) {
-    request.widget = parsed.widget;
-  }
-  return request;
-}
-
-function enabledFromRequest(
-  request: PreviewRequest,
-  pathname: string,
-): PreviewWidgetId[] {
-  const plugin = pluginFromPathname(pathname);
-  const pathWidget = widgetFromPathname(pathname);
-  if (pathWidget) {
-    return [pathWidget];
-  }
-  if (
-    request.scope === "widget" &&
-    isWidgetIdForPlugin(plugin, request.widget)
-  ) {
-    return [request.widget];
-  }
-  const allowed = widgetsForPlugin(plugin);
-  const fromOptions = allowed.filter((id) => request.options[id] !== undefined);
-  return fromOptions.length > 0
-    ? [...fromOptions]
-    : [...defaultWidgetsForPlugin(plugin)];
 }
 
 function requestWithEnabled(
-  request: PreviewRequest,
+  request: PlaygroundRequest,
   enabled: readonly PreviewWidgetId[],
   plugin: PreviewPluginId,
-): PreviewRequest {
-  const globals = {
+): PluginPreviewRequest {
+  return {
+    scope: "plugin",
+    plugin,
+    enabled,
     options: request.options,
     format: request.format,
     theme: request.theme,
     output_pair: request.output_pair,
     user: request.user,
-  };
-  if (enabled.length === 1 && enabled[0] !== undefined) {
-    return {
-      ...globals,
-      scope: "widget",
-      plugin,
-      widget: enabled[0],
-    };
-  }
-  return {
-    ...globals,
-    scope: "plugin",
-    plugin,
   };
 }
 
@@ -306,9 +272,9 @@ function toggleWidget(
 }
 
 function applyGlobalBarValue(
-  request: PreviewRequest,
+  request: PlaygroundRequest,
   value: GlobalBarValue,
-): PreviewRequest {
+): PlaygroundRequest {
   return {
     ...request,
     options: withGlobalOptions(request.options, value),
@@ -322,45 +288,63 @@ function applyGlobalBarValue(
 /**
  * Client island for `/playground/*`.
  * Three columns: left tuners, center Takumi stage, right pack emit + copy rail.
- * Selector lists four first-party packs. Primary CTA is Copy (CodeRail).
  */
 export function PlaygroundShell({ children, className }: PlaygroundShellProps) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const [, plugin, widget, extra] = pathname.split("/").filter(Boolean);
+  if (
+    extra !== undefined ||
+    (plugin !== undefined &&
+      (!isPreviewPluginId(plugin) ||
+        (widget !== undefined && !isWidgetIdForPlugin(plugin, widget))))
+  ) {
+    return children;
+  }
+  return (
+    <ActivePlaygroundShell pathname={pathname} className={className}>
+      {children}
+    </ActivePlaygroundShell>
+  );
+}
+
+function ActivePlaygroundShell({
+  children,
+  className,
+  pathname,
+}: PlaygroundShellProps & { pathname: string }) {
+  const search = useSearchParams().toString();
   const router = useRouter();
   const plugin = pluginFromPathname(pathname);
   const packWidgets = widgetsForPlugin(plugin);
-  const [boot] = useState(() => requestFromLocation(searchParams, pathname));
-  const preview = usePreview(boot);
-  const request = preview.request;
+  const request = useMemo(
+    () => requestFromLocation(search, pathname),
+    [search, pathname],
+  );
+  const preview = usePreview(request);
   const setRequest = preview.setRequest;
-  const [enabled, setEnabled] = useState<PreviewWidgetId[]>(() =>
-    enabledFromRequest(boot, pathname),
+  const enabled = useMemo(
+    () =>
+      request.scope === "widget" ? [request.widget] : (request.enabled ?? []),
+    [request],
   );
   const [animated, setAnimated] = useState(
-    () => boot.options.demo?.animate === true,
+    () => request.options.demo?.animate === true,
   );
 
   useEffect(() => {
-    const next = requestFromLocation(
-      new URLSearchParams(window.location.search),
-      pathname,
-    );
-    setRequest(next);
-    setEnabled(enabledFromRequest(next, pathname));
-  }, [pathname, setRequest]);
+    setRequest(request);
+  }, [request, setRequest]);
 
   const permalinkQuery = serialize(request).toString();
   const crossHref = permalinkQuery ? `${pathname}?${permalinkQuery}` : pathname;
   const autoPreview = isAutoPreviewScope(request);
 
-  useEffect(() => {
-    const href = permalinkQuery ? `${pathname}?${permalinkQuery}` : pathname;
-    const current = `${window.location.pathname}${window.location.search}`;
-    if (current !== href) {
-      window.history.replaceState(window.history.state, "", href);
-    }
-  }, [pathname, permalinkQuery]);
+  const replaceSettings = useCallback(
+    (next: PlaygroundRequest) => {
+      window.history.replaceState(null, "", `${pathname}?${serialize(next)}`);
+    },
+    [pathname],
+  );
 
   const emitState = useMemo(
     () => ({
@@ -391,38 +375,44 @@ export function PlaygroundShell({ children, className }: PlaygroundShellProps) {
       if (next.animated !== undefined) {
         setAnimated(Boolean(next.animated));
       }
-      setRequest((prev) => ({
-        ...prev,
-        user: next.user ?? prev.user,
-        format: next.format ?? prev.format,
-        theme: next.theme ?? prev.theme,
-        output_pair: next.output_pair ?? prev.output_pair,
-        options: next.options ?? prev.options,
-      }));
+      replaceSettings({
+        ...request,
+        user: next.user ?? request.user,
+        format: next.format ?? request.format,
+        theme: next.theme ?? request.theme,
+        output_pair: next.output_pair ?? request.output_pair,
+        options: next.options ?? request.options,
+      });
     },
-    [setRequest],
+    [replaceSettings, request],
   );
 
   const onWidgetsChange = useCallback(
     (widget: PreviewWidgetId) => {
-      setEnabled((prev) => {
-        const next = toggleWidget(prev, widget, plugin);
-        setRequest((requestPrev) =>
-          requestWithEnabled(requestPrev, next, plugin),
-        );
-        return next;
-      });
+      const next = requestWithEnabled(
+        request,
+        toggleWidget(enabled, widget, plugin),
+        plugin,
+      );
+      const href = `${playgroundHref(plugin)}?${serialize(next)}`;
+      if (request.scope === "widget") {
+        router.push(href);
+      } else {
+        window.history.pushState(null, "", href);
+      }
     },
-    [plugin, setRequest],
+    [enabled, plugin, request, router],
   );
 
   const onPluginChange = useCallback(
     (nextPlugin: string) => {
       if (isPreviewPluginId(nextPlugin)) {
-        router.push(playgroundHref(nextPlugin));
+        const nextPath = playgroundHref(nextPlugin);
+        const next = requestFromLocation(serialize(request), nextPath);
+        router.push(`${nextPath}?${serialize(next)}`);
       }
     },
-    [router],
+    [request, router],
   );
 
   return (
@@ -488,7 +478,7 @@ export function PlaygroundShell({ children, className }: PlaygroundShellProps) {
                 user: request.user,
               }}
               onChange={(value) => {
-                setRequest((prev) => applyGlobalBarValue(prev, value));
+                replaceSettings(applyGlobalBarValue(request, value));
               }}
             />
             {autoPreview ? null : (
