@@ -1,5 +1,4 @@
-import fs from "node:fs";
-import os from "node:os";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,26 +10,36 @@ const extensionAlias = {
   ".jsx": [".tsx", ".jsx"],
 };
 
-/**
- * Turbopack 16.3 has no `resolve.extensionAlias`. This CJS loader (no Node
- * imports) strips relative `./foo.js` specifiers so `.ts` files resolve.
- * Written at config load so OWN stays `next.config.mjs`.
- */
-const turbopackJsExtLoader = path.join(
-  os.tmpdir(),
-  "profile-bits-ts-esm-loader.cjs",
+const workspaceLoader = fileURLToPath(
+  new URL("./next-workspace-loader.cjs", import.meta.url),
 );
-fs.writeFileSync(
-  turbopackJsExtLoader,
-  '"use strict";\nmodule.exports = function (source) {\n  return String(source).replaceAll(\n    /(\\b(?:from|import)\\s*(?:\\(\\s*)?["\'](?:\\.\\.?\\/)[^"\']+?)\\.js(["\'])/g,\n    "$1$2",\n  );\n};\n',
-);
-
 const tsEsmLoaderRule = {
   condition: {
     path: /(?:^|\/)packages\/(?:core|integrations|bits|plugins|renderer|themes)\//,
   },
-  loaders: [turbopackJsExtLoader],
+  loaders: [{ loader: workspaceLoader, options: { stripEsmExtensions: true } }],
 };
+
+// Takumi runs offscreen JSX on Node. Its hook dispatcher and the card Theme
+// need the same standard React instance, outside Next's react-server condition.
+const nodeReact = createRequire(import.meta.url).resolve("react");
+const themeDir = path.join(repoRoot, "packages/bits/src");
+const helpersDir = path.dirname(
+  createRequire(path.join(repoRoot, "packages/renderer/package.json")).resolve(
+    "@takumi-rs/helpers/jsx",
+  ),
+);
+const themePath = /(?:^|\/)packages\/bits\/src\/Theme\.tsx$/;
+const helpersPath = /\/@takumi-rs\/helpers\/dist\/jsx\.mjs$/;
+
+function cardReactLoader(from) {
+  return {
+    loader: workspaceLoader,
+    options: {
+      nodeReact: `./${path.relative(from, nodeReact).split(path.sep).join("/")}`,
+    },
+  };
+}
 
 /** Harmless existing module; core's CLI barrel imports Node builtins. */
 const browserEmpty = "next/dist/build/polyfills/object-assign.js";
@@ -39,6 +48,8 @@ const browserEmpty = "next/dist/build/polyfills/object-assign.js";
 const nextConfig = {
   reactStrictMode: true,
   agentRules: false,
+  // The preview route runs in Node, where Takumi locates its native and WASM files.
+  serverExternalPackages: ["@takumi-rs/core", "@takumi-rs/wasm"],
   transpilePackages: [
     "@profile-bits/bits",
     "@profile-bits/core",
@@ -55,6 +66,10 @@ const nextConfig = {
       ...config.resolve.extensionAlias,
       ...extensionAlias,
     };
+    config.module.rules.push(
+      { test: themePath, enforce: "pre", use: cardReactLoader(themeDir) },
+      { test: helpersPath, enforce: "pre", use: cardReactLoader(helpersDir) },
+    );
     return config;
   },
   turbopack: {
@@ -68,7 +83,17 @@ const nextConfig = {
     },
     rules: {
       "*.ts": tsEsmLoaderRule,
-      "*.tsx": tsEsmLoaderRule,
+      "*.tsx": [
+        tsEsmLoaderRule,
+        {
+          condition: { path: themePath },
+          loaders: [cardReactLoader(themeDir)],
+        },
+      ],
+      "jsx.mjs": {
+        condition: { path: helpersPath },
+        loaders: [cardReactLoader(helpersDir)],
+      },
     },
   },
   // Node runtime required for ImageResponse (Wave 3 preview). Do not set output: "export".
