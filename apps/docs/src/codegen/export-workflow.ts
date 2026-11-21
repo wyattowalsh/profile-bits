@@ -12,13 +12,17 @@ import {
   JSON_OPTION_DEFAULTS,
   JSON_TIMEOUT_MS_MAX,
   JSON_TIMEOUT_MS_MIN,
+  type PluginId,
+  PluginIdSchema,
+  parseConfig,
+  type WidgetId,
 } from "@profile-bits/core";
+import { registeredWidgetsForPack } from "../preview/preview-registry";
 import {
   isPreviewChipPreset,
   isPreviewChipType,
   isPreviewCodingIncludeToken,
   isPreviewCodingRange,
-  isPreviewPluginId,
   isPreviewRepoIncludeToken,
   isPreviewStatsIncludeToken,
   type PreviewChipsOptions,
@@ -29,14 +33,11 @@ import {
   type PreviewLanguagesOptions,
   type PreviewOptions,
   type PreviewOutputFormat,
-  type PreviewPluginId,
   type PreviewRepoIncludeToken,
   type PreviewRepoOptions,
   type PreviewStatsIncludeToken,
   type PreviewStatsOptions,
   type PreviewTheme,
-  type PreviewWidgetId,
-  widgetsForPlugin,
 } from "../preview/types";
 
 /** Consumer pin. `@v1` is the floating tag on orphan `release/v1`, not `main`. */
@@ -65,16 +66,43 @@ export const EXPORT_THIN_WITH_KEYS = [
   "theme",
   "plugin_github",
   "wakatime_token",
+  "spotify_token",
+  "steam_token",
 ] as const;
 export type ExportThinWithKey = (typeof EXPORT_THIN_WITH_KEYS)[number];
 
 const GITHUB_PACK_DEFAULT_WIDGETS = [
   "stats",
   "languages",
-] as const satisfies readonly PreviewWidgetId[];
+] as const satisfies readonly WidgetId[];
+
+const CUSTOM_WIDGET_IDS = new Set<WidgetId>([
+  "demo",
+  "stats",
+  "languages",
+  "repo",
+  "coding",
+  "feed",
+  "json",
+  "chips",
+]);
+
+const PACKAGE_EXAMPLES = {
+  crates: "serde",
+  npm: "react",
+  pypi: "requests",
+} as const;
+
+const ACCOUNT_EXAMPLES = {
+  hackernews: "pg",
+  lobsters: "jcs",
+  bluesky: "bsky.app",
+  devto: "ben",
+  codeforces: "tourist",
+} as const;
 
 /** Playground sample https URLs so rss/json rails parse without visitor input. */
-export const EXPORT_FEED_SAMPLE_URL = "https://example.com/feed.xml";
+export const EXPORT_FEED_SAMPLE_URL = "https://nodejs.org/en/feed/blog.xml";
 export const EXPORT_JSON_SAMPLE_URL = "https://example.com/api.json";
 
 const CHIPS_PRESET_DEFAULT = "shieldcn";
@@ -149,6 +177,8 @@ const GITHUB_USER_EXPR = `\${{ github.repository_owner }}`;
 const GIST_TOKEN_EXPR = `\${{ secrets.PROFILE_BITS_GIST_TOKEN }}`;
 const GIST_ID_EXPR = `\${{ vars.PROFILE_BITS_GIST_ID }}`;
 const WAKATIME_TOKEN_EXPR = `\${{ secrets.WAKATIME_TOKEN }}`;
+const SPOTIFY_TOKEN_EXPR = `\${{ secrets.SPOTIFY_TOKEN }}`;
+const STEAM_TOKEN_EXPR = `\${{ secrets.STEAM_TOKEN }}`;
 const SCHEDULE_CRON = "0 0 * * *";
 
 const TOKEN_LITERAL =
@@ -180,9 +210,10 @@ export type ExportWorkflowState = {
   timezone?: string;
   output_dir?: string;
   /** Route/selector pack. Omitted → github. */
-  plugin?: PreviewPluginId;
+  plugin?: PluginId;
+  package?: string;
   /** Checkbox list. Omitted → keys present on widgets/options, else pack defaults. */
-  enabled?: readonly PreviewWidgetId[];
+  enabled?: readonly WidgetId[];
   widgets?: ExportWorkflowWidgets;
   /** PreviewRequest.options alias when `widgets` is omitted. */
   options?: PreviewOptions;
@@ -199,21 +230,62 @@ export function exportWorkflow(
   state: ExportWorkflowState,
 ): ExportWorkflowResult {
   const plugin = resolvePlugin(state.plugin);
-  const widgets = resolveWidgets(state, plugin);
+  const selection = resolveSelection(state, plugin);
+  const widgets = resolveWidgets(state, selection);
+  const packConfig = packConfigLines(state, plugin);
+  const basic = selection
+    .filter(isCustomWidget)
+    .filter((id) => widgets[id] !== undefined);
+  const additional = selection.filter((id) => !isCustomWidget(id));
+  const widgetLines = [
+    ...renderWidgetBlocks(plugin, widgets, basic),
+    ...additional.map((id) =>
+      id === "latest"
+        ? `      latest: { url: ${yamlScalar(EXPORT_FEED_SAMPLE_URL)} }`
+        : `      ${id}: {}`,
+    ),
+  ];
   const outputDir = state.output_dir?.trim() || CONFIG_OUTPUT_DIR_DEFAULT;
   const extension = state.format === "apng" ? "png" : state.format;
-  const outputFiles = widgetsForPlugin(plugin).flatMap((id) => {
-    const widget = widgets[id];
-    if (widget === undefined) return [];
-    const basename = "filename" in widget ? widget.filename?.trim() || id : id;
+  const packLines =
+    widgetLines.length === 0
+      ? ["plugins: {}"]
+      : [
+          "plugins:",
+          `  ${plugin}:`,
+          ...packConfig,
+          "    widgets:",
+          ...widgetLines,
+        ];
+  const resolved =
+    additional.length === 0
+      ? {}
+      : (parseConfig({ yaml: ["version: 1", ...packLines].join("\n") }).plugins[
+          plugin
+        ]?.widgets ?? {});
+  const extraNames = new Map(
+    Object.entries(resolved).map(([id, value]) => [
+      id,
+      value && typeof value.filename === "string" ? value.filename : id,
+    ]),
+  );
+  const outputFiles = [...basic, ...additional].flatMap((id) => {
+    const widget = isCustomWidget(id) ? widgets[id] : undefined;
+    const basename =
+      widget && "filename" in widget
+        ? widget.filename?.trim() || id
+        : extraNames.get(id) || id;
     const lightOrSingle = `${basename}.${extension}`;
     return state.output_pair
       ? [lightOrSingle, `${basename}-dark.${extension}`]
       : [lightOrSingle];
   });
   return {
-    workflowYml: renderWorkflowYml(state, widgets),
-    configYml: renderConfigYml(state, plugin, widgets, outputDir),
+    workflowYml: renderWorkflowYml(
+      state,
+      widgetLines.length > 0 ? plugin : undefined,
+    ),
+    configYml: renderConfigYml(state, outputDir, packLines),
     outputDir,
     outputFiles,
   };
@@ -221,13 +293,13 @@ export function exportWorkflow(
 
 function renderWorkflowYml(
   state: ExportWorkflowState,
-  widgets: ExportWorkflowWidgets,
+  plugin?: PluginId,
 ): string {
   const outputAction = resolveOutputAction(state.output_action);
   const publishes = state.dry_run !== true;
   const writesGit =
     publishes && (outputAction === "commit" || outputAction === "pull-request");
-  const withLines = renderWithLines(state, outputAction, widgets);
+  const withLines = renderWithLines(state, outputAction, plugin);
   const permissionLines = [`  contents: ${writesGit ? "write" : "read"}`];
   if (writesGit && outputAction === "pull-request") {
     permissionLines.push("  pull-requests: write");
@@ -256,7 +328,7 @@ function renderWorkflowYml(
 function renderWithLines(
   state: ExportWorkflowState,
   outputAction: ExportOutputAction,
-  widgets: ExportWorkflowWidgets,
+  plugin?: PluginId,
 ): string[] {
   const writesGist = outputAction === "gist" && state.dry_run !== true;
   const lines: string[] = [
@@ -270,9 +342,11 @@ function renderWithLines(
   if (writesGist) {
     lines.push(`committer_gist: ${GIST_ID_EXPR}`);
   }
-  if (widgets.coding !== undefined) {
+  if (plugin === "wakatime") {
     lines.push(`wakatime_token: ${WAKATIME_TOKEN_EXPR}`);
   }
+  if (plugin === "spotify") lines.push(`spotify_token: ${SPOTIFY_TOKEN_EXPR}`);
+  if (plugin === "steam") lines.push(`steam_token: ${STEAM_TOKEN_EXPR}`);
   if (state.dry_run !== undefined) {
     lines.push(`dry_run: ${state.dry_run}`);
   }
@@ -309,14 +383,9 @@ function renderThemeYaml(theme: PreviewTheme): string {
 
 function renderConfigYml(
   state: ExportWorkflowState,
-  plugin: PreviewPluginId,
-  widgets: ExportWorkflowWidgets,
   outputDir: string,
+  packLines: readonly string[],
 ): string {
-  const widgetIds = widgetsForPlugin(plugin).filter(
-    (id) => widgets[id] !== undefined,
-  );
-
   const globals: string[] = [
     `version: ${CONFIG_VERSION}`,
     `format: ${state.format}`,
@@ -327,25 +396,13 @@ function renderConfigYml(
     `output_dir: ${yamlScalar(outputDir)}`,
   ];
 
-  if (widgetIds.length === 0) {
-    return `${[...globals, "plugins: {}"].join("\n")}\n`;
-  }
-
-  const lines = [
-    ...globals,
-    "plugins:",
-    `  ${plugin}:`,
-    "    widgets:",
-    ...renderWidgetBlocks(plugin, widgets, widgetIds),
-  ];
-
-  return `${lines.join("\n")}\n`;
+  return `${[...globals, ...packLines].join("\n")}\n`;
 }
 
 function renderWidgetBlocks(
-  plugin: PreviewPluginId,
+  plugin: PluginId,
   widgets: ExportWorkflowWidgets,
-  widgetIds: readonly PreviewWidgetId[],
+  widgetIds: readonly (keyof ExportWorkflowWidgets)[],
 ): string[] {
   const lines: string[] = [];
   for (const id of widgetIds) {
@@ -405,13 +462,51 @@ function resolveOutputAction(
   return OUTPUT_ACTION_DEFAULT;
 }
 
-function resolvePlugin(plugin: PreviewPluginId | undefined): PreviewPluginId {
-  return plugin !== undefined && isPreviewPluginId(plugin) ? plugin : "github";
+function resolvePlugin(plugin: PluginId | undefined): PluginId {
+  const result = PluginIdSchema.safeParse(plugin);
+  return result.success ? result.data : "github";
+}
+
+function isCustomWidget(id: WidgetId): id is keyof ExportWorkflowWidgets {
+  return CUSTOM_WIDGET_IDS.has(id);
+}
+
+function packConfigLines(
+  state: ExportWorkflowState,
+  plugin: PluginId,
+): string[] {
+  if (plugin === "crates" || plugin === "npm" || plugin === "pypi") {
+    const name = state.package?.trim();
+    const selected =
+      name && /^[A-Za-z0-9_@./-]+$/.test(name) && !TOKEN_LITERAL.test(name)
+        ? name
+        : PACKAGE_EXAMPLES[plugin];
+    return [`    package: ${yamlScalar(selected)}`];
+  }
+  switch (plugin) {
+    case "hackernews":
+    case "lobsters":
+    case "bluesky":
+    case "devto":
+    case "codeforces": {
+      const user = state.user.trim();
+      const valid =
+        !TOKEN_LITERAL.test(user) &&
+        /^[A-Za-z0-9_.-]+$/.test(user) &&
+        (plugin !== "bluesky" || user.includes("."));
+      return [
+        `    user: ${yamlScalar(valid ? user : ACCOUNT_EXAMPLES[plugin])}`,
+      ];
+    }
+    default:
+      return [];
+  }
 }
 
 function defaultEnabledForPlugin(
-  plugin: PreviewPluginId,
-): readonly PreviewWidgetId[] {
+  state: ExportWorkflowState,
+  plugin: PluginId,
+): readonly string[] {
   if (plugin === "github") {
     return GITHUB_PACK_DEFAULT_WIDGETS;
   }
@@ -421,14 +516,38 @@ function defaultEnabledForPlugin(
   if (plugin === "rss") {
     return ["feed"];
   }
-  return ["chips"];
+  if (plugin === "http") return ["chips"];
+  const config = parseConfig({
+    yaml: [
+      "version: 1",
+      "plugins:",
+      `  ${plugin}: ${packConfigLines(state, plugin).length === 0 ? "{}" : ""}`,
+      ...packConfigLines(state, plugin),
+    ].join("\n"),
+  });
+  return Object.keys(config.plugins[plugin]?.widgets ?? {});
+}
+
+function resolveSelection(
+  state: ExportWorkflowState,
+  plugin: PluginId,
+): readonly WidgetId[] {
+  const allowed = registeredWidgetsForPack(plugin);
+  const present = allowed.filter(
+    (id) =>
+      isCustomWidget(id) &&
+      (state.widgets?.[id] !== undefined || state.options?.[id] !== undefined),
+  );
+  const requested =
+    state.enabled ??
+    (present.length > 0 ? present : defaultEnabledForPlugin(state, plugin));
+  return allowed.filter((id) => requested.includes(id));
 }
 
 function resolveWidgets(
   state: ExportWorkflowState,
-  plugin: PreviewPluginId,
+  enabled: readonly WidgetId[],
 ): ExportWorkflowWidgets {
-  const allowed = widgetsForPlugin(plugin);
   const source: ExportWorkflowWidgets = {
     ...(state.options?.demo !== undefined ? { demo: state.options.demo } : {}),
     ...(state.options?.stats !== undefined
@@ -448,14 +567,6 @@ function resolveWidgets(
       : {}),
     ...state.widgets,
   };
-
-  const present = allowed.filter((id) => source[id] !== undefined);
-  const requested =
-    state.enabled ??
-    (present.length > 0 ? present : defaultEnabledForPlugin(plugin));
-  const enabled = requested.filter((id) =>
-    (allowed as readonly string[]).includes(id),
-  );
 
   const out: ExportWorkflowWidgets = {};
   for (const id of enabled) {

@@ -75,6 +75,7 @@ function tokenBag(
     ...request,
     github_token: "ghp_secretleaktoken",
     committer_token: "ghs_secretleaktoken",
+    wakatime_token: "wakatime-fixture-ignore",
     token: "secret-token",
     pat: "pat_secret",
     access_token: "access_secret",

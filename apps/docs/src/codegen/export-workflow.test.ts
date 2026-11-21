@@ -6,6 +6,7 @@ import {
   isFlattenedActionInputName,
 } from "../../../../packages/core/src/codegen/flatten.ts";
 import { parseConfig } from "../../../../packages/core/src/parse-config.ts";
+import { FIRST_PARTY_PLUGIN_IDS } from "../../../../packages/core/src/types.ts";
 import {
   PREVIEW_TOKEN_QUERY_KEYS,
   type PreviewOptions,
@@ -110,6 +111,54 @@ function workflowWithKeys(yml: string): string[] {
 }
 
 describe("exportWorkflow", () => {
+  it.each(FIRST_PARTY_PLUGIN_IDS)(
+    "emits a valid default config and matching file names for %s",
+    (plugin) => {
+      const { configYml, outputFiles } = exportWorkflow({
+        ...DEFAULT_STATE,
+        format: "apng",
+        output_pair: true,
+        plugin,
+      });
+      const config = parseConfig({ yaml: configYml });
+      expect(Object.keys(config.plugins)).toEqual([plugin]);
+      const widgets = Object.values(config.plugins[plugin]?.widgets ?? {});
+      expect(widgets.length).toBeGreaterThan(0);
+      expect(outputFiles).toHaveLength(widgets.length * 2);
+      expect(outputFiles.every((name) => name.endsWith(".png"))).toBe(true);
+    },
+  );
+
+  it("emits explicit additional widget selections with the provider credential", () => {
+    const { workflowYml, configYml, outputFiles } = exportWorkflow({
+      ...DEFAULT_STATE,
+      plugin: "spotify",
+      enabled: ["top", "stats", "top"],
+    });
+    expect(parseConfig({ yaml: configYml }).plugins.spotify?.widgets).toEqual({
+      top: expect.objectContaining({ filename: expect.any(String) }),
+    });
+    expect(outputFiles).toHaveLength(1);
+    expect(workflowYml).toContain(
+      `spotify_token: \${{ secrets.SPOTIFY_TOKEN }}`,
+    );
+    expect(workflowYml).not.toContain("WAKATIME_TOKEN");
+  });
+
+  it("emits the selected package as the registry identity", () => {
+    const { configYml, outputFiles } = exportWorkflow({
+      ...DEFAULT_STATE,
+      plugin: "npm",
+      package: "@scope/my-package",
+      enabled: ["npm-package"],
+    });
+    expect(parseConfig({ yaml: configYml }).plugins.npm).toMatchObject({
+      package: "@scope/my-package",
+      widgets: { "npm-package": { filename: "npm-package" } },
+    });
+    expect(outputFiles).toEqual(["npm-package.svg"]);
+  });
+
   it("emits schedule + workflow_dispatch, not bare on: push", () => {
     const { workflowYml } = exportWorkflow(DEFAULT_STATE);
 
