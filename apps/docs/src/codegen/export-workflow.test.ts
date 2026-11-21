@@ -150,6 +150,34 @@ describe("exportWorkflow", () => {
     expect(workflowYml).toContain(`config: ${EXPORT_CONFIG_PATH}`);
   });
 
+  it.each([
+    ["commit", false, "write", false],
+    ["pull-request", false, "write", true],
+    ["none", false, "read", false],
+    ["gist", false, "read", false],
+    ["pull-request", true, "read", false],
+    ["gist", true, "read", false],
+  ] as const)(
+    "uses permissions for mode %s with dry_run=%s",
+    (outputAction, dryRun, contents, writesPrs) => {
+      const { workflowYml } = exportWorkflow({
+        ...DEFAULT_STATE,
+        output_action: outputAction,
+        dry_run: dryRun,
+      });
+      expect(workflowYml).toContain(`output_action: ${outputAction}`);
+      expect(workflowYml).toContain(`permissions:\n  contents: ${contents}\n`);
+      expect(workflowYml.includes("pull-requests: write")).toBe(writesPrs);
+      const writesGist = outputAction === "gist" && !dryRun;
+      expect(workflowYml.includes("vars.PROFILE_BITS_GIST_ID")).toBe(
+        writesGist,
+      );
+      expect(workflowYml.includes("secrets.PROFILE_BITS_GIST_TOKEN")).toBe(
+        writesGist,
+      );
+    },
+  );
+
   it("does not emit flattened plugin_<plugin>_<widget>_<option> names", () => {
     const { workflowYml, configYml } = exportWorkflow({
       ...DEFAULT_STATE,
@@ -417,9 +445,22 @@ describe("exportWorkflow four-pack rails", () => {
     expect(config.plugins.rss).toBeUndefined();
     expect(config.plugins.http).toBeUndefined();
     expect(workflowYml).not.toContain("plugin_wakatime");
-    expect(workflowYml).not.toContain("wakatime_token");
+    expect(workflowYml).toContain(
+      `wakatime_token: \${{ secrets.WAKATIME_TOKEN }}`,
+    );
+    expect(workflowWithKeys(workflowYml)).toContain("wakatime_token");
     expect(findFlattenedActionInputs(workflowYml)).toEqual([]);
     expect(findFlattenedActionInputs(configYml)).toEqual([]);
+  });
+
+  it("omits the WakaTime secret reference when no WakaTime widget is selected", () => {
+    const { configYml, workflowYml } = exportWorkflow({
+      ...DEFAULT_STATE,
+      plugin: "wakatime",
+      enabled: [],
+    });
+    expect(parseConfig({ yaml: configYml }).plugins.wakatime).toBeUndefined();
+    expect(workflowYml).not.toContain("WAKATIME_TOKEN");
   });
 
   it("emits plugins.rss.widgets.feed with a sample https url", () => {

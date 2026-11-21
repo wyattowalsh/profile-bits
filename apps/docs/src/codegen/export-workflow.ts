@@ -57,12 +57,14 @@ export const EXPORT_THIN_WITH_KEYS = [
   "user",
   "github_token",
   "committer_token",
+  "committer_gist",
   "config",
   "output_action",
   "dry_run",
   "format",
   "theme",
   "plugin_github",
+  "wakatime_token",
 ] as const;
 export type ExportThinWithKey = (typeof EXPORT_THIN_WITH_KEYS)[number];
 
@@ -141,9 +143,12 @@ const REPO_OPTION_DEFAULTS: {
   animate: false,
 };
 
-/** Action-default token expressions only. Never visitor PATs. */
+/** Workflow expressions for the repository token and named secrets. */
 const GITHUB_TOKEN_EXPR = `\${{ github.token }}`;
 const GITHUB_USER_EXPR = `\${{ github.repository_owner }}`;
+const GIST_TOKEN_EXPR = `\${{ secrets.PROFILE_BITS_GIST_TOKEN }}`;
+const GIST_ID_EXPR = `\${{ vars.PROFILE_BITS_GIST_ID }}`;
+const WAKATIME_TOKEN_EXPR = `\${{ secrets.WAKATIME_TOKEN }}`;
 const SCHEDULE_CRON = "0 0 * * *";
 
 const TOKEN_LITERAL =
@@ -191,17 +196,25 @@ export type ExportWorkflowResult = {
 export function exportWorkflow(
   state: ExportWorkflowState,
 ): ExportWorkflowResult {
+  const plugin = resolvePlugin(state.plugin);
+  const widgets = resolveWidgets(state, plugin);
   return {
-    workflowYml: renderWorkflowYml(state),
-    configYml: renderConfigYml(state),
+    workflowYml: renderWorkflowYml(state, widgets),
+    configYml: renderConfigYml(state, plugin, widgets),
   };
 }
 
-function renderWorkflowYml(state: ExportWorkflowState): string {
+function renderWorkflowYml(
+  state: ExportWorkflowState,
+  widgets: ExportWorkflowWidgets,
+): string {
   const outputAction = resolveOutputAction(state.output_action);
-  const withLines = renderWithLines(state, outputAction);
-  const permissionLines = ["  contents: write"];
-  if (outputAction === "pull-request") {
+  const publishes = state.dry_run !== true;
+  const writesGit =
+    publishes && (outputAction === "commit" || outputAction === "pull-request");
+  const withLines = renderWithLines(state, outputAction, widgets);
+  const permissionLines = [`  contents: ${writesGit ? "write" : "read"}`];
+  if (writesGit && outputAction === "pull-request") {
     permissionLines.push("  pull-requests: write");
   }
 
@@ -228,15 +241,23 @@ function renderWorkflowYml(state: ExportWorkflowState): string {
 function renderWithLines(
   state: ExportWorkflowState,
   outputAction: ExportOutputAction,
+  widgets: ExportWorkflowWidgets,
 ): string[] {
+  const writesGist = outputAction === "gist" && state.dry_run !== true;
   const lines: string[] = [
     `user: ${resolveUser(state.user)}`,
     `github_token: ${GITHUB_TOKEN_EXPR}`,
-    `committer_token: ${GITHUB_TOKEN_EXPR}`,
+    `committer_token: ${writesGist ? GIST_TOKEN_EXPR : GITHUB_TOKEN_EXPR}`,
     `config: ${EXPORT_CONFIG_PATH}`,
     `output_action: ${outputAction}`,
   ];
 
+  if (writesGist) {
+    lines.push(`committer_gist: ${GIST_ID_EXPR}`);
+  }
+  if (widgets.coding !== undefined) {
+    lines.push(`wakatime_token: ${WAKATIME_TOKEN_EXPR}`);
+  }
   if (state.dry_run !== undefined) {
     lines.push(`dry_run: ${state.dry_run}`);
   }
@@ -271,9 +292,11 @@ function renderThemeYaml(theme: PreviewTheme): string {
   return lines.join("\n");
 }
 
-function renderConfigYml(state: ExportWorkflowState): string {
-  const plugin = resolvePlugin(state.plugin);
-  const widgets = resolveWidgets(state);
+function renderConfigYml(
+  state: ExportWorkflowState,
+  plugin: PreviewPluginId,
+  widgets: ExportWorkflowWidgets,
+): string {
   const widgetIds = widgetsForPlugin(plugin).filter(
     (id) => widgets[id] !== undefined,
   );
@@ -385,8 +408,10 @@ function defaultEnabledForPlugin(
   return ["chips"];
 }
 
-function resolveWidgets(state: ExportWorkflowState): ExportWorkflowWidgets {
-  const plugin = resolvePlugin(state.plugin);
+function resolveWidgets(
+  state: ExportWorkflowState,
+  plugin: PreviewPluginId,
+): ExportWorkflowWidgets {
   const allowed = widgetsForPlugin(plugin);
   const source: ExportWorkflowWidgets = {
     ...(state.options?.demo !== undefined ? { demo: state.options.demo } : {}),

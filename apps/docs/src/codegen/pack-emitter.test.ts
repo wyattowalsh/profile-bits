@@ -251,7 +251,7 @@ describe("PackEmitter", () => {
     expect(html).toContain("wakatime:");
     expect(html).toContain("coding:");
     expect(html).not.toContain("plugin_wakatime");
-    expect(html).not.toContain("wakatime_token");
+    expect(html).toContain(`wakatime_token: \${{ secrets.WAKATIME_TOKEN }}`);
   });
 
   it("renders plugins.rss and plugins.http yaml rails", () => {
