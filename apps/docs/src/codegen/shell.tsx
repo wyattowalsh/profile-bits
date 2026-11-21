@@ -373,8 +373,8 @@ export function PlaygroundShell({ children, className }: PlaygroundShellProps) {
   );
   const emitted = useMemo(() => exportWorkflow(emitState), [emitState]);
   const readmeMarkdown = useMemo(
-    () => exportReadmeMarkdown(enabled),
-    [enabled],
+    () => exportReadmeMarkdown(emitted.outputFiles, emitted.outputDir),
+    [emitted],
   );
 
   const formValue: SchemaFormValue = {

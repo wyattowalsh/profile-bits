@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PreviewFile } from "@/src/preview/types";
+import { exportWorkflow } from "./export-workflow";
 import ReadmeModeDefault, {
   exportReadmeMarkdown,
   previewFileToDataUrl,
@@ -120,6 +121,27 @@ describe("readmeEmbedMarkdown", () => {
 });
 
 describe("exportReadmeMarkdown", () => {
+  it("uses the emitted config's filenames, pair, output directory, and APNG extension", () => {
+    const { outputDir, outputFiles } = exportWorkflow({
+      user: "octocat",
+      format: "apng",
+      theme: "dark",
+      output_dir: "assets/profile cards",
+      output_pair: true,
+      enabled: ["stats", "languages"],
+      widgets: { stats: { filename: "daily (stats)" } },
+    });
+    expect(exportReadmeMarkdown(outputFiles, outputDir)).toBe(
+      [
+        "![daily (stats)](./assets/profile%20cards/daily%20%28stats%29.png)",
+        "![daily (stats)-dark](./assets/profile%20cards/daily%20%28stats%29-dark.png)",
+        "![languages](./assets/profile%20cards/languages.png)",
+        "![languages-dark](./assets/profile%20cards/languages-dark.png)",
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("emits relative markdown from PreviewFile rows", () => {
     const md = exportReadmeMarkdown([
       previewFile(),

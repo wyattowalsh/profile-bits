@@ -172,16 +172,36 @@ export function previewFileToDataUrl(file: PreviewFile): string {
 }
 
 /** Relative README embed path the Action commits under output_dir. */
-export function readmeEmbedMarkdown(filename: string, alt?: string): string {
+export function readmeEmbedMarkdown(
+  filename: string,
+  alt?: string,
+  outputDir = README_OUTPUT_DIR,
+): string {
   const name = normalizeFilename(filename);
-  const relative = name.startsWith(`${README_OUTPUT_DIR}/`)
-    ? name
-    : `${README_OUTPUT_DIR}/${name}`;
-  const resolvedAlt = alt ?? fileStem(name);
-  return `![${resolvedAlt}](./${relative})`;
+  const dir = outputDir.trim().replace(/^\.\//, "").replace(/\/+$/, "");
+  const relative = name.startsWith(`${dir}/`) ? name : `${dir}/${name}`;
+  const parts = relative.split("/");
+  if (
+    isRemoteOrToken(relative) ||
+    parts.some((part) => part === "." || part === ".." || part === "")
+  ) {
+    return "";
+  }
+  const encoded = parts
+    .map((part) =>
+      encodeURIComponent(part).replace(/\(/g, "%28").replace(/\)/g, "%29"),
+    )
+    .join("/");
+  const resolvedAlt = (alt ?? fileStem(name))
+    .replace(/[\r\n]/g, " ")
+    .replace(/[\\[\]]/g, "\\$&");
+  return `![${resolvedAlt}](./${encoded})`;
 }
 
-function markdownForWidgetId(id: string): string | undefined {
+function markdownForWidgetId(
+  id: string,
+  outputDir: string,
+): string | undefined {
   const trimmed = id.trim();
   if (trimmed === "" || isRemoteOrToken(trimmed)) {
     return undefined;
@@ -192,32 +212,36 @@ function markdownForWidgetId(id: string): string | undefined {
   } else if (/\.apng$/i.test(trimmed)) {
     filename = trimmed.replace(/\.apng$/i, ".png");
   }
-  return readmeEmbedMarkdown(filename, fileStem(filename));
+  return readmeEmbedMarkdown(filename, fileStem(filename), outputDir);
 }
 
-function markdownForFile(file: PreviewFile): string | undefined {
+function markdownForFile(
+  file: PreviewFile,
+  outputDir: string,
+): string | undefined {
   if (!isReadmeDisplayFile(file)) {
     return undefined;
   }
   const filename = readmeDisplayFilename(file);
   const alt = file.id.trim() || fileStem(filename);
-  return readmeEmbedMarkdown(filename, alt);
+  return readmeEmbedMarkdown(filename, alt, outputDir);
 }
 
 /**
- * Paste-ready README markdown. Relative `./profile-bits/…` only.
+ * Paste-ready README markdown using paths relative to the repository.
  * Accepts PreviewFile rows or widget ids. Never remote URLs or tokens.
  */
 export function exportReadmeMarkdown(
   filesOrIds: readonly PreviewFile[] | readonly string[],
+  outputDir = README_OUTPUT_DIR,
 ): string {
   const lines: string[] = [];
   for (const item of filesOrIds) {
     const line =
       typeof item === "string"
-        ? markdownForWidgetId(item)
-        : markdownForFile(item);
-    if (line !== undefined) {
+        ? markdownForWidgetId(item, outputDir)
+        : markdownForFile(item, outputDir);
+    if (line) {
       lines.push(line);
     }
   }

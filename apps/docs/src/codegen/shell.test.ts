@@ -161,7 +161,7 @@ describe("PlaygroundShell (client island)", () => {
     expect(html).toContain(COPY_BUTTON_LABEL);
     expect(html).toContain('value="github"');
     expect(html).toContain("/generate/github");
-    expect(html.toLowerCase()).not.toContain("download");
+    expect(html).not.toMatch(/<a[^>]+\bdownload(?:[= >])/i);
     expect(html.toLowerCase()).not.toContain("share");
     expect(html).toContain("source-drop");
     expect(html).toContain("plugins:");

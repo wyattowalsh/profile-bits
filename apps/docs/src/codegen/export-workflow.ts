@@ -191,6 +191,8 @@ export type ExportWorkflowState = {
 export type ExportWorkflowResult = {
   workflowYml: string;
   configYml: string;
+  outputDir: string;
+  outputFiles: string[];
 };
 
 export function exportWorkflow(
@@ -198,9 +200,22 @@ export function exportWorkflow(
 ): ExportWorkflowResult {
   const plugin = resolvePlugin(state.plugin);
   const widgets = resolveWidgets(state, plugin);
+  const outputDir = state.output_dir?.trim() || CONFIG_OUTPUT_DIR_DEFAULT;
+  const extension = state.format === "apng" ? "png" : state.format;
+  const outputFiles = widgetsForPlugin(plugin).flatMap((id) => {
+    const widget = widgets[id];
+    if (widget === undefined) return [];
+    const basename = "filename" in widget ? widget.filename?.trim() || id : id;
+    const lightOrSingle = `${basename}.${extension}`;
+    return state.output_pair
+      ? [lightOrSingle, `${basename}-dark.${extension}`]
+      : [lightOrSingle];
+  });
   return {
     workflowYml: renderWorkflowYml(state, widgets),
-    configYml: renderConfigYml(state, plugin, widgets),
+    configYml: renderConfigYml(state, plugin, widgets, outputDir),
+    outputDir,
+    outputFiles,
   };
 }
 
@@ -296,6 +311,7 @@ function renderConfigYml(
   state: ExportWorkflowState,
   plugin: PreviewPluginId,
   widgets: ExportWorkflowWidgets,
+  outputDir: string,
 ): string {
   const widgetIds = widgetsForPlugin(plugin).filter(
     (id) => widgets[id] !== undefined,
@@ -308,7 +324,7 @@ function renderConfigYml(
     `output_pair: ${state.output_pair}`,
     `animated: ${state.animated ?? CONFIG_ANIMATED_DEFAULT}`,
     `timezone: ${yamlScalar(state.timezone?.trim() || CONFIG_TIMEZONE_DEFAULT)}`,
-    `output_dir: ${yamlScalar(state.output_dir?.trim() || CONFIG_OUTPUT_DIR_DEFAULT)}`,
+    `output_dir: ${yamlScalar(outputDir)}`,
   ];
 
   if (widgetIds.length === 0) {
