@@ -1,4 +1,4 @@
-import { Frame, List, Muted, Stack, Text, Theme } from "@profile-bits/bits";
+import { Empty, Frame, List, Stack, Text, Theme } from "@profile-bits/bits";
 import type { WidgetTheme } from "@profile-bits/renderer";
 
 export const NO_REPOSITORIES = "No repositories";
@@ -23,7 +23,7 @@ export function TopReposWidget({
         <Stack gap={6}>
           <Text size={14}>Top repos</Text>
           {empty || items.length === 0 ? (
-            <Muted>{NO_REPOSITORIES}</Muted>
+            <Empty>{NO_REPOSITORIES}</Empty>
           ) : (
             <List items={items} />
           )}

@@ -46,6 +46,7 @@ describe("githubPlugin", () => {
       "Bar",
       "Chip",
       "Divider",
+      "Empty",
       "Frame",
       "Heatmap",
       "List",

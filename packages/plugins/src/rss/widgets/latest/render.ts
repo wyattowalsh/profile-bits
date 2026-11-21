@@ -5,7 +5,7 @@ import {
   type WidgetTheme,
 } from "@profile-bits/renderer";
 import { createElement } from "react";
-import { type LatestReaderSource, sliceLatestItems } from "./view-model.js";
+import { type LatestReaderSource, latestViewModel } from "./view-model.js";
 import { LatestWidget } from "./widget.js";
 
 export type RssLatestClient = RssClient;
@@ -16,9 +16,10 @@ export function buildLatestCard(input: {
   theme?: WidgetTheme;
   timezone?: string;
 }) {
+  const view = latestViewModel(input.items, input.limit);
   return fromJsxResult(
     createElement(LatestWidget, {
-      items: sliceLatestItems(input.items, input.limit),
+      ...view,
       ...(input.theme !== undefined ? { theme: input.theme } : {}),
       ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
     }),

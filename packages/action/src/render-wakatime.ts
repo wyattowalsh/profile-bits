@@ -87,7 +87,7 @@ async function renderWakatimeWidget(
       include: options.include,
       limit: options.limit,
     });
-    const node = buildCodingCard({
+    const node = await buildCodingCard({
       payload,
       include: options.include,
       limit: options.limit,

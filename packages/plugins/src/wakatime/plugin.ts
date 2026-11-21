@@ -14,10 +14,12 @@ export const WAKATIME_BITS_USED = [
   "Text",
   "Muted",
   "Stat",
-  "Bar",
   "Chip",
   "Divider",
   "List",
+  "Duration",
+  "Sparkline",
+  "StackBar",
 ] as const;
 
 export const wakatimePlugin = {

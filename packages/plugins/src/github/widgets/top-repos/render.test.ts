@@ -77,9 +77,11 @@ describe("top-repos widget", () => {
       payload: githubDumpFromFixtures({ heatmap: { weeks: 52 } }),
     });
     expect(svg).toMatch(/<svg\b/);
-    expect(
-      await cardTexts(githubDumpFromFixtures({ heatmap: { weeks: 52 } })),
-    ).toContain("Hello-World");
+    const fixtureTexts = await cardTexts(
+      githubDumpFromFixtures({ heatmap: { weeks: 52 } }),
+    );
+    expect(fixtureTexts).toContain("Hello-World");
+    expect(fixtureTexts).toContain("2.0k stars");
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

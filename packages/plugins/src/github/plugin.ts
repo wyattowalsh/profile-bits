@@ -51,8 +51,8 @@ export const TOP_REPOS_BITS_USED = [
   "Frame",
   "Stack",
   "Text",
-  "Muted",
   "List",
+  "Empty",
 ] as const;
 
 export const CONTRIBUTIONS_BITS_USED = [
@@ -61,7 +61,7 @@ export const CONTRIBUTIONS_BITS_USED = [
   "Stack",
   "Row",
   "Text",
-  "Muted",
+  "Empty",
   "Chip",
   "Stat",
   "Heatmap",
