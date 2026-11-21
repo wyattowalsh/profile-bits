@@ -2,16 +2,31 @@ import { text } from "@takumi-rs/helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
-  vi.doUnmock("@takumi-rs/core");
-  vi.doUnmock("@takumi-rs/wasm/node");
+  vi.doUnmock("node:module");
   vi.resetModules();
 });
 
+function failBackendLoads(...unavailable: string[]): void {
+  vi.doMock("node:module", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("node:module")>();
+    return {
+      ...actual,
+      createRequire(from: string | URL) {
+        const require = actual.createRequire(from);
+        return (specifier: string) => {
+          if (unavailable.includes(specifier)) {
+            throw new Error(`${specifier} unavailable`);
+          }
+          return require(specifier);
+        };
+      },
+    };
+  });
+}
+
 describe("shared renderer", () => {
   it("shares the vendored WASM renderer when the native loader fails", async () => {
-    vi.doMock("@takumi-rs/core", () => {
-      throw new Error("native loader unavailable");
-    });
+    failBackendLoads("@takumi-rs/core");
     const { getRenderer, getRendererBackend } = await import("./fonts.js");
     const [first, second, backend] = await Promise.all([
       getRenderer(),
@@ -30,12 +45,7 @@ describe("shared renderer", () => {
   });
 
   it("reports initialization failure when both backend loaders fail", async () => {
-    vi.doMock("@takumi-rs/core", () => {
-      throw new Error("native loader unavailable");
-    });
-    vi.doMock("@takumi-rs/wasm/node", () => {
-      throw new Error("vendored WASM unavailable");
-    });
+    failBackendLoads("@takumi-rs/core", "@takumi-rs/wasm/node");
     const { getRenderer } = await import("./fonts.js");
     await expect(getRenderer()).rejects.toMatchObject({
       name: "AggregateError",
