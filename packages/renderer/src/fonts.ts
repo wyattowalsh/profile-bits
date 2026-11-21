@@ -1,21 +1,30 @@
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import type { Renderer as NativeRenderer } from "@takumi-rs/core";
 import type { Renderer as WasmRenderer } from "@takumi-rs/wasm/node";
 
 export const CARD_WIDTH = 480;
 export const CARD_HEIGHT = 160;
 
-const FONTS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../fonts");
-
 const GEIST_FACES = [
-  { file: "Geist-Light.woff2", weight: 300 },
-  { file: "Geist-Regular.woff2", weight: 400 },
-  { file: "Geist-Medium.woff2", weight: 500 },
-  { file: "Geist-SemiBold.woff2", weight: 600 },
-  { file: "Geist-Bold.woff2", weight: 700 },
-  { file: "Geist-ExtraBold.woff2", weight: 800 },
+  { file: new URL("../fonts/Geist-Light.woff2", import.meta.url), weight: 300 },
+  {
+    file: new URL("../fonts/Geist-Regular.woff2", import.meta.url),
+    weight: 400,
+  },
+  {
+    file: new URL("../fonts/Geist-Medium.woff2", import.meta.url),
+    weight: 500,
+  },
+  {
+    file: new URL("../fonts/Geist-SemiBold.woff2", import.meta.url),
+    weight: 600,
+  },
+  { file: new URL("../fonts/Geist-Bold.woff2", import.meta.url), weight: 700 },
+  {
+    file: new URL("../fonts/Geist-ExtraBold.woff2", import.meta.url),
+    weight: 800,
+  },
 ] as const;
 
 type SharedRenderer =
@@ -23,15 +32,19 @@ type SharedRenderer =
   | { backend: "wasm"; renderer: WasmRenderer };
 
 let rendererPromise: Promise<SharedRenderer> | undefined;
+let wasmRendererPromise: Promise<WasmRenderer> | undefined;
+const requireBackend = createRequire(import.meta.url);
 
-async function loadBackend(): Promise<SharedRenderer> {
+async function createRenderer(): Promise<SharedRenderer> {
+  let renderer: NativeRenderer;
   try {
-    const { Renderer } = await import("@takumi-rs/core");
-    return { backend: "native", renderer: new Renderer() };
+    const { Renderer } = requireBackend(
+      "@takumi-rs/core",
+    ) as typeof import("@takumi-rs/core");
+    renderer = new Renderer();
   } catch (nativeError) {
     try {
-      const { Renderer } = await import("@takumi-rs/wasm/node");
-      return { backend: "wasm", renderer: new Renderer() };
+      return { backend: "wasm", renderer: await getWasmRenderer() };
     } catch (wasmError) {
       throw new AggregateError(
         [nativeError, wasmError],
@@ -39,14 +52,22 @@ async function loadBackend(): Promise<SharedRenderer> {
       );
     }
   }
+  return { backend: "native", renderer: await registerFonts(renderer) };
 }
 
-async function createRenderer(): Promise<SharedRenderer> {
-  const shared = await loadBackend();
+async function createWasmRenderer(): Promise<WasmRenderer> {
+  const { Renderer } = requireBackend(
+    "@takumi-rs/wasm/node",
+  ) as typeof import("@takumi-rs/wasm/node");
+  return registerFonts(new Renderer());
+}
 
+async function registerFonts<Renderer extends SharedRenderer["renderer"]>(
+  renderer: Renderer,
+): Promise<Renderer> {
   for (const face of GEIST_FACES) {
-    const data = await readFile(join(FONTS_DIR, face.file));
-    await shared.renderer.registerFont({
+    const data = await readFile(/* turbopackIgnore: true */ face.file);
+    await renderer.registerFont({
       name: "Geist",
       data,
       weight: face.weight,
@@ -55,7 +76,7 @@ async function createRenderer(): Promise<SharedRenderer> {
     });
   }
 
-  return shared;
+  return renderer;
 }
 
 function getSharedRenderer(): Promise<SharedRenderer> {
@@ -64,6 +85,14 @@ function getSharedRenderer(): Promise<SharedRenderer> {
     throw error;
   });
   return rendererPromise;
+}
+
+export function getWasmRenderer(): Promise<WasmRenderer> {
+  wasmRendererPromise ??= createWasmRenderer().catch((error: unknown) => {
+    wasmRendererPromise = undefined;
+    throw error;
+  });
+  return wasmRendererPromise;
 }
 
 /** Shared renderer with vendored Geist last-resort faces registered once. */

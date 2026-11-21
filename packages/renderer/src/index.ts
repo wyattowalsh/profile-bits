@@ -12,6 +12,7 @@ export { type FromJsxResult, fromJsx, fromJsxResult } from "./from-jsx.js";
 export {
   isStillFormat,
   render,
+  renderWasmLayout,
   STILL_FORMATS,
   type StillFormat,
 } from "./render.js";

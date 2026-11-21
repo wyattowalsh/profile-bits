@@ -11,6 +11,8 @@
  *   package, which `@takumi-rs/core` resolves after trying a local binding
  * - `takumi_wasm_bg.wasm` to `@takumi-rs/wasm/pkg/` (bundler `node.cjs` reads
  *   `../pkg/takumi_wasm_bg.wasm`)
+ * - the vendored chip presets and static demo fixtures read at runtime
+ * - the Geist font license alongside ncc's emitted WOFF2 files
  *
  * WASM is a **shipped** fallback (other-OS / musl / ARM), not docs-only.
  * Install `@takumi-rs/core-linux-x64-gnu` on Linux CI; do not copy a macOS
@@ -28,13 +30,13 @@
 import { spawn } from "node:child_process";
 import { type Dirent, existsSync, readFileSync } from "node:fs";
 import {
-  copyFile,
   cp,
   mkdir,
   readdir,
   readFile,
   rm,
   stat,
+  writeFile,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
@@ -54,6 +56,7 @@ export const NCC_EXTERNALS = [
   WASM_PACKAGE,
   `${WASM_PACKAGE}/node`,
 ] as const;
+const GEIST_FONTS_DIR = join("packages", "renderer", "fonts");
 
 const USAGE = `Usage: package-action [--dry-run]
 
@@ -61,7 +64,7 @@ Bundle packages/action/src/main.ts with ncc (@vercel/ncc@${NCC_PIN} from
 @profile-bits/action) to dist/index.js.
 
   ncc build ${ACTION_ENTRY} -o ${DIST_DIRNAME} \\
-    ${NCC_EXTERNALS.map((name) => `--external ${name}`).join(" ")}
+    ${NCC_EXTERNALS.map((name) => `--external ${name}`).join(" ")} --minify
 
 Then copy ${GNU_NODE_FILENAME} and ${WASM_FILENAME} into dist/ at the
 paths the Takumi loaders require. WASM is a shipped fallback. Never inline
@@ -145,6 +148,10 @@ export async function main(
 
   try {
     await runNcc(plan);
+    await restoreBundledFonts(
+      plan.distDir,
+      join(planRoot(plan), GEIST_FONTS_DIR),
+    );
     await copyLoaderGraph(plan);
     await assertPackedDist(plan);
   } catch (error) {
@@ -209,7 +216,7 @@ export function resolvePlan(cwd: string): PackagePlan {
     throw new Error(`gnu native addon missing: ${gnuNode}`);
   }
 
-  const copies = buildCopyPlan(distDir, packages, gnuRoot, wasmFile);
+  const copies = buildCopyPlan(root, distDir, packages, gnuRoot, wasmFile);
 
   return {
     ncc,
@@ -222,6 +229,7 @@ export function resolvePlan(cwd: string): PackagePlan {
       "-o",
       distDir,
       ...NCC_EXTERNALS.flatMap((name) => ["--external", name]),
+      "--minify",
       "--transpile-only",
       "--no-cache",
     ],
@@ -234,6 +242,7 @@ export function resolvePlan(cwd: string): PackagePlan {
 }
 
 function buildCopyPlan(
+  root: string,
   distDir: string,
   packages: PackagePlan["packages"],
   gnuRoot: string | undefined,
@@ -269,6 +278,25 @@ function buildCopyPlan(
     copies.push({ from: gnuRoot, to: gnuDest });
   }
 
+  const integrations = join(root, "packages", "integrations", "src");
+  const chipFixtures = join(integrations, "http", "fixtures", "chips");
+  for (const preset of ["shieldcn", "shields"]) {
+    copies.push({
+      from: join(chipFixtures, preset),
+      to: join(distDir, preset),
+    });
+  }
+  copies.push(
+    {
+      from: join(integrations, "static", "fixtures"),
+      to: join(distDir, "fixtures"),
+    },
+    {
+      from: join(root, GEIST_FONTS_DIR, "OFL.txt"),
+      to: join(distDir, "fonts", "OFL.txt"),
+    },
+  );
+
   return copies;
 }
 
@@ -280,7 +308,7 @@ function printPlan(plan: PackagePlan): void {
       .map((arg) => (arg.startsWith(root) ? rel(root, arg) : arg))
       .join(" ")}\n`,
   );
-  process.stdout.write("copy (loader require graph):\n");
+  process.stdout.write("copy (loader require graph and runtime fixtures):\n");
   for (const copy of plan.copies) {
     process.stdout.write(
       `  ${rel(root, copy.from)} -> ${rel(root, copy.to)}\n`,
@@ -303,27 +331,46 @@ async function runNcc(plan: PackagePlan): Promise<void> {
   }
 }
 
+// ncc 0.45 writes assets from new URL() as UTF-8 text. Match each emitted
+// WOFF2 to its vendor bytes, keeping the filename referenced by the bundle.
+export async function restoreBundledFonts(
+  dist: string,
+  fonts: string,
+): Promise<void> {
+  const originalByText = new Map<string, Buffer>();
+  for (const file of (await readdir(fonts)).filter((name) =>
+    name.endsWith(".woff2"),
+  )) {
+    const bytes = await readFile(join(fonts, file));
+    originalByText.set(bytes.toString("utf8"), bytes);
+  }
+
+  for (const file of (await readdir(dist)).filter((name) =>
+    name.endsWith(".woff2"),
+  )) {
+    const path = join(dist, file);
+    const emitted = await readFile(path);
+    const text = emitted.toString("utf8");
+    const original = originalByText.get(text);
+    if (!original) throw new Error(`unexpected bundled font: ${path}`);
+    if (!emitted.equals(original)) await writeFile(path, original);
+    originalByText.delete(text);
+  }
+  if (originalByText.size > 0) {
+    throw new Error(`ncc did not emit ${originalByText.size} Geist font files`);
+  }
+}
+
 async function copyLoaderGraph(plan: PackagePlan): Promise<void> {
   await stripUnexpectedNodeAddons(plan.distDir, new Set());
-
-  for (const name of [CORE_PACKAGE, WASM_PACKAGE, HELPERS_PACKAGE] as const) {
-    await copyPackageTree(plan.packages[name], packageDest(plan.distDir, name));
-  }
 
   if (plan.gnuRoot === undefined || plan.gnuNode === undefined) {
     throw new Error(`${GNU_PACKAGE} disappeared before copy`);
   }
 
-  const gnuDest = packageDest(plan.distDir, GNU_PACKAGE);
-  await copyPackageTree(plan.gnuRoot, gnuDest);
-
-  const wasmDest = join(
-    packageDest(plan.distDir, WASM_PACKAGE),
-    "pkg",
-    WASM_FILENAME,
-  );
-  await mkdir(dirname(wasmDest), { recursive: true });
-  await copyFile(plan.wasmFile, wasmDest);
+  for (const { from, to } of plan.copies) {
+    await copyArtifact(from, to);
+  }
 
   await stripUnexpectedNodeAddons(
     plan.distDir,
@@ -331,7 +378,7 @@ async function copyLoaderGraph(plan: PackagePlan): Promise<void> {
   );
 }
 
-async function copyPackageTree(from: string, to: string): Promise<void> {
+async function copyArtifact(from: string, to: string): Promise<void> {
   await mkdir(dirname(to), { recursive: true });
   await cp(from, to, {
     recursive: true,
@@ -339,8 +386,8 @@ async function copyPackageTree(from: string, to: string): Promise<void> {
   });
 }
 
-function shouldCopyArtifact(source: string, packageRoot: string): boolean {
-  const relPath = relative(packageRoot, source);
+function shouldCopyArtifact(source: string, artifactRoot: string): boolean {
+  const relPath = relative(artifactRoot, source);
   if (relPath === "") {
     return true;
   }

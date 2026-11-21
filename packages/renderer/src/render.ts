@@ -1,6 +1,11 @@
 import type { Node } from "@takumi-rs/helpers";
 import { assertTakumiTree } from "./assert-tree.js";
-import { CARD_HEIGHT, CARD_WIDTH, getRenderer } from "./fonts.js";
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  getRenderer,
+  getWasmRenderer,
+} from "./fonts.js";
 import { withTakumi } from "./takumi-wrap.js";
 
 export { CARD_HEIGHT, CARD_WIDTH };
@@ -24,10 +29,22 @@ export async function render(
       `unsupported still format: ${format} (expected ${STILL_FORMATS.join(" | ")})`,
     );
   }
+  return renderStill(node, format, getRenderer);
+}
 
+/** Render a 480×160 layout preview using the shipped WASM renderer. */
+export function renderWasmLayout(node: Node): Promise<Uint8Array> {
+  return renderStill(node, "png", getWasmRenderer);
+}
+
+function renderStill(
+  node: Node,
+  format: StillFormat,
+  loadRenderer: typeof getRenderer,
+): Promise<Uint8Array> {
   return withTakumi(async () => {
     assertTakumiTree(node);
-    const renderer = await getRenderer();
+    const renderer = await loadRenderer();
     const bytes = await renderer.render(node, {
       // ICO directory entries are u8; Takumi rejects width/height outside 1..=256.
       // 240×80 is half of 480×160 and keeps the card's 3:1 aspect.
