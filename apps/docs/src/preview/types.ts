@@ -331,6 +331,10 @@ export type PreviewFile = {
   mime: string;
   bytesBase64: string;
   filename: string;
+  /** PNG rendered by the Takumi WASM backend from this card's layout tree. */
+  layoutBytesBase64?: string;
+  /** Whether the baked bytes contain animation. */
+  animated?: boolean;
 };
 
 export type PreviewResponse = {

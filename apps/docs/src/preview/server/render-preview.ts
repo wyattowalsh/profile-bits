@@ -58,10 +58,8 @@ import type { WidgetTheme } from "@profile-bits/renderer";
 import {
   assertTakumiTree,
   fromJsx,
-  isStillFormat,
-  render,
-  renderAnimation,
-  renderSvg,
+  renderCard,
+  renderWasmLayout,
   resolveWidgetTheme,
 } from "@profile-bits/renderer";
 import { createElement } from "react";
@@ -878,65 +876,50 @@ async function filesForTarget(
     if (target.bit !== undefined) {
       input.bit = target.bit;
     }
-    const bytes = motion
-      ? await renderMotionBytes(input, host)
-      : await renderStillBytes(input, host);
-    if (bytes == null) {
+    const encoded = await encodePreviewCard(input, host);
+    if (encoded === null) {
       continue;
     }
     files.push({
       id,
       mime,
-      bytesBase64: toBase64(bytes),
+      bytesBase64: toBase64(encoded.baked),
       filename,
+      animated: motion,
+      ...(encoded.layout === null
+        ? {}
+        : { layoutBytesBase64: toBase64(encoded.layout) }),
     });
   }
   return files;
 }
 
-async function renderStillBytes(
+async function encodePreviewCard(
   input: PreviewRenderInput,
   host: RenderPreviewHost,
-): Promise<Uint8Array | null> {
-  if (host.renderStill != null) {
-    return toUint8(await host.renderStill(input));
+): Promise<{ baked: Uint8Array; layout: Uint8Array | null } | null> {
+  const override = input.motion ? host.renderMotion : host.renderStill;
+  if (override !== undefined) {
+    const baked = toUint8(await override(input));
+    return baked === null ? null : { baked, layout: null };
   }
-  return defaultRenderStill(input);
-}
-
-async function renderMotionBytes(
-  input: PreviewRenderInput,
-  host: RenderPreviewHost,
-): Promise<Uint8Array | null> {
-  if (host.renderMotion != null) {
-    return toUint8(await host.renderMotion(input));
-  }
-  return defaultRenderMotion(input);
-}
-
-async function defaultRenderStill(
-  input: PreviewRenderInput,
-): Promise<Uint8Array | null> {
-  const node = await previewNode(input);
-  if (input.format === "svg") {
-    return toUint8(await renderSvg(node));
-  }
-  if (isStillFormat(input.format)) {
-    return toUint8(await render(node, input.format));
-  }
-  return null;
-}
-
-async function defaultRenderMotion(
-  input: PreviewRenderInput,
-): Promise<Uint8Array | null> {
   try {
     const node = await previewNode(input);
-    return toUint8(
-      await renderAnimation(node, motionRendererFormat(input.format)),
-    );
-  } catch {
-    return null;
+    const { contents } = await renderCard(node, input.format, {
+      animated: input.motion,
+    });
+    const baked = toUint8(contents);
+    if (baked === null) {
+      return null;
+    }
+    // Keep the baked output available if the optional layout backend fails.
+    const layout = await renderWasmLayout(node).catch(() => null);
+    return { baked, layout };
+  } catch (error) {
+    if (input.motion) {
+      return null;
+    }
+    throw error;
   }
 }
 
@@ -1000,15 +983,6 @@ async function previewNode(input: PreviewRenderInput) {
   });
   assertTakumiTree(node);
   return node;
-}
-
-function motionRendererFormat(
-  format: PreviewOutputFormat,
-): "gif" | "apng" | "webp" {
-  if (format === "gif" || format === "apng") {
-    return format;
-  }
-  return "webp";
 }
 
 function requestedWidgets(body: PreviewRequest): PreviewWidgetId[] {

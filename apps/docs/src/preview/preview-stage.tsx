@@ -2,46 +2,44 @@
 
 import {
   type ComponentType,
+  type KeyboardEvent,
   type ReactNode,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { ReadmeMode } from "@/src/codegen/readme-mode";
+import {
+  previewFileToDataUrl,
+  ReadmeMode,
+  readmeDisplayFilename,
+} from "@/src/codegen/readme-mode";
 import type {
   PreviewFile,
   PreviewOutputFormat,
   PreviewResponse,
 } from "./types";
 
-/** Locked card size. Do not expose a custom size control. */
+/** Intrinsic card size. Display follows the available space. */
 export const CARD_WIDTH = 480;
 export const CARD_HEIGHT = 160;
 
 export const PREVIEW_STAGE_TABS = ["layout", "readme"] as const;
 export type PreviewStageTab = (typeof PREVIEW_STAGE_TABS)[number];
 
-/** T312 module. PreviewStage imports `ReadmeMode` from here. */
-export const README_MODE_MODULE = "@/src/codegen/readme-mode";
-
 export const REDUCED_MOTION_NOTICE =
-  "Motion paused (prefers-reduced-motion). Showing a still preview — not a CSS animation of a PNG.";
-
-export const WASM_PLACEHOLDER_NOTE =
-  "Takumi WASM layout preview is unavailable. Empty 480×160 slot until @profile-bits/renderer WASM is wired.";
-
-export const PAIR_CAPTIONS = ["Light", "Dark"] as const;
-
-const MOTION_FORMATS = new Set<PreviewOutputFormat>(["gif", "apng"]);
+  "Reduced motion is enabled. Animated previews are paused.";
 
 const ARCHIVE_MIME =
   /(?:application|multipart)\/(?:x-)?zip(?:-compressed)?|\+zip$/i;
 const ARCHIVE_NAME = /\.zip$/i;
+const DARK_SUFFIX = "-dark";
 
 const PREVIEW_STAGE_CSS = `
 [data-slot="preview-stage"] {
   display: grid;
+  min-width: 0;
   gap: 0.75rem;
 }
 [data-slot="preview-pair"] {
@@ -49,47 +47,59 @@ const PREVIEW_STAGE_CSS = `
   flex-wrap: wrap;
   gap: 0.75rem;
 }
-[data-slot="preview-card"],
-[data-slot="preview-wasm"],
-[data-slot="preview-skeleton"] {
-  box-sizing: border-box;
+[data-slot="preview-pair"] > figure {
+  width: min(100%, ${CARD_WIDTH}px);
+  min-width: 0;
   margin: 0;
 }
 [data-slot="preview-card-frame"] {
-  box-sizing: border-box;
-  width: ${CARD_WIDTH}px;
-  height: ${CARD_HEIGHT}px;
-  border: 1px solid var(--color-fd-border);
+  width: 100%;
+  aspect-ratio: ${CARD_WIDTH} / ${CARD_HEIGHT};
   border-radius: 0.375rem;
-  background: var(--color-fd-muted);
   overflow: hidden;
+  background: var(--color-fd-muted);
 }
-[data-slot="preview-card"] img,
-[data-slot="preview-wasm"] [data-slot="preview-card-frame"] {
+[data-slot="preview-card-frame"] img {
   display: block;
-  width: ${CARD_WIDTH}px;
-  height: ${CARD_HEIGHT}px;
-  max-width: none;
-  animation: none;
+  width: 100%;
+  height: auto;
 }
-[data-slot="preview-card"] figcaption,
-[data-slot="preview-wasm"] figcaption,
-[data-slot="preview-skeleton"] figcaption {
+[data-slot="preview-pair"] figcaption,
+[data-slot="preview-status"],
+[data-slot="preview-stage"] [data-slot="readme-mode-file"],
+[data-slot="reduced-motion-notice"] {
   margin: 0.25rem 0 0;
   font-size: 0.75rem;
+  overflow-wrap: anywhere;
   color: var(--color-fd-muted-foreground);
 }
-[data-slot="reduced-motion-notice"],
-[data-slot="preview-wasm-note"] {
+[data-slot="preview-widget-picker"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+[data-slot="preview-widget-picker"] select {
+  max-width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.375rem;
+  background: var(--color-fd-background);
+}
+[data-slot="preview-downloads"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
   margin: 0;
-  font-size: 0.75rem;
-  color: var(--color-fd-muted-foreground);
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="preview-card"] img,
-  [data-slot="preview-wasm"] [data-slot="preview-card-frame"] {
-    animation: none;
-  }
+[data-slot="preview-stage"] :is(button, select, a):focus-visible {
+  outline: 2px solid var(--color-fd-ring, currentColor);
+  outline-offset: 2px;
 }
 `;
 
@@ -100,18 +110,16 @@ export type ReadmeModeSlotProps = {
 export type ReadmeModeComponent = ComponentType<ReadmeModeSlotProps>;
 
 export type PreviewStageProps = {
-  files?: PreviewResponse["files"] | readonly PreviewFile[];
+  files?: readonly PreviewFile[];
   response?: PreviewResponse;
   loading?: boolean;
   output_pair?: boolean;
   format?: PreviewOutputFormat;
-  /** Animated WebP (gif/apng are always motion). */
+  /** Animated WebP (GIF and APNG are always animated). */
   motion?: boolean;
-  /** Override `prefers-reduced-motion` (tests / SSR). */
   reducedMotion?: boolean;
   tab?: PreviewStageTab;
   onTabChange?: (tab: PreviewStageTab) => void;
-  /** Override T312 `ReadmeMode` (tests). Default is the codegen import. */
   readmeMode?: ReadmeModeComponent | null;
   className?: string;
 };
@@ -120,7 +128,7 @@ export function isMotionFormat(
   format: PreviewOutputFormat,
   motion = false,
 ): boolean {
-  return MOTION_FORMATS.has(format) || (format === "webp" && motion);
+  return format === "gif" || format === "apng" || (format === "webp" && motion);
 }
 
 export function fileIsMotion(
@@ -128,14 +136,17 @@ export function fileIsMotion(
   format: PreviewOutputFormat,
   motion = false,
 ): boolean {
-  if (isMotionFormat(format, motion)) {
-    return true;
+  if (file.animated !== undefined) {
+    return file.animated;
   }
-  const mime = file.mime.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (mime === "image/gif" || mime === "image/apng") {
-    return true;
-  }
-  return /\.(gif|apng)$/i.test(file.filename);
+  const mime = file.mime.split(";")[0]?.trim().toLowerCase();
+  return (
+    mime === "image/gif" ||
+    mime === "image/apng" ||
+    /\.(gif|apng)$/i.test(file.filename) ||
+    (mime === "image/png" && format === "apng") ||
+    (mime === "image/webp" && format === "webp" && motion)
+  );
 }
 
 export function isZipPreviewFile(file: PreviewFile): boolean {
@@ -157,13 +168,7 @@ function subscribeReducedMotion(onStoreChange: () => void): () => void {
   }
   const query = globalThis.matchMedia("(prefers-reduced-motion: reduce)");
   query.addEventListener("change", onStoreChange);
-  return () => {
-    query.removeEventListener("change", onStoreChange);
-  };
-}
-
-function reducedMotionSnapshot(): boolean {
-  return prefersReducedMotion();
+  return () => query.removeEventListener("change", onStoreChange);
 }
 
 function reducedMotionServerSnapshot(): boolean {
@@ -176,125 +181,28 @@ export function visiblePreviewFiles(
   return files.filter((file) => !isZipPreviewFile(file));
 }
 
-function cardSlots(
+function isDarkPairMember(file: PreviewFile, pair: boolean): boolean {
+  return pair && file.id.endsWith(DARK_SUFFIX);
+}
+
+export function groupPreviewFiles(
   files: readonly PreviewFile[],
   pair: boolean,
-): Array<PreviewFile | undefined> {
-  const visible = visiblePreviewFiles(files);
-  const count = pair ? 2 : 1;
-  return Array.from({ length: count }, (_, index) => visible[index]);
-}
-
-function stillSlots(
-  files: readonly PreviewFile[],
-  pair: boolean,
-  format: PreviewOutputFormat,
-  motion: boolean,
-  reduced: boolean,
-): Array<PreviewFile | undefined> {
-  return cardSlots(files, pair).map((file) => {
-    if (!file) {
-      return undefined;
+): Map<string, PreviewFile[]> {
+  const groups = new Map<string, PreviewFile[]>();
+  for (const file of visiblePreviewFiles(files)) {
+    const isDark = isDarkPairMember(file, pair);
+    const id = isDark ? file.id.slice(0, -DARK_SUFFIX.length) : file.id;
+    const group = groups.get(id) ?? [];
+    // Match the stable light/dark output order, including a response containing only a dark member.
+    if (isDark) {
+      group.push(file);
+    } else {
+      group.unshift(file);
     }
-    if (reduced && fileIsMotion(file, format, motion)) {
-      return undefined;
-    }
-    return file;
-  });
-}
-
-function pairCaption(index: number, pair: boolean): string {
-  if (!pair) {
-    return "Preview";
+    groups.set(id, group);
   }
-  return PAIR_CAPTIONS[index] ?? `Preview ${index + 1}`;
-}
-
-function fileCaption(
-  file: PreviewFile | undefined,
-  index: number,
-  pair: boolean,
-  still: boolean,
-): string {
-  if (still && !file) {
-    return `${pairCaption(index, pair)} still (${CARD_WIDTH}×${CARD_HEIGHT})`;
-  }
-  if (file) {
-    return file.filename;
-  }
-  return `${pairCaption(index, pair)} (${CARD_WIDTH}×${CARD_HEIGHT})`;
-}
-
-function CardFrame({ children }: { children?: ReactNode }) {
-  return (
-    <div
-      data-slot="preview-card-frame"
-      data-card-width={CARD_WIDTH}
-      data-card-height={CARD_HEIGHT}
-      style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
-    >
-      {children}
-    </div>
-  );
-}
-
-function PreviewSkeleton({ caption }: { caption: string }) {
-  return (
-    <figure
-      data-slot="preview-skeleton"
-      data-card-width={CARD_WIDTH}
-      data-card-height={CARD_HEIGHT}
-      role="status"
-      aria-label={caption}
-    >
-      <CardFrame>
-        <Skeleton style={{ width: CARD_WIDTH, height: CARD_HEIGHT }} />
-      </CardFrame>
-      <figcaption>{caption}</figcaption>
-    </figure>
-  );
-}
-
-function PreviewCard({
-  file,
-  caption,
-}: {
-  file: PreviewFile | undefined;
-  caption: string;
-}) {
-  return (
-    <figure
-      data-slot="preview-card"
-      data-card-width={CARD_WIDTH}
-      data-card-height={CARD_HEIGHT}
-    >
-      <CardFrame>
-        {file ? (
-          <img
-            alt={caption}
-            width={CARD_WIDTH}
-            height={CARD_HEIGHT}
-            src={`data:${file.mime};base64,${file.bytesBase64}`}
-          />
-        ) : null}
-      </CardFrame>
-      <figcaption>{caption}</figcaption>
-    </figure>
-  );
-}
-
-function WasmPlaceholder({ caption }: { caption: string }) {
-  return (
-    <figure
-      data-slot="preview-wasm"
-      data-wasm="placeholder"
-      data-card-width={CARD_WIDTH}
-      data-card-height={CARD_HEIGHT}
-    >
-      <CardFrame />
-      <figcaption>{caption}</figcaption>
-    </figure>
-  );
+  return groups;
 }
 
 function PairRow({ pair, children }: { pair: boolean; children: ReactNode }) {
@@ -305,95 +213,113 @@ function PairRow({ pair, children }: { pair: boolean; children: ReactNode }) {
   );
 }
 
-/**
- * Named slot T312 fills. Delegates to imported `ReadmeMode` when that
- * module is present (this tree).
- */
-export function ReadmeModeSlot({ files }: ReadmeModeSlotProps) {
-  return <ReadmeMode files={files} />;
-}
-
-function slotCaptions(pair: boolean): readonly string[] {
-  return pair ? PAIR_CAPTIONS : ["Preview"];
-}
-
-function LayoutPane({ loading, pair }: { loading: boolean; pair: boolean }) {
-  const captions = slotCaptions(pair);
+function CardFrame({ children }: { children: ReactNode }) {
   return (
-    <div data-slot="preview-layout">
-      <PairRow pair={pair}>
-        {captions.map((caption) =>
-          loading ? (
-            <PreviewSkeleton
-              key={`layout-skel-${caption}`}
-              caption={`Loading ${caption.toLowerCase()}`}
-            />
-          ) : (
-            <WasmPlaceholder
-              key={`layout-wasm-${caption}`}
-              caption={`WASM layout ${caption.toLowerCase()} (${CARD_WIDTH}×${CARD_HEIGHT})`}
-            />
-          ),
-        )}
-      </PairRow>
-      {loading ? null : (
-        <p data-slot="preview-wasm-note">{WASM_PLACEHOLDER_NOTE}</p>
-      )}
+    <div
+      data-slot="preview-card-frame"
+      data-card-width={CARD_WIDTH}
+      data-card-height={CARD_HEIGHT}
+    >
+      {children}
     </div>
   );
 }
 
-function ReadmePane({
-  loading,
-  pair,
-  files,
-  slots,
-  still,
-  ReadmeModeView,
-}: {
-  loading: boolean;
-  pair: boolean;
-  files: readonly PreviewFile[];
-  slots: Array<PreviewFile | undefined>;
-  still: boolean;
-  ReadmeModeView: ReadmeModeComponent | null;
-}) {
-  if (loading) {
-    const captions = slotCaptions(pair);
-    return (
-      <div data-slot="readme-mode" data-readme-mode="loading">
-        <PairRow pair={pair}>
-          {captions.map((caption) => (
-            <PreviewSkeleton
-              key={`readme-skel-${caption}`}
-              caption={`Loading ${caption.toLowerCase()}`}
-            />
-          ))}
-        </PairRow>
-      </div>
-    );
-  }
-
-  if (ReadmeModeView) {
-    return <ReadmeModeView files={files} />;
-  }
-
+function PreviewLoading({ pair }: { pair: boolean }) {
   return (
-    <section data-slot="readme-mode" data-readme-mode="slot">
-      <PairRow pair={pair}>
-        {slots.map((file, index) => (
-          <PreviewCard
-            key={file?.id ?? `readme-empty-${pairCaption(index, pair)}`}
-            file={file}
-            caption={fileCaption(file, index, pair, still)}
-          />
-        ))}
-      </PairRow>
-    </section>
+    <PairRow pair={pair}>
+      {(pair ? ["Light", "Dark"] : ["Preview"]).map((caption) => (
+        <figure key={caption} data-slot="preview-skeleton" role="status">
+          <CardFrame>
+            <Skeleton className="h-full w-full motion-reduce:animate-none" />
+          </CardFrame>
+          <figcaption>Loading {caption.toLowerCase()}</figcaption>
+        </figure>
+      ))}
+    </PairRow>
   );
 }
 
-/** Center playground stage: WASM layout tab + README-mode tab. */
+function PreviewCard({
+  file,
+  pair,
+  layout = false,
+}: {
+  file: PreviewFile;
+  pair: boolean;
+  layout?: boolean;
+}) {
+  const filename = readmeDisplayFilename(file);
+  const polarity = isDarkPairMember(file, pair) ? "Dark" : "Light";
+  const caption = pair ? `${polarity} · ${filename}` : filename;
+  const source = layout
+    ? file.layoutBytesBase64 &&
+      `data:image/png;base64,${file.layoutBytesBase64}`
+    : previewFileToDataUrl(file);
+  return (
+    <figure
+      data-slot={layout ? "preview-wasm" : "preview-card"}
+      data-wasm={layout && source ? "rendered" : undefined}
+      data-file-id={file.id}
+    >
+      {source ? (
+        <CardFrame>
+          <img
+            alt={layout ? `Layout of ${caption}` : caption}
+            width={CARD_WIDTH}
+            height={CARD_HEIGHT}
+            src={source}
+            decoding="async"
+          />
+        </CardFrame>
+      ) : (
+        <p data-slot="preview-status" role="status">
+          Layout preview unavailable.
+        </p>
+      )}
+      <figcaption>{caption}</figcaption>
+    </figure>
+  );
+}
+
+export function ReadmeModeSlot({ files }: ReadmeModeSlotProps) {
+  return <ReadmeMode files={files} />;
+}
+
+function handleTabKeys(event: KeyboardEvent<HTMLDivElement>) {
+  if (!(event.target instanceof HTMLButtonElement)) {
+    return;
+  }
+  const tabs = [
+    ...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+  ];
+  const index = tabs.indexOf(event.target);
+  if (index < 0) {
+    return;
+  }
+  let next: number;
+  switch (event.key) {
+    case "ArrowLeft":
+      next = (index + tabs.length - 1) % tabs.length;
+      break;
+    case "ArrowRight":
+      next = (index + 1) % tabs.length;
+      break;
+    case "Home":
+      next = 0;
+      break;
+    case "End":
+      next = tabs.length - 1;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  tabs[next]?.focus();
+  tabs[next]?.click();
+}
+
+/** Playground stage receiving WASM layout and baked output from one fixture or live response. */
 export function PreviewStage({
   files,
   response,
@@ -404,32 +330,26 @@ export function PreviewStage({
   reducedMotion: reducedMotionProp,
   tab,
   onTabChange,
-  readmeMode,
+  readmeMode: ReadmeModeView = ReadmeMode,
   className,
 }: PreviewStageProps) {
-  const resolvedFiles = visiblePreviewFiles(files ?? response?.files ?? []);
+  const groups = groupPreviewFiles(files ?? response?.files ?? [], output_pair);
+  const [selectedId, setSelectedId] = useState<string>();
+  const selected =
+    selectedId && groups.has(selectedId)
+      ? selectedId
+      : groups.keys().next().value;
+  const selectedFiles =
+    selected === undefined ? [] : (groups.get(selected) ?? []);
   const reducedFromMedia = useSyncExternalStore(
     subscribeReducedMotion,
-    reducedMotionSnapshot,
+    prefersReducedMotion,
     reducedMotionServerSnapshot,
   );
   const reduced = reducedMotionProp ?? reducedFromMedia;
-  const motionOn = isMotionFormat(format, motion);
-  const showStill =
-    reduced &&
-    (motionOn ||
-      resolvedFiles.some((file) => fileIsMotion(file, format, motion)));
-  const slotFiles = stillSlots(
-    resolvedFiles,
-    output_pair,
-    format,
-    motion,
-    showStill,
-  );
-  const readmeFiles = slotFiles.filter(
-    (file): file is PreviewFile => file !== undefined,
-  );
-  const ReadmeModeView = readmeMode === undefined ? ReadmeMode : readmeMode;
+  const readmeFiles = reduced
+    ? selectedFiles.filter((file) => !fileIsMotion(file, format, motion))
+    : selectedFiles;
 
   return (
     <>
@@ -446,6 +366,22 @@ export function PreviewStage({
         aria-busy={loading}
         className={cn(className)}
       >
+        {groups.size > 1 ? (
+          <label data-slot="preview-widget-picker">
+            Widget
+            <select
+              value={selected}
+              disabled={loading}
+              onChange={(event) => setSelectedId(event.currentTarget.value)}
+            >
+              {[...groups.keys()].map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <Tabs
           defaultValue="layout"
           value={tab}
@@ -455,24 +391,58 @@ export function PreviewStage({
             }
           }}
         >
-          <TabsList>
+          <TabsList aria-label="Preview mode" onKeyDown={handleTabKeys}>
             <TabsTrigger value="layout">Layout</TabsTrigger>
             <TabsTrigger value="readme">README</TabsTrigger>
           </TabsList>
-          <TabsContent value="layout">
-            <LayoutPane loading={loading} pair={output_pair} />
+          <TabsContent value="layout" data-slot="preview-layout">
+            {loading ? (
+              <PreviewLoading pair={output_pair} />
+            ) : selectedFiles.length > 0 ? (
+              <PairRow pair={output_pair}>
+                {selectedFiles.map((file) => (
+                  <PreviewCard
+                    key={file.id}
+                    file={file}
+                    pair={output_pair}
+                    layout
+                  />
+                ))}
+              </PairRow>
+            ) : (
+              <p data-slot="preview-status" role="status">
+                Generate a preview to see the layout.
+              </p>
+            )}
           </TabsContent>
           <TabsContent value="readme">
-            <ReadmePane
-              loading={loading}
-              pair={output_pair}
-              files={showStill ? readmeFiles : resolvedFiles}
-              slots={slotFiles}
-              still={showStill}
-              ReadmeModeView={ReadmeModeView}
-            />
+            {loading ? (
+              <PreviewLoading pair={output_pair} />
+            ) : ReadmeModeView ? (
+              <ReadmeModeView files={readmeFiles} />
+            ) : (
+              <PairRow pair={output_pair}>
+                {readmeFiles.map((file) => (
+                  <PreviewCard key={file.id} file={file} pair={output_pair} />
+                ))}
+              </PairRow>
+            )}
           </TabsContent>
         </Tabs>
+        {!loading && readmeFiles.length > 0 ? (
+          <ul data-slot="preview-downloads" aria-label="Preview files">
+            {readmeFiles.map((file) => (
+              <li key={file.id}>
+                <a
+                  href={previewFileToDataUrl(file)}
+                  download={readmeDisplayFilename(file)}
+                >
+                  Download {readmeDisplayFilename(file)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {reduced ? (
           <p data-slot="reduced-motion-notice" role="status">
             {REDUCED_MOTION_NOTICE}

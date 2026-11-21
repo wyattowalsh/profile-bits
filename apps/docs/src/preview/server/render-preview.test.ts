@@ -385,6 +385,7 @@ describe("renderPreview", () => {
         mime: "image/gif",
         bytesBase64: Buffer.from(MOTION_BYTES).toString("base64"),
         filename: "stats.gif",
+        animated: true,
       },
     ]);
   });
@@ -412,6 +413,7 @@ describe("renderPreview", () => {
         mime: "image/png",
         bytesBase64: Buffer.from(MOTION_BYTES).toString("base64"),
         filename: "stats.png",
+        animated: true,
       },
     ]);
   });
@@ -963,6 +965,7 @@ describe("renderPreview", () => {
           mime: "image/svg+xml",
           bytesBase64: Buffer.from(STILL_BYTES).toString("base64"),
           filename,
+          animated: false,
         },
       ]);
       expect(seen).toHaveLength(1);
@@ -970,6 +973,36 @@ describe("renderPreview", () => {
       expect(createGithubClient).not.toHaveBeenCalled();
       assertNoUnauthGithub(fetchMock);
     },
+  );
+
+  it.each([STATS_REQUEST, JSON_REQUEST])(
+    "returns real 480×160 WASM layout PNGs and separate baked SVGs for $widget",
+    async (request) => {
+      const result = await renderPreview({
+        ...request,
+        theme: "catppuccin-mocha",
+        output_pair: true,
+      });
+
+      expect(result.provenance).toBe("fixture");
+      expect(result.files.map((file) => file.id)).toEqual([
+        request.widget,
+        `${request.widget}-dark`,
+      ]);
+      const layouts = result.files.map((file) => {
+        expect(file.animated).toBe(false);
+        expect(file.mime).toBe("image/svg+xml");
+        expect(decodeSvg(file)).toMatch(/<svg\b/);
+        const bytes = Buffer.from(file.layoutBytesBase64 ?? "", "base64");
+        expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+        expect(bytes.readUInt32BE(16)).toBe(480);
+        expect(bytes.readUInt32BE(20)).toBe(160);
+        return bytes;
+      });
+      expect(layouts[0]).not.toEqual(layouts[1]);
+      assertNoUnauthGithub(fetchMock);
+    },
+    30_000,
   );
 
   it("coding fixture payload is last_7_days, not empty-state", async () => {
