@@ -164,7 +164,7 @@ jobs:
 
   live-wakatime:
     name: live wakatime
-    if: ${{ secrets.WAKATIME_TOKEN != '' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -178,7 +178,6 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
-      # Skip-if-missing: this job does not run when WAKATIME_TOKEN is unset.
       # NodeNext .js specifiers need tsx; type stripping does not rewrite them.
       - name: Live wakatime dry-run
         env:
@@ -190,6 +189,10 @@ jobs:
           INPUT_ALLOW_SKIPPED: "true"
           INPUT_CONFIG: ${{ runner.temp }}/profile-bits-wakatime.yml
         run: |
+          if [ -z "$INPUT_WAKATIME_TOKEN" ]; then
+            echo 'Skipping live WakaTime smoke because its repository secret is unset.'
+            exit 0
+          fi
           cat > "$INPUT_CONFIG" <<'EOF'
           version: 1
           format: svg
