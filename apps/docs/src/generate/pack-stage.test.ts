@@ -78,6 +78,7 @@ function tokenBag(
     gist_token: "gist_secret",
     http_token_env: "HTTP_TOKEN",
     http_token: "http_secret",
+    wakatime_token: "wakatime-fixture-token",
   };
 }
 

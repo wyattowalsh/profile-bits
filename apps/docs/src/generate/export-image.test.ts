@@ -88,14 +88,19 @@ describe("previewFileToBlob / toExportImage", () => {
 });
 
 describe("apng download naming", () => {
-  it("downloads APNG as .png with image/png (Camo has no image/apng)", () => {
+  it("downloads APNG bytes unchanged as .png with image/png", async () => {
+    const contents = "\x89PNG\r\n\x1a\n";
     const exported = toExportImage(
       previewFile({
         mime: "image/apng",
         filename: "stats.apng",
+        bytesBase64: btoa(contents),
       }),
     );
     expect(exported.blob).toBeInstanceOf(Blob);
+    expect(new Uint8Array(await exported.blob.arrayBuffer())).toEqual(
+      Uint8Array.from(contents, (character) => character.charCodeAt(0)),
+    );
     expect(exported.blob.type).toBe("image/png");
     expect(exported.mime).toBe(APNG_DOWNLOAD_MIME);
     expect(exported.mime).toBe("image/png");

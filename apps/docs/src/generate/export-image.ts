@@ -49,7 +49,7 @@ function withPngExtension(filename: string): string {
   return `${filename}.png`;
 }
 
-function decodeBase64(bytesBase64: string): Uint8Array {
+function decodeBase64(bytesBase64: string): Uint8Array<ArrayBuffer> {
   if (bytesBase64.length === 0) {
     return new Uint8Array(0);
   }

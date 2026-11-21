@@ -78,6 +78,7 @@ function tokenBag(
     gist_token: "gist_secret",
     http_token_env: "HTTP_TOKEN",
     http_token: "http_secret",
+    wakatime_token: "wakatime-fixture-token",
   };
 }
 
@@ -282,6 +283,7 @@ describe("tweetIntentUrl", () => {
     expect(blob).not.toContain("access_secret");
     expect(blob).not.toContain("Bearer");
     expect(blob).not.toContain("gist_secret");
+    expect(blob).not.toContain("wakatime-fixture-token");
   });
 
   it("never includes zip or extra plugin ids", () => {
