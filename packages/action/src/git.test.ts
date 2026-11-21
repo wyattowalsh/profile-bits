@@ -660,13 +660,16 @@ async function inDisposableRepository(
     const cwd = join(temp, "workspace");
     const origin = join(temp, "origin.git");
     await mkdir(cwd);
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+    );
     const run: GitHost["run"] = async (args, opts) => {
       try {
         const { stdout, stderr } = await gitProcess("git", [...args], {
           cwd: opts?.cwd ?? cwd,
           timeout: 15_000,
           env: {
-            PATH: process.env.PATH,
+            ...env,
             GIT_CONFIG_GLOBAL: "/dev/null",
             GIT_CONFIG_NOSYSTEM: "1",
           },
@@ -674,14 +677,15 @@ async function inDisposableRepository(
         return { code: 0, stdout, stderr };
       } catch (error) {
         const failure = error as {
-          code?: number;
+          code?: number | string;
           stdout?: string;
           stderr?: string;
+          signal?: string;
         };
         return {
-          code: failure.code ?? 1,
+          code: typeof failure.code === "number" ? failure.code : 1,
           stdout: failure.stdout ?? "",
-          stderr: failure.stderr ?? String(error),
+          stderr: failure.stderr || failure.signal || String(error),
         };
       }
     };
