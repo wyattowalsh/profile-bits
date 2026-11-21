@@ -14,6 +14,9 @@ export default defineConfig({
       "@profile-bits/integrations": fileURLToPath(
         new URL("../../packages/integrations/src/index.ts", import.meta.url),
       ),
+      "@profile-bits/bits/names": fileURLToPath(
+        new URL("../../packages/bits/src/bit-names.ts", import.meta.url),
+      ),
       "@profile-bits/bits": fileURLToPath(
         new URL("../../packages/bits/src/index.ts", import.meta.url),
       ),

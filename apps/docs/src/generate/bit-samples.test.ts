@@ -1,4 +1,5 @@
 import {
+  BIT_EXPORTS,
   Board,
   Chip,
   Frame,
@@ -11,6 +12,7 @@ import {
   Theme,
   Time,
 } from "@profile-bits/bits";
+import { assertTakumiTree, fromJsx } from "@profile-bits/renderer";
 import { isValidElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { PREVIEW_BIT_IDS } from "../preview/types";
@@ -69,9 +71,10 @@ function sampleRoot(bit: (typeof PREVIEW_BIT_IDS)[number]): ReactElement {
 }
 
 describe("bit-samples", () => {
-  it("covers Frozen 11 plus README-card bit export names", () => {
+  it("follows the complete public bit manifest", () => {
     expect(BIT_SAMPLE_IDS).toEqual(PREVIEW_BIT_IDS);
-    expect(BIT_SAMPLE_IDS).toHaveLength(18);
+    expect(BIT_SAMPLE_IDS).toEqual(BIT_EXPORTS);
+    expect(BIT_SAMPLE_IDS).toHaveLength(92);
     expect(BIT_SAMPLE_IDS.slice(0, 11)).toEqual([
       "Theme",
       "Frame",
@@ -85,13 +88,22 @@ describe("bit-samples", () => {
       "Avatar",
       "Divider",
     ]);
-    expect(BIT_SAMPLE_IDS.slice(11)).toEqual([...README_CARD_BIT_NAMES]);
+    expect(BIT_SAMPLE_IDS.slice(11, 18)).toEqual([...README_CARD_BIT_NAMES]);
     for (const bit of PREVIEW_BIT_IDS) {
       const element = bitSampleElement(bit, "dark");
       expect(element.type).toBe(Theme);
     }
     for (const refused of REFUSED_BIT_NAMES) {
       expect(BIT_SAMPLE_IDS).not.toContain(refused);
+    }
+  });
+
+  it.each(PREVIEW_BIT_IDS)("builds a valid %s sample layout", async (bit) => {
+    const element = bitSampleElement(bit);
+    assertTakumiTree(await fromJsx(element));
+    if (BIT_EXPORTS.indexOf(bit) >= 18) {
+      const sample = onlyChild(onlyChild(element));
+      expect(sample.type).not.toBe(Text);
     }
   });
 

@@ -4,7 +4,7 @@ import { CARD_HEIGHT, CARD_WIDTH } from "@/src/generate/constants";
 import { GENERATE_PATH_PREFIX } from "@/src/preview/permalink";
 import { PREVIEW_BIT_IDS, type PreviewBitName } from "@/src/preview/types";
 
-/** v0 bit export names from T309. No bit-package import. */
+/** Public bit primitives, in catalog order. */
 export const BIT_IDS = PREVIEW_BIT_IDS;
 
 export const BITS_HREF = `${GENERATE_PATH_PREFIX}/bits`;
@@ -19,7 +19,6 @@ export function bitHref(bit: (typeof PREVIEW_BIT_IDS)[number]): string {
   return `${BITS_HREF}/${bit}`;
 }
 
-/** Theme through Time. Each entry is a 480×160 sample, not a name-only pill. */
 export function bitEntries(): BitEntry[] {
   return BIT_IDS.map((bit) => ({
     id: bit,
@@ -30,8 +29,7 @@ export function bitEntries(): BitEntry[] {
 
 export const metadata: Metadata = {
   title: "Bits",
-  description:
-    "Bit primitives with 480×160 samples: Theme, Frame, Stack, Row, Text, Muted, Stat, Bar, Chip, Avatar, Divider, Image, Heatmap, Board, Icon, Grid, List, Time.",
+  description: "Browse the bit primitives with 480×160 rendered samples.",
 };
 
 const BITS_INDEX_CSS = `
@@ -95,7 +93,7 @@ const BITS_INDEX_CSS = `
   display: block;
   width: ${CARD_WIDTH}px;
   height: ${CARD_HEIGHT}px;
-  max-width: none;
+  max-width: 100%;
   animation: none;
 }
 [data-slot="bit-stage"] figcaption {
@@ -112,7 +110,7 @@ const BITS_INDEX_CSS = `
 }
 `;
 
-/** `/generate/bits` — Frozen 11 plus README-card samples. No extra plugins. */
+/** `/generate/bits` lists a rendered sample for every shipped primitive. */
 export default function GenerateBitsPage() {
   const entries = bitEntries();
 
@@ -130,9 +128,8 @@ export default function GenerateBitsPage() {
         Bits
       </h2>
       <p data-slot="generate-bits-lede">
-        v0 primitives for the <code>github</code> pack plus README-card bits
-        Image, Heatmap, Board, Icon, Grid, List, and Time. Each bit is a{" "}
-        {CARD_WIDTH}×{CARD_HEIGHT} sample, not a names-only index.
+        Browse {entries.length} card primitives. Each preview is {CARD_WIDTH}×
+        {CARD_HEIGHT}.
       </p>
       <ul data-slot="generate-bits-list">
         {entries.map((entry) => (
@@ -141,7 +138,7 @@ export default function GenerateBitsPage() {
               {entry.name}
             </a>
             <div data-slot="generate-bits-sample">
-              <BitIsolator bit={entry.id} />
+              <BitIsolator bit={entry.id} lazy />
             </div>
           </li>
         ))}

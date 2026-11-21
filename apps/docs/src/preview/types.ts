@@ -1,3 +1,4 @@
+import { BIT_EXPORTS } from "@profile-bits/bits/names";
 /**
  * Docs preview POST body, permalink state, and response.
  * Named themes come from `@profile-bits/themes`. Never include token fields.
@@ -76,26 +77,7 @@ export const PREVIEW_DEFAULT_WIDGETS_BY_PLUGIN = {
 } as const satisfies Record<PreviewPluginId, readonly PreviewWidgetId[]>;
 
 /** Bits export names. Do not import packages/bits. Unknown names stay string. */
-export const PREVIEW_BIT_IDS = [
-  "Theme",
-  "Frame",
-  "Stack",
-  "Row",
-  "Text",
-  "Muted",
-  "Stat",
-  "Bar",
-  "Chip",
-  "Avatar",
-  "Divider",
-  "Image",
-  "Heatmap",
-  "Board",
-  "Icon",
-  "Grid",
-  "List",
-  "Time",
-] as const;
+export const PREVIEW_BIT_IDS = BIT_EXPORTS;
 export type PreviewBitName = (typeof PREVIEW_BIT_IDS)[number] | (string & {});
 
 export const PREVIEW_OUTPUT_FORMATS = [

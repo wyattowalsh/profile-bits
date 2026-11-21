@@ -558,8 +558,8 @@ describe("usePreview source contract", () => {
       "utf8",
     );
     expect(source.startsWith('"use client";')).toBe(true);
-    expect(source).toContain(
-      "export function usePreview(initial: PreviewRequest)",
+    expect(source).toMatch(
+      /export function usePreview\(\s*initial: PreviewRequest/,
     );
     expect(source).toContain("setRequest");
     expect(source).toContain("createPreviewController");

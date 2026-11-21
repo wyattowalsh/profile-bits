@@ -1,19 +1,33 @@
 import {
   Avatar,
+  Banner,
   Bar,
   Board,
+  Callout,
   Chip,
+  Compare,
   Divider,
+  Dot,
+  Duration,
+  Empty,
+  Figure,
   Frame,
   Grid,
   Heatmap,
   Icon,
   Image,
+  KeyValue,
   List,
+  Meter,
   Muted,
+  Ordinal,
+  Relative,
   Row,
   Stack,
+  StackBar,
   Stat,
+  Status,
+  Strip,
   Text,
   Theme,
   Time,
@@ -22,11 +36,14 @@ import type { WidgetTheme } from "@profile-bits/renderer";
 import { createElement, type ReactElement } from "react";
 import { PREVIEW_BIT_IDS, type PreviewBitName } from "../preview/types";
 
+import { standaloneBitSamples } from "./standalone-bit-samples";
+
 export const BIT_SAMPLE_IDS = PREVIEW_BIT_IDS;
 
 const OCTOCAT_AVATAR = "https://avatars.githubusercontent.com/u/583231?v=4";
 const SAMPLE_COVER = "https://avatars.githubusercontent.com/u/583231?v=4";
 const SAMPLE_TIME = "2026-08-16T11:00:00.000Z";
+const SAMPLE_NOW = "2026-08-16T12:00:00.000Z";
 
 const SAMPLE_HEATMAP_WEEKS = [
   {
@@ -59,6 +76,8 @@ export function bitSampleElement(
 }
 
 function sampleInner(bit: PreviewBitName): ReactElement {
+  const Sample = standaloneBitSamples[bit];
+  if (Sample !== undefined) return createElement(Sample);
   switch (bit) {
     case "Theme":
       return createElement(Text, null, "Theme");
@@ -84,7 +103,13 @@ function sampleInner(bit: PreviewBitName): ReactElement {
         size: 36,
       });
     case "Divider":
-      return createElement(Divider, null);
+      return createElement(
+        Stack,
+        null,
+        createElement(Text, null, "Section"),
+        createElement(Divider, null),
+        createElement(Muted, null, "Details"),
+      );
     case "Image":
       return createElement(Image, {
         src: SAMPLE_COVER,
@@ -111,6 +136,53 @@ function sampleInner(bit: PreviewBitName): ReactElement {
       return createElement(List, { items: SAMPLE_LIST_ITEMS });
     case "Time":
       return createElement(Time, { value: SAMPLE_TIME });
+    case "Banner":
+      return createElement(Banner, null, "Live");
+    case "Callout":
+      return createElement(Callout, null, "Pinned");
+    case "Compare":
+      return createElement(Compare, {
+        left: { label: "White", value: 1 },
+        right: { label: "Black", value: 3 },
+      });
+    case "Dot":
+      return createElement(Dot, { tone: "accent" });
+    case "Duration":
+      return createElement(Duration, { seconds: 3661 });
+    case "Empty":
+      return createElement(Empty, null, "No data");
+    case "Figure":
+      return createElement(Figure, {
+        src: SAMPLE_COVER,
+        alt: "cover",
+        width: 96,
+        height: 48,
+        caption: "Album",
+      });
+    case "KeyValue":
+      return createElement(KeyValue, { label: "Stars", value: 12 });
+    case "Meter":
+      return createElement(Meter, { value: 42, max: 100, label: "Solved" });
+    case "Ordinal":
+      return createElement(Ordinal, { rank: 3, label: "Rapid" });
+    case "Relative":
+      return createElement(Relative, {
+        value: SAMPLE_TIME,
+        now: SAMPLE_NOW,
+      });
+    case "StackBar":
+      return createElement(StackBar, {
+        segments: [
+          { value: 3, label: "TypeScript" },
+          { value: 1, label: "Go" },
+        ],
+      });
+    case "Status":
+      return createElement(Status, { label: "In game", tone: "accent" });
+    case "Strip":
+      return createElement(Strip, {
+        cells: [{ count: 0 }, { count: 2 }, { count: 4 }],
+      });
     default:
       return createElement(Text, null, String(bit));
   }

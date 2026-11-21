@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   CARD_HEIGHT,
@@ -18,6 +18,7 @@ import { PREVIEW_ENDPOINT, usePreview } from "@/src/preview/use-preview";
 
 export type BitIsolatorProps = {
   bit: PreviewBitName;
+  lazy?: boolean;
   files?: PreviewFile[];
   loading?: boolean;
 };
@@ -57,12 +58,33 @@ export function requestFromSearch(
  */
 export function BitIsolator({
   bit,
+  lazy = false,
   files: filesProp,
   loading: loadingProp,
 }: BitIsolatorProps) {
   const searchParams = useSearchParams();
   const searchKey = searchParams?.toString() ?? "";
-  const preview = usePreview(requestFromSearch(bit, searchKey));
+  const [visible, setVisible] = useState(!lazy);
+  const figure = useRef<HTMLElement>(null);
+  const preview = usePreview(requestFromSearch(bit, searchKey), visible);
+
+  useEffect(() => {
+    if (visible || figure.current === null) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
+        setVisible(true);
+        observer.disconnect();
+      },
+      { rootMargin: "160px" },
+    );
+    observer.observe(figure.current);
+    return () => observer.disconnect();
+  }, [visible]);
 
   useEffect(() => {
     preview.setRequest(requestFromSearch(bit, searchKey));
@@ -79,6 +101,7 @@ export function BitIsolator({
 
   return (
     <figure
+      ref={figure}
       data-slot="bit-stage"
       data-bit={bit}
       data-scope="bit"
@@ -88,17 +111,20 @@ export function BitIsolator({
       data-card-height={CARD_HEIGHT}
       aria-label={label}
       aria-busy={loading}
-      style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
+      style={{ width: CARD_WIDTH, height: CARD_HEIGHT, maxWidth: "100%" }}
     >
       {file !== undefined ? (
         <img
           alt={file.filename}
           width={CARD_WIDTH}
           height={CARD_HEIGHT}
+          style={{ maxWidth: "100%", height: "auto" }}
           src={`data:${file.mime};base64,${file.bytesBase64}`}
         />
       ) : (
-        <Skeleton style={{ width: CARD_WIDTH, height: CARD_HEIGHT }} />
+        <Skeleton
+          style={{ width: CARD_WIDTH, height: CARD_HEIGHT, maxWidth: "100%" }}
+        />
       )}
       <figcaption>{caption}</figcaption>
     </figure>

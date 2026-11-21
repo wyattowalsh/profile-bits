@@ -37,7 +37,10 @@ describe("bit isolator island", () => {
     expect(source).toContain('scope: "bit"');
     expect(source).toContain("bitIsolatorRequest");
     expect(source).toContain("requestFromSearch");
-    expect(source).toContain("usePreview(requestFromSearch(bit, searchKey))");
+    expect(source).toContain(
+      "usePreview(requestFromSearch(bit, searchKey), visible)",
+    );
+    expect(source).toContain("IntersectionObserver");
     expect(source).toContain("pickOptions");
     expect(source).not.toContain("requestProp ?? bitIsolatorRequest");
     expect(source).toContain('data-slot="bit-stage"');

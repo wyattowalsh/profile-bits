@@ -76,12 +76,12 @@ describe("GET /generate/bits/[bit]", () => {
     expect(source).toContain("not an embed API");
   });
 
-  it("generateStaticParams lists Frozen 11 plus README-card bit sample names", () => {
+  it("generateStaticParams includes all bit sample names", () => {
     expect(generateStaticParams()).toEqual(
       BIT_SAMPLE_IDS.map((bit) => ({ bit })),
     );
     expect(BIT_SAMPLE_IDS).toEqual(PREVIEW_BIT_IDS);
-    expect(PREVIEW_BIT_IDS).toEqual([
+    expect(PREVIEW_BIT_IDS.slice(0, 18)).toEqual([
       "Theme",
       "Frame",
       "Stack",

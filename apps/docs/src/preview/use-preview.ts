@@ -341,7 +341,10 @@ function isAbortError(cause: unknown): boolean {
  * Client preview hook. POSTs `/api/preview` with a PreviewRequest body.
  * Visitor tokens stay in sessionStorage — this hook never reads or sends them.
  */
-export function usePreview(initial: PreviewRequest): UsePreviewResult {
+export function usePreview(
+  initial: PreviewRequest,
+  active = true,
+): UsePreviewResult {
   const [request, setRequest] = useState(initial);
   const [files, setFiles] = useState<PreviewFile[]>([]);
   const [provenance, setProvenance] = useState<PreviewProvenance | undefined>();
@@ -385,10 +388,11 @@ export function usePreview(initial: PreviewRequest): UsePreviewResult {
   }, []);
 
   useEffect(() => {
+    if (!active) return;
     sessionRef.current?.observe(
       toPreviewBody(request, reducedMotion) ?? request,
     );
-  }, [request, reducedMotion]);
+  }, [active, request, reducedMotion]);
 
   const generate = useCallback(() => {
     void sessionRef.current?.generate(requestRef.current);

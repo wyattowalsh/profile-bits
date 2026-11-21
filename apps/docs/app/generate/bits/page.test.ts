@@ -42,7 +42,7 @@ const README_CARD_BIT_NAMES = [
   "Time",
 ] as const;
 
-const ALL_BIT_NAMES = [...V0_BIT_NAMES, ...README_CARD_BIT_NAMES] as const;
+const ALL_BIT_NAMES = PREVIEW_BIT_IDS;
 
 const REFUSED_BIT_NAMES = [
   "Cover",
@@ -61,7 +61,7 @@ describe("/generate/bits page (server)", () => {
     expect(source).not.toContain("redirect(");
     expect(source).toContain("BitIsolator");
     expect(source).toContain("bit-isolator");
-    expect(source).toContain("<BitIsolator bit={entry.id} />");
+    expect(source).toContain("<BitIsolator bit={entry.id} lazy />");
     expect(source).toContain('data-slot="bit-stage"');
     expect(source).toContain('data-slot="generate-bits-sample"');
     expect(source).toContain("data-samples");
@@ -77,18 +77,18 @@ describe("/generate/bits page (server)", () => {
     expect(source).not.toContain("rss");
     expect(source).not.toContain("/playground");
     expect(source).not.toContain("embed API");
-    for (const extra of README_CARD_BIT_NAMES) {
-      expect(source).toContain(extra);
-    }
     for (const refused of REFUSED_BIT_NAMES) {
       expect(source).not.toContain(refused);
     }
   });
 
-  it("locks Frozen 11 plus README-card bit names and hrefs without importing packages/bits", () => {
-    expect(BIT_IDS).toEqual(ALL_BIT_NAMES);
+  it("keeps the existing routes and adds every shipped bit", () => {
+    expect(BIT_IDS.slice(0, 18)).toEqual([
+      ...V0_BIT_NAMES,
+      ...README_CARD_BIT_NAMES,
+    ]);
     expect(BIT_IDS).toEqual(PREVIEW_BIT_IDS);
-    expect(BIT_IDS).toHaveLength(18);
+    expect(BIT_IDS).toHaveLength(92);
     expect(BITS_HREF).toBe("/generate/bits");
     expect(bitHref("Theme")).toBe("/generate/bits/Theme");
     expect(bitHref("Divider")).toBe("/generate/bits/Divider");
@@ -109,18 +109,15 @@ describe("/generate/bits page (server)", () => {
     }
   });
 
-  it("shows a 480×160 sample stage for Frozen 11 and README-card bits, not names-only pills", () => {
+  it("shows a 480×160 sample stage for every shipped bit", () => {
     const html = renderToStaticMarkup(createElement(GenerateBitsPage));
 
     expect(html).toContain('data-slot="generate-bits"');
     expect(html).toContain('data-href="/generate/bits"');
     expect(html).toContain('data-samples="true"');
     expect(html).toContain('data-slot="generate-bits-list"');
-    expect(html).toContain("<code>github</code>");
     expect(html).toContain(`${CARD_WIDTH}×${CARD_HEIGHT}`);
-    expect(html).toContain("sample");
-    expect(html).toContain("not a names-only index");
-    expect(html).toContain("README-card bits");
+    expect(html).toContain("card primitives");
 
     const items = html.match(/<li[^>]*data-slot="generate-bits-item"/g);
     const samples = html.match(/<div data-slot="generate-bits-sample"/g);
