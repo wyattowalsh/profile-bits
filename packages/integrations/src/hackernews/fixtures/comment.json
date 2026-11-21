@@ -1,0 +1,9 @@
+{
+  "id": 102,
+  "type": "comment",
+  "by": "pg",
+  "text": "a comment",
+  "parent": 101,
+  "time": 1175714201,
+  "extra_comment_key": "keep-comment"
+}

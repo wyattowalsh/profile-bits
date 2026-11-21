@@ -1,0 +1,26 @@
+{
+  "kind": "Listing",
+  "data": {
+    "children": [
+      {
+        "kind": "t3",
+        "data": {
+          "title": "Hello profile-bits",
+          "score": 12,
+          "subreddit": "programming",
+          "permalink": "/r/programming/comments/abc/hello/",
+          "extra": true
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "title": "Second",
+          "score": 0,
+          "subreddit": "test"
+        }
+      }
+    ],
+    "extra": "keep-listing"
+  }
+}

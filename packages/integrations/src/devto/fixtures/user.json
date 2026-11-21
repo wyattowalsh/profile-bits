@@ -1,0 +1,10 @@
+{
+  "type_of": "user",
+  "id": 10,
+  "username": "ben",
+  "name": "Ben Halpern",
+  "summary": "A Canadian software developer.",
+  "twitter_username": "bendhalpern",
+  "github_username": "benhalpern",
+  "extra_user_key": "keep-user"
+}

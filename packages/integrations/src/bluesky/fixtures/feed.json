@@ -1,0 +1,49 @@
+{
+  "cursor": "cur",
+  "extra_feed_key": "keep-feed",
+  "feed": [
+    {
+      "post": {
+        "uri": "at://did:plc:example/app.bsky.feed.post/one",
+        "author": { "handle": "alice.bsky.social" },
+        "record": {
+          "$type": "app.bsky.feed.post",
+          "text": "Hello sky",
+          "createdAt": "2024-05-01T12:00:00.000Z",
+          "extra_record_key": "keep-record"
+        },
+        "likeCount": 4,
+        "replyCount": 1,
+        "extra_post_key": "keep-post"
+      },
+      "extra_item_key": "keep-item"
+    },
+    {
+      "post": {
+        "uri": "at://did:plc:example/app.bsky.feed.post/two",
+        "record": {
+          "text": "Second post",
+          "createdAt": "2024-05-02T08:00:00.000Z"
+        },
+        "likeCount": 0
+      }
+    },
+    {
+      "post": {
+        "record": {
+          "$type": "app.bsky.feed.post",
+          "text": "   "
+        }
+      }
+    },
+    {
+      "post": {
+        "record": {
+          "$type": "app.bsky.embed.images",
+          "text": "not a post"
+        },
+        "likeCount": 8
+      }
+    }
+  ]
+}

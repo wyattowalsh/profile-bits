@@ -1,0 +1,11 @@
+{
+  "did": "did:plc:example",
+  "handle": "alice.bsky.social",
+  "displayName": "Alice",
+  "description": "Hello from the public AppView.",
+  "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:example/avatar.jpg",
+  "followersCount": 1200,
+  "followsCount": 30,
+  "postsCount": 0,
+  "extra_profile_key": "keep-profile"
+}

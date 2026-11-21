@@ -1,0 +1,11 @@
+{
+  "post": {
+    "record": {
+      "$type": "app.bsky.embed.record",
+      "text": "parent",
+      "createdAt": "2024-05-03T00:00:00.000Z"
+    },
+    "likeCount": 9
+  },
+  "extra_reply_key": "keep-reply"
+}

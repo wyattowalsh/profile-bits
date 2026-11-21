@@ -1,0 +1,46 @@
+[
+  {
+    "type_of": "article",
+    "id": 1,
+    "title": "Hello Dev",
+    "description": "A post",
+    "url": "https://dev.to/ben/hello-dev",
+    "comments_count": 3,
+    "public_reactions_count": 12,
+    "positive_reactions_count": 14,
+    "extra_article_key": "keep-article"
+  },
+  {
+    "id": 2,
+    "title": "Zero",
+    "public_reactions_count": 0,
+    "extra_article_key": "keep-zero"
+  },
+  {
+    "id": 3,
+    "title": "   ",
+    "public_reactions_count": 9
+  },
+  {
+    "id": 4,
+    "title": "Positive only",
+    "positive_reactions_count": 9,
+    "comments_count": 1
+  },
+  {
+    "id": 5,
+    "title": "Fourth",
+    "public_reactions_count": 4,
+    "url": ""
+  },
+  {
+    "id": 6,
+    "title": "Fifth",
+    "public_reactions_count": 5
+  },
+  {
+    "id": 7,
+    "title": "Past cap",
+    "public_reactions_count": 99
+  }
+]

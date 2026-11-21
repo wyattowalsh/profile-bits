@@ -1,0 +1,11 @@
+{
+  "type_of": "article",
+  "id": 1,
+  "title": "Hello Dev",
+  "description": "A post",
+  "url": "https://dev.to/ben/hello-dev",
+  "comments_count": 3,
+  "public_reactions_count": 12,
+  "positive_reactions_count": 14,
+  "extra_article_key": "keep-article"
+}
