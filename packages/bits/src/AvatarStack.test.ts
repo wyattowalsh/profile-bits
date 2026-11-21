@@ -52,6 +52,38 @@ const SRC_A = "https://example.com/a.png";
 const SRC_B = "https://example.com/b.png";
 
 describe("AvatarStack", () => {
+  it("reserves the last capped source slot for the overflow count", async () => {
+    const srcs = [SRC_A, SRC_B, SRC_A, SRC_B, " "];
+    const capped = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(AvatarStack, { srcs, max: 3 }),
+      ),
+    )) as TakumiNode;
+    expect(findAll(capped, (item) => item.type === "image")).toHaveLength(2);
+    expect(collectTexts(capped)).toEqual(["+2"]);
+
+    const single = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(AvatarStack, { srcs, max: 1 }),
+      ),
+    )) as TakumiNode;
+    expect(findAll(single, (item) => item.type === "image")).toHaveLength(0);
+    expect(collectTexts(single)).toEqual(["+4"]);
+
+    const empty = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(AvatarStack, { srcs: [] }),
+      ),
+    )) as TakumiNode;
+    expect(collectTexts(empty)).toEqual(["\u2588"]);
+  });
+
   it("fromJsx overlaps src images without document or HTTP", async () => {
     expect(globalThis.document).toBeUndefined();
     const fetchSpy = vi.spyOn(globalThis, "fetch");

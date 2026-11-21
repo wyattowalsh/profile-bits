@@ -80,6 +80,23 @@ function expectTakumiSafe(source: string): void {
 }
 
 describe("Ring", () => {
+  it("preserves a literal value and its ring size", async () => {
+    const node = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(Ring, { value: "12", size: 40 }),
+      ),
+    )) as TakumiNode;
+    expect(collectTexts(node)).toEqual(["12"]);
+    const outline = findNode(node, (item) => item.style?.borderRadius === 20);
+    expect(outline?.style).toMatchObject({
+      width: 40,
+      height: 40,
+      borderWidth: 2,
+    });
+  });
+
   it("is a Takumi-safe square circle with a percent label, not a width bar", () => {
     expectTakumiSafe(SOURCE);
     expect(SOURCE).toContain("export type RingProps");

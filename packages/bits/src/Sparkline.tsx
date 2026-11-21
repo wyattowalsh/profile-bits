@@ -4,6 +4,7 @@ export type SparklineProps = {
   readonly values: readonly number[];
   readonly height?: number;
   readonly gap?: number;
+  readonly barWidth?: number;
   readonly label?: string;
 };
 
@@ -27,12 +28,14 @@ export function Sparkline({
   values,
   height = 28,
   gap = 2,
+  barWidth = BAR_WIDTH,
   label,
 }: SparklineProps) {
   const theme = useBitTheme();
   const series = values.map(nonNegative);
   const peak = series.reduce((max, value) => Math.max(max, value), 0);
   const track = Math.max(1, height);
+  const width = Number.isFinite(barWidth) ? Math.max(1, barWidth) : BAR_WIDTH;
   const latest = series.length > 0 ? (series[series.length - 1] ?? 0) : 0;
 
   return (
@@ -67,7 +70,7 @@ export function Sparkline({
           <div
             key={`${String(value)}-${String(index)}`}
             style={{
-              width: BAR_WIDTH,
+              width,
               height: barHeight(value, peak, track),
               backgroundColor: theme.accent,
               borderRadius: 1,

@@ -1,9 +1,11 @@
 import { useBitTheme } from "./Theme.js";
 
 export type TableProps = {
-  readonly headers: readonly string[];
   readonly rows: readonly (readonly string[])[];
-};
+} & (
+  | { readonly headers: readonly string[] }
+  | { readonly columns: readonly string[] }
+);
 
 function columnCount(
   headers: readonly string[],
@@ -66,8 +68,10 @@ function TableCell({
   return <span style={style}>{value}</span>;
 }
 
-export function Table({ headers, rows }: TableProps) {
+export function Table(props: TableProps) {
   const theme = useBitTheme();
+  const { rows } = props;
+  const headers = "headers" in props ? props.headers : props.columns;
   const columns = columnCount(headers, rows);
   const showHeader = headers.length > 0;
   return (

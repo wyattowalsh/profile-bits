@@ -1,7 +1,8 @@
+import type { ReactNode } from "react";
 import { useBitTheme } from "./Theme.js";
 
 export type RingProps = {
-  readonly value: number;
+  readonly value: ReactNode;
   readonly size?: number;
 };
 
@@ -16,9 +17,14 @@ function percentText(value: number): string {
   return `${String(Math.round(percentNumber(value)))}%`;
 }
 
-export function Ring({ value, size = 48 }: RingProps) {
+export function Ring({ value, size }: RingProps) {
   const theme = useBitTheme();
-  const box = Math.max(16, size);
+  const percent = typeof value === "number";
+  const defaultSize = percent ? 48 : 40;
+  const box = Math.max(
+    16,
+    size !== undefined && Number.isFinite(size) ? size : defaultSize,
+  );
 
   return (
     <div
@@ -27,25 +33,40 @@ export function Ring({ value, size = 48 }: RingProps) {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        boxSizing: "border-box",
         width: box,
         height: box,
-        borderRadius: 999,
-        borderWidth: 4,
         borderColor: theme.accent,
-        backgroundColor: theme.card,
+        ...(percent
+          ? {
+              boxSizing: "border-box" as const,
+              borderRadius: 999,
+              borderWidth: 4,
+              backgroundColor: theme.card,
+            }
+          : {
+              borderRadius: box / 2,
+              borderWidth: 2,
+              color: theme.text,
+              fontFamily: theme.font,
+              fontSize: Math.min(14, Math.floor(box / 3)),
+              fontWeight: 700,
+            }),
       }}
     >
-      <span
-        style={{
-          color: theme.text,
-          fontFamily: theme.font,
-          fontSize: 12,
-          fontWeight: 700,
-        }}
-      >
-        {percentText(value)}
-      </span>
+      {percent ? (
+        <span
+          style={{
+            color: theme.text,
+            fontFamily: theme.font,
+            fontSize: 12,
+            fontWeight: 700,
+          }}
+        >
+          {percentText(value)}
+        </span>
+      ) : (
+        value
+      )}
     </div>
   );
 }

@@ -5,9 +5,17 @@ export type TimelineEvent = {
   readonly time?: string;
 };
 
-export type TimelineProps = {
-  readonly events: readonly TimelineEvent[];
+export type TimelineItem = {
+  readonly title: string;
+  readonly meta?: string;
 };
+
+export type TimelineProps = {
+  readonly gap?: number;
+} & (
+  | { readonly events: readonly TimelineEvent[] }
+  | { readonly items: readonly TimelineItem[] }
+);
 
 const TIMELINE_MARK = "\u25CF";
 
@@ -15,15 +23,20 @@ function hasTime(time: string | undefined): time is string {
   return time !== undefined && time !== "";
 }
 
-export function Timeline({ events }: TimelineProps) {
+export function Timeline(props: TimelineProps) {
   const theme = useBitTheme();
+  const { gap = 6 } = props;
+  const events =
+    "events" in props
+      ? props.events
+      : props.items.map((item) => ({ label: item.title, time: item.meta }));
   return (
     <div
       tw="flex flex-col"
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: 6,
+        gap,
         width: "100%",
       }}
     >

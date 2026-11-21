@@ -47,6 +47,24 @@ const SOURCE = readFileSync(
 );
 
 describe("Table", () => {
+  it("accepts upstream column labels and rows in the same grid", async () => {
+    const node = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(Table, {
+          columns: ["Mode", "Rating"],
+          rows: [["Rapid", "1800"]],
+        }),
+      ),
+    )) as TakumiNode;
+    expect(collectTexts(node)).toEqual(["Mode", "Rating", "Rapid", "1800"]);
+    expect(
+      findNode(node, (item) => item.style?.display === "grid")?.style
+        ?.gridTemplateColumns,
+    ).toBe("repeat(2, 1fr)");
+  });
+
   it("fromJsx lays out headers and rows in a grid without document", async () => {
     expect(globalThis.document).toBeUndefined();
     const node = (await fromJsx(

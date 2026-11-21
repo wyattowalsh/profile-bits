@@ -49,6 +49,24 @@ const SOURCE = readFileSync(
 const MARK = "\u25CF";
 
 describe("Timeline", () => {
+  it("maps upstream titles and optional metadata and honors the row gap", async () => {
+    const node = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(Timeline, {
+          items: [{ title: "Commit", meta: "2h" }, { title: "Release" }],
+          gap: 12,
+        }),
+      ),
+    )) as TakumiNode;
+    expect(collectTexts(node)).toEqual([MARK, "Commit", "2h", MARK, "Release"]);
+    expect(
+      findNode(node, (item) => item.style?.flexDirection === "column")?.style
+        ?.gap,
+    ).toBe(12);
+  });
+
   it("fromJsx stacks ordered events with optional times without document", async () => {
     expect(globalThis.document).toBeUndefined();
     const node = (await fromJsx(

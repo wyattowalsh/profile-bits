@@ -5,9 +5,12 @@ export type AvatarStackProps = {
   readonly children?: ReactNode;
   readonly srcs?: readonly string[];
   readonly size?: number;
+  /** Maximum source slots, including the overflow badge. */
+  readonly max?: number;
 };
 
 const AVATAR_STACK_SIZE = 36;
+const AVATAR_MARK = "\u2588";
 
 function resolveSize(size: number): number {
   if (!Number.isFinite(size) || size < 1) {
@@ -52,10 +55,17 @@ export function AvatarStack({
   children,
   srcs,
   size = AVATAR_STACK_SIZE,
+  max,
 }: AvatarStackProps) {
   const theme = useBitTheme();
   const px = resolveSize(size);
   const images = srcs !== undefined ? usableSrcs(srcs) : [];
+  const limit =
+    max === undefined || !Number.isFinite(max)
+      ? images.length
+      : Math.max(1, Math.floor(max));
+  const shown = images.length > limit ? images.slice(0, limit - 1) : images;
+  const extra = images.length - shown.length;
   return (
     <div
       tw="flex flex-row items-center"
@@ -65,8 +75,9 @@ export function AvatarStack({
         alignItems: "center",
       }}
     >
-      {srcs !== undefined
-        ? images.map((src, index) => (
+      {srcs !== undefined ? (
+        <>
+          {shown.map((src, index) => (
             <img
               key={`${src}:${String(index)}`}
               src={src}
@@ -75,12 +86,45 @@ export function AvatarStack({
               height={px}
               style={imageStyle(index, px, theme.card)}
             />
-          ))
-        : Children.map(children, (child, index) => (
-            <div key={`stack-${String(index)}`} style={frameStyle(index, px)}>
-              {child}
-            </div>
           ))}
+          {extra > 0 ? (
+            <span
+              style={{
+                ...imageStyle(shown.length, px, theme.border),
+                borderWidth: 1,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: theme.card,
+                color: theme.muted,
+                fontFamily: theme.font,
+                fontSize: 10,
+                fontWeight: 600,
+              }}
+            >
+              {`+${extra}`}
+            </span>
+          ) : null}
+          {images.length === 0 ? (
+            <span
+              style={{
+                color: theme.border,
+                fontFamily: theme.font,
+                fontSize: 1,
+                lineHeight: 1,
+              }}
+            >
+              {AVATAR_MARK}
+            </span>
+          ) : null}
+        </>
+      ) : (
+        Children.map(children, (child, index) => (
+          <div key={`stack-${String(index)}`} style={frameStyle(index, px)}>
+            {child}
+          </div>
+        ))
+      )}
     </div>
   );
 }

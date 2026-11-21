@@ -66,6 +66,31 @@ function expectTakumiSafe(source: string): void {
 }
 
 describe("Sparkline", () => {
+  it("uses an explicit bar width without changing the series values", async () => {
+    const node = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(Sparkline, {
+          values: [0, 2, 4],
+          height: 28,
+          barWidth: 7,
+        }),
+      ),
+    )) as TakumiNode;
+    const plot = findNode(
+      node,
+      (item) => item.style?.alignItems === "flex-end",
+    );
+    expect(
+      plot?.children?.map((item) => [item.style?.width, item.style?.height]),
+    ).toEqual([
+      [7, 0],
+      [7, 14],
+      [7, 28],
+    ]);
+  });
+
   it("is a Takumi-safe polyline of fixed bars, not a stretched area", () => {
     expectTakumiSafe(SOURCE);
     expect(SOURCE).toContain("export type SparklineProps");

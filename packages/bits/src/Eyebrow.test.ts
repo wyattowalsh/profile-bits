@@ -47,6 +47,18 @@ const SOURCE = readFileSync(
 );
 
 describe("Eyebrow", () => {
+  it("renders a child label with uppercase styling", async () => {
+    const node = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(Eyebrow, null, "Today"),
+      ),
+    )) as TakumiNode;
+    const label = findNode(node, (item) => item.text === "Today");
+    expect(label?.style?.textTransform).toBe("uppercase");
+  });
+
   it("fromJsx draws a small uppercase overline without document", async () => {
     expect(globalThis.document).toBeUndefined();
     const node = (await fromJsx(

@@ -49,6 +49,26 @@ const SOURCE = readFileSync(
 const SWATCH = "#1f6feb";
 
 describe("Legend", () => {
+  it("renders the upstream item labels with theme-derived swatches", async () => {
+    const node = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(Legend, { items: [{ label: "TS" }, { label: "Go" }] }),
+      ),
+    )) as TakumiNode;
+    expect(collectTexts(node)).toEqual(["TS", "Go"]);
+    for (const fill of [DARK_THEME.accent, DARK_THEME.muted]) {
+      expect(
+        findNode(
+          node,
+          (item) =>
+            item.style?.width === 8 && item.style?.backgroundColor === fill,
+        ),
+      ).toBeDefined();
+    }
+  });
+
   it("fromJsx draws a swatch plus label without document", async () => {
     expect(globalThis.document).toBeUndefined();
     const node = (await fromJsx(
