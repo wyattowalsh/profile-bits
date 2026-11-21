@@ -7,6 +7,7 @@ import {
 import {
   assertTakumiTree,
   fromJsx,
+  type Node,
   renderSvg,
   type WidgetTheme,
 } from "@profile-bits/renderer";
@@ -17,10 +18,17 @@ import { ChipsWidget } from "./widget.js";
 export { ChipsWidgetError, loadChipsPayloads } from "./load.js";
 export { ChipsWidget, NO_CHIPS_DATA } from "./widget.js";
 
-export async function renderChipsSvg(input: {
+type ChipsCardInput = {
   badges: readonly NormalizedBadge[];
   theme?: WidgetTheme;
-}): Promise<string> {
+};
+
+type ChipsPayloadInput = {
+  payloads: readonly unknown[];
+  theme?: WidgetTheme;
+};
+
+async function buildChipsCard(input: ChipsCardInput): Promise<Node> {
   const node = await fromJsx(
     createElement(ChipsWidget, {
       badges: input.badges,
@@ -28,7 +36,11 @@ export async function renderChipsSvg(input: {
     }),
   );
   assertTakumiTree(node);
-  return renderSvg(node);
+  return node;
+}
+
+export async function renderChipsSvg(input: ChipsCardInput): Promise<string> {
+  return renderSvg(await buildChipsCard(input));
 }
 
 /** Widget reader: map cached raw badge JSON to `{ label, message, color? }`. */
@@ -42,15 +54,27 @@ export function readChipsBadges(
   }
 }
 
-/** Consume cached badge JSON payloads. The widget performs no HTTP. */
-export async function renderChipsFromPayloads(input: {
-  payloads: readonly unknown[];
-  theme?: WidgetTheme;
-}): Promise<string> {
-  return renderChipsSvg({
+function buildChipsCardFromPayloads(input: ChipsPayloadInput): Promise<Node> {
+  return buildChipsCard({
     badges: readChipsBadges(input.payloads),
     ...(input.theme !== undefined ? { theme: input.theme } : {}),
   });
+}
+
+/** Consume cached badge JSON payloads. The widget performs no HTTP. */
+export async function renderChipsFromPayloads(
+  input: ChipsPayloadInput,
+): Promise<string> {
+  return renderSvg(await buildChipsCardFromPayloads(input));
+}
+
+export async function buildChipsCardFromClient(
+  client: HttpClient,
+  options: ChipsOptions,
+  ctx: { user: string; theme?: WidgetTheme },
+): Promise<Node> {
+  const payloads = await loadChipsPayloads(client, options, ctx);
+  return buildChipsCardFromPayloads({ ...ctx, payloads });
 }
 
 export async function renderChipsFromClient(
@@ -58,9 +82,5 @@ export async function renderChipsFromClient(
   options: ChipsOptions,
   ctx: { user: string; theme?: WidgetTheme },
 ): Promise<string> {
-  const payloads = await loadChipsPayloads(client, options, ctx);
-  return renderChipsFromPayloads({
-    payloads,
-    ...(ctx.theme !== undefined ? { theme: ctx.theme } : {}),
-  });
+  return renderSvg(await buildChipsCardFromClient(client, options, ctx));
 }

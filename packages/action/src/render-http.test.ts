@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import {
   type ActionInputs,
   ActionInputsSchema,
@@ -17,6 +18,7 @@ import {
   type RenderWidget,
   runEngine,
   type WidgetRenderRequest,
+  type WriteWidgetFiles,
 } from "./engine.ts";
 import {
   createHttpRenderWidget,
@@ -114,6 +116,7 @@ function jsonRequest(): WidgetRenderRequest {
     config,
     inputs,
     capabilities: PUBLIC_CAPABILITIES,
+    theme: "dark",
   };
 }
 
@@ -134,6 +137,7 @@ function chipsRequest(): WidgetRenderRequest {
     config,
     inputs,
     capabilities: PUBLIC_CAPABILITIES,
+    theme: "dark",
   };
 }
 
@@ -194,6 +198,13 @@ function assertCardSvg(svg: string): void {
   expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
   expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
   expect(svg).not.toMatch(/<text[\s>]/i);
+}
+
+function rasterBytes(contents: string | Uint8Array | undefined): Buffer {
+  if (!(contents instanceof Uint8Array)) {
+    throw new Error("expected raster bytes");
+  }
+  return Buffer.from(contents);
 }
 
 function capturedWrites(spy: {
@@ -361,6 +372,38 @@ describe("createHttpRenderWidget", () => {
     expect(lookup).toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it.each([jsonRequest, chipsRequest])(
+    "renders the requested filename with PNG bytes from %o",
+    async (makeRequest) => {
+      const request = makeRequest();
+      const fetch = vi.fn<HttpFetch>(async (url) => {
+        if (url === JSON_URL) {
+          return jsonResponse({ name: "octocat", count: 3 });
+        }
+        return jsonResponse(chipFixture("shieldcn", "npm"));
+      });
+      const render = createHttpRenderWidget({
+        client: createHttpClient({ fetch, lookup: publicLookup() }),
+      });
+
+      const filename = `${request.id}-custom`;
+      const result = await render({
+        ...request,
+        config: { ...request.config, format: "png" },
+        options: { ...request.options, filename },
+      });
+
+      expect(result.outcome).toBe("render");
+      expect(result.files).toHaveLength(1);
+      const file = result.files?.[0];
+      expect(file?.path).toBe(`${filename}.png`);
+      const bytes = rasterBytes(file?.contents);
+      expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      expect(bytes.readUInt32BE(16)).toBe(480);
+      expect(bytes.readUInt32BE(20)).toBe(160);
+    },
+  );
 
   it("maps chips expand missing_package to fail_widget with expand code", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -616,6 +659,54 @@ describe("runEngine with composeRenderWidgets", () => {
     vi.restoreAllMocks();
   });
 
+  it("writes distinct APNG theme pairs with PNG filenames for both HTTP widgets", async () => {
+    const json = { name: "octocat", count: 3 };
+    const fetch = vi.fn<HttpFetch>(async (url) =>
+      jsonResponse(url === JSON_URL ? json : chipFixture("shieldcn", "npm")),
+    );
+    const writeFiles = vi.fn<WriteWidgetFiles>((files) =>
+      files.map((file) => file.path),
+    );
+    const client = createHttpClient({ fetch, lookup: publicLookup() });
+    const config = parseConfig({
+      yaml: HTTP_JSON_AND_CHIPS_YAML.replace(
+        "format: svg",
+        "format: apng\ntheme: catppuccin-mocha\noutput_pair: true",
+      ),
+    });
+
+    const result = await runEngine(
+      { config, inputs: jsonRequest().inputs },
+      {
+        probeCapabilities: () => PUBLIC_CAPABILITIES,
+        renderWidget: createHttpRenderWidget({ client }),
+        writeFiles,
+      },
+    );
+
+    expect(writeFiles).toHaveBeenCalledOnce();
+    expect(result.files).toHaveLength(4);
+    const files = writeFiles.mock.calls[0]?.[0] ?? [];
+    for (const name of ["json", "chips"]) {
+      const lightPath = `profile-bits/${name}.png`;
+      const darkPath = `profile-bits/${name}-dark.png`;
+      expect(result.files).toContain(lightPath);
+      expect(result.files).toContain(darkPath);
+      const light = rasterBytes(
+        files.find(({ path }) => path === lightPath)?.contents,
+      );
+      const dark = rasterBytes(
+        files.find(({ path }) => path === darkPath)?.contents,
+      );
+      for (const bytes of [light, dark]) {
+        expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+        expect(bytes.includes("acTL")).toBe(true);
+      }
+      expect(light).not.toEqual(dark);
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("does not drop json writes when chips is fail_widget", async () => {
     vi.stubEnv("GITHUB_ACTIONS", "true");
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -634,7 +725,7 @@ describe("runEngine with composeRenderWidgets", () => {
       }
       throw new Error(`unexpected url ${url}`);
     });
-    const writeFiles = vi.fn(async (files: { path: string }[]) =>
+    const writeFiles = vi.fn<WriteWidgetFiles>((files) =>
       files.map((file) => file.path),
     );
     const github = vi.fn<RenderWidget>((request) => {

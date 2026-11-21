@@ -5,11 +5,15 @@ import {
   HttpClientError,
 } from "@profile-bits/integrations";
 import {
+  type Node,
+  renderCard,
+  resolveWidgetTheme,
+} from "@profile-bits/renderer";
+import {
+  buildChipsCardFromClient,
   ChipsWidgetError,
-  renderChipsFromClient,
-  renderJsonFromClient,
-} from "@profile-bits/plugins";
-import { resolveWidgetTheme } from "@profile-bits/renderer";
+} from "../../plugins/src/http/widgets/chips/index.ts";
+import { buildJsonCardFromClient } from "../../plugins/src/http/widgets/json/index.ts";
 import type {
   RenderWidget,
   WidgetRenderRequest,
@@ -40,20 +44,11 @@ async function renderHttpWidget(
   const chips = chipsOptions(request);
   if (chips !== undefined) {
     try {
-      const svg = await renderChipsFromClient(client, chips, {
+      const node = await buildChipsCardFromClient(client, chips, {
         user: request.inputs.user ?? "",
         theme: request.theme,
       });
-      return {
-        id: request.id,
-        outcome: "render",
-        files: [
-          {
-            path: `${chips.filename}.${request.config.format}`,
-            contents: svg,
-          },
-        ],
-      };
+      return await renderHttpCard(request, chips, node);
     } catch (error: unknown) {
       const mapped = mapRenderError(error);
       logHttpFailWidget("chips", error);
@@ -65,28 +60,38 @@ async function renderHttpWidget(
   }
   const options = jsonOptions(request);
   try {
-    const svg = await renderJsonFromClient(client, {
+    const node = await buildJsonCardFromClient(client, {
       url: options.url,
       jmespath: options.jmespath,
       timeout_ms: options.timeout_ms,
       ...(options.headers !== undefined ? { headers: options.headers } : {}),
       theme: resolveWidgetTheme(request.theme),
     });
-    return {
-      id: request.id,
-      outcome: "render",
-      files: [
-        {
-          path: `${options.filename}.${request.config.format}`,
-          contents: svg,
-        },
-      ],
-    };
+    return await renderHttpCard(request, options, node);
   } catch (error: unknown) {
     const mapped = mapRenderError(error);
     logHttpFailWidget("json", error);
     return { id: request.id, ...mapped };
   }
+}
+
+async function renderHttpCard(
+  request: WidgetRenderRequest,
+  options: { filename: string; animate: boolean },
+  node: Node,
+): Promise<WidgetRenderResult> {
+  const animated =
+    request.inputs.animated ?? (request.config.animated || options.animate);
+  const { contents, extension } = await renderCard(
+    node,
+    request.config.format,
+    { animated },
+  );
+  return {
+    id: request.id,
+    outcome: "render",
+    files: [{ path: `${options.filename}.${extension}`, contents }],
+  };
 }
 
 function logHttpFailWidget(widget: "json" | "chips", error: unknown): void {

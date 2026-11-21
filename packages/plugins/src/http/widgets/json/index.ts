@@ -1,5 +1,5 @@
 import type { HttpClient } from "@profile-bits/integrations";
-import { renderSvg } from "@profile-bits/renderer";
+import { type Node, renderSvg } from "@profile-bits/renderer";
 import type { ThemePalette } from "@profile-bits/themes";
 import { isEmptyJsonResult, JsonJmesError, searchJson } from "./jmes.js";
 import { jsonTemplate } from "./template.js";
@@ -13,21 +13,35 @@ export class JsonWidgetError extends Error {
   }
 }
 
-export async function renderJsonSvg(input: {
+type JsonCardInput = {
   value: unknown;
   url?: string;
   empty?: boolean;
   theme?: ThemePalette;
-}): Promise<string> {
+};
+
+type JsonPayloadInput = {
+  payload: unknown;
+  jmespath: string;
+  url?: string;
+  theme?: ThemePalette;
+};
+
+type JsonClientInput = {
+  url: string;
+  jmespath: string;
+  timeout_ms?: number;
+  headers?: Readonly<Record<string, string>>;
+  theme?: ThemePalette;
+};
+
+function buildJsonCard(input: JsonCardInput): Node {
   const empty = input.empty ?? isEmptyJsonResult(input.value);
-  return renderSvg(
-    jsonTemplate({
-      value: input.value,
-      empty,
-      ...(input.url !== undefined ? { url: input.url } : {}),
-      ...(input.theme !== undefined ? { theme: input.theme } : {}),
-    }),
-  );
+  return jsonTemplate({ ...input, empty });
+}
+
+export async function renderJsonSvg(input: JsonCardInput): Promise<string> {
+  return renderSvg(buildJsonCard(input));
 }
 
 /** Widget-side JMESPath reader. MUST NOT filter the http client dump. */
@@ -35,13 +49,7 @@ export function readJsonDump(payload: unknown, jmespath: string): unknown {
   return searchJson(payload, jmespath);
 }
 
-/** Consume a cached http JSON payload. The widget performs no HTTP. */
-export async function renderJsonFromPayload(input: {
-  payload: unknown;
-  jmespath: string;
-  url?: string;
-  theme?: ThemePalette;
-}): Promise<string> {
+function buildJsonCardFromPayload(input: JsonPayloadInput): Node {
   let value: unknown;
   try {
     value = readJsonDump(input.payload, input.jmespath);
@@ -50,11 +58,18 @@ export async function renderJsonFromPayload(input: {
       error instanceof JsonJmesError ? error.message : "invalid jmespath";
     throw new JsonWidgetError(message, { cause: error });
   }
-  return renderJsonSvg({
+  return buildJsonCard({
     value,
     ...(input.url !== undefined ? { url: input.url } : {}),
     ...(input.theme !== undefined ? { theme: input.theme } : {}),
   });
+}
+
+/** Consume a cached http JSON payload. The widget performs no HTTP. */
+export async function renderJsonFromPayload(
+  input: JsonPayloadInput,
+): Promise<string> {
+  return renderSvg(buildJsonCardFromPayload(input));
 }
 
 /** Cached full JSON dump. `jmespath` stays a widget reader, not a fetch filter. */
@@ -75,27 +90,19 @@ export async function loadJsonPayload(
   });
 }
 
+export async function buildJsonCardFromClient(
+  client: HttpClient,
+  input: JsonClientInput,
+): Promise<Node> {
+  const payload = await loadJsonPayload(client, input);
+  return buildJsonCardFromPayload({ ...input, payload });
+}
+
 export async function renderJsonFromClient(
   client: HttpClient,
-  input: {
-    url: string;
-    jmespath: string;
-    timeout_ms?: number;
-    headers?: Readonly<Record<string, string>>;
-    theme?: ThemePalette;
-  },
+  input: JsonClientInput,
 ): Promise<string> {
-  const payload = await loadJsonPayload(client, {
-    url: input.url,
-    ...(input.timeout_ms !== undefined ? { timeout_ms: input.timeout_ms } : {}),
-    ...(input.headers !== undefined ? { headers: input.headers } : {}),
-  });
-  return renderJsonFromPayload({
-    payload,
-    jmespath: input.jmespath,
-    url: input.url,
-    ...(input.theme !== undefined ? { theme: input.theme } : {}),
-  });
+  return renderSvg(await buildJsonCardFromClient(client, input));
 }
 
 export { formatJsonRows, isEmptyJsonResult, searchJson } from "./jmes.js";
