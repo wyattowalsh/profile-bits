@@ -49,6 +49,69 @@ const README_CARD_BITS = [
   "Time",
 ] as const;
 
+const CATALOG_BITS = [
+  "Sparkline",
+  "Area",
+  "BarChart",
+  "StackedBar",
+  "Histogram",
+  "DotPlot",
+  "Bullet",
+  "Gauge",
+  "Ring",
+  "Waffle",
+  "Slope",
+  "Funnel",
+  "Radar",
+  "HeatStrip",
+  "Sparkbar",
+  "Axis",
+  "Marker",
+  "Threshold",
+  "Quartile",
+  "Delta",
+  "TrendArrow",
+  "Fraction",
+  "PercentLabel",
+  "Rank",
+  "Rating",
+  "CheckMark",
+  "Presence",
+  "Swatch",
+  "Flag",
+  "Stamp",
+  "Kbd",
+  "Eyebrow",
+  "Caption",
+  "Mono",
+  "HashText",
+  "Code",
+  "Quote",
+  "Table",
+  "Legend",
+  "Pie",
+  "Calendar",
+  "Timeline",
+  "Steps",
+  "Checklist",
+  "FileTree",
+  "DiffLines",
+  "AvatarStack",
+  "Cluster",
+  "Orbit",
+  "Bracket",
+  "Waveform",
+  "Skeleton",
+  "SplitPane",
+  "Spacer",
+  "Wrap",
+  "Inset",
+  "Well",
+  "Bleed",
+  "Aspect",
+  "CenterBox",
+] as const;
+
 const REFUSED = [
   "Cover",
   "Dialog",
@@ -86,8 +149,29 @@ function findNode(
 }
 
 describe("bits", () => {
-  it("exports Frozen 11 plus approved README-card bits", () => {
-    expect(BIT_EXPORTS).toEqual([...FROZEN_11, ...README_CARD_BITS]);
+  it("exports Frozen 11 and retains both catalog sets", () => {
+    expect(BIT_EXPORTS).toEqual([
+      ...FROZEN_11,
+      ...README_CARD_BITS,
+      ...CATALOG_BITS,
+      "Banner",
+      "Callout",
+      "Compare",
+      "Dot",
+      "Duration",
+      "Empty",
+      "Figure",
+      "KeyValue",
+      "Meter",
+      "Ordinal",
+      "Relative",
+      "StackBar",
+      "Status",
+      "Strip",
+    ]);
+    for (const name of BIT_EXPORTS) {
+      expect(bits).toHaveProperty(name, expect.any(Function));
+    }
     expect(Image).toEqual(expect.any(Function));
     expect(Heatmap).toEqual(expect.any(Function));
     expect(Board).toEqual(expect.any(Function));
