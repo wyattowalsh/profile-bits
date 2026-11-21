@@ -6,7 +6,11 @@ import {
   LANGUAGES_OPTION_DEFAULTS,
   STATS_OPTION_DEFAULTS,
 } from "@profile-bits/core";
-import type { HttpFetch, HttpLookup } from "@profile-bits/integrations";
+import {
+  createGithubClient,
+  type HttpFetch,
+  type HttpLookup,
+} from "@profile-bits/integrations";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionClientFactories } from "./clients.ts";
 import {
@@ -97,6 +101,8 @@ function engineDeps(): EngineDependencies {
 
 async function probedCapabilities(): Promise<{
   canGist: boolean;
+  canPrivate: boolean;
+  canContributions: boolean;
 }> {
   const deps = engineDeps();
   const loaded = runEngine.mock.calls[0]?.[0];
@@ -491,6 +497,33 @@ describe("runMain", () => {
   });
 
   describe("publish probe", () => {
+    it("resolves matching GitHub identity capabilities before rendering", async () => {
+      const fetch = vi.fn(async () =>
+        Response.json({ login: "octocat", type: "User" }),
+      );
+      const github = createGithubClient({
+        token: PAT,
+        configuredUser: "octocat",
+        fetch,
+      });
+      await runMain({
+        inputs: { github_token: PAT, user: "octocat", output_action: "none" },
+        cwd: CWD,
+        fs: createMemoryFs({
+          [DEFAULT_CONFIG_PATH]:
+            "version: 1\nplugins:\n  github:\n    widgets:\n      stats: {}\n",
+        }),
+        clientFactories: { createGithubClient: () => github },
+      });
+
+      expect(fetch).not.toHaveBeenCalled();
+      await expect(probedCapabilities()).resolves.toMatchObject({
+        canPrivate: true,
+        canContributions: true,
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
     it("injects a prefix probe for ghs_ WakaTime-only", async () => {
       await runMain({
         inputs: {
@@ -594,6 +627,29 @@ describe("runMain", () => {
       expect(engineDeps().tokenClass).toBe("user_pat");
     });
 
+    it("uses the selected committer token for publish capability and attribution", async () => {
+      await runMain({
+        inputs: {
+          github_token: TOKEN,
+          committer_token: PAT,
+          output_action: "gist",
+          wakatime_token: WAKA,
+        },
+        cwd: CWD,
+        env: { GITHUB_TOKEN: TOKEN },
+        fs: createMemoryFs({ [DEFAULT_CONFIG_PATH]: WAKATIME_ONLY_YAML }),
+        clientFactories: {
+          createGithubClient: unusedGithubFactory(),
+          createWakatimeClient: stubWakatimeFactory(),
+        },
+      });
+
+      await expect(probedCapabilities()).resolves.toMatchObject({
+        canGist: true,
+      });
+      expect(engineDeps().tokenClass).toBe("user_pat");
+    });
+
     it("does not construct WakaTime when the pack is off", async () => {
       const createWakatimeClient = unusedWakatimeFactory();
 
@@ -648,6 +704,21 @@ describe("formatWorkflowError", () => {
     expect(line).toContain("[redacted]");
     expect(line).not.toContain(blob);
     expect(line).not.toContain("d2FrYTpzZWNyZXQ=");
+  });
+
+  it("redacts INPUT_SPOTIFY_TOKEN and INPUT_STEAM_TOKEN", () => {
+    const spotify = "sp_refresh_secret_value";
+    const steam = "steam_web_key_secret";
+    const line = formatWorkflowError(
+      new Error(`tokens ${spotify} and ${steam}`),
+      {
+        INPUT_SPOTIFY_TOKEN: spotify,
+        INPUT_STEAM_TOKEN: steam,
+      },
+    );
+    expect(line).toContain("[redacted]");
+    expect(line).not.toContain(spotify);
+    expect(line).not.toContain(steam);
   });
 
   it("does not throw when env secrets are empty or undefined", () => {

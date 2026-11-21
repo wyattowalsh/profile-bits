@@ -9,11 +9,27 @@ import {
   type GithubClient,
   type WakatimeClient,
 } from "@profile-bits/integrations";
+import { createLeetcodeClient } from "../../integrations/src/leetcode/client.ts";
+import {
+  createSpotifyClient,
+  type SpotifyClient,
+} from "../../integrations/src/spotify/client.ts";
+import {
+  decideSpotifyToken,
+  readSpotifyClientId,
+  readSpotifyClientSecret,
+} from "../../integrations/src/spotify/index.ts";
+import { isSteamTokenMissing } from "../../integrations/src/steam/auth.ts";
+import { createSteamClient } from "../../integrations/src/steam/client.ts";
 import type { LoadedActionConfig } from "./load-config.ts";
+import { tokenFromActionOrEnv } from "./packs/http.ts";
 
 export type ActionClientFactories = {
   createGithubClient?: typeof createGithubClient;
   createWakatimeClient?: typeof createWakatimeClient;
+  createSpotifyClient?: typeof createSpotifyClient;
+  createLeetcodeClient?: typeof createLeetcodeClient;
+  createSteamClient?: typeof createSteamClient;
 };
 
 export type CreateActionClientsOptions = ActionClientFactories & {
@@ -23,6 +39,9 @@ export type CreateActionClientsOptions = ActionClientFactories & {
 export type ActionClients = {
   github?: GithubClient;
   wakatime?: WakatimeClient;
+  spotify?: SpotifyClient;
+  leetcode?: ReturnType<typeof createLeetcodeClient>;
+  steam?: ReturnType<typeof createSteamClient>;
 };
 
 /**
@@ -38,11 +57,17 @@ export function createActionClients(
 ): ActionClients {
   const createGithub = factories.createGithubClient ?? createGithubClient;
   const createWakatime = factories.createWakatimeClient ?? createWakatimeClient;
+  const createSpotify = factories.createSpotifyClient ?? createSpotifyClient;
+  const createLeetcode = factories.createLeetcodeClient ?? createLeetcodeClient;
+  const createSteam = factories.createSteamClient ?? createSteamClient;
   const logger = factories.logger;
 
   return {
     github: createGithubClientIfEnabled(loaded, createGithub, logger),
     wakatime: createWakatimeClientIfPackOn(loaded, createWakatime, logger),
+    spotify: createSpotifyClientIfReady(loaded, createSpotify, logger),
+    leetcode: createLeetcodeClientIfPackOn(loaded, createLeetcode),
+    steam: createSteamClientIfReady(loaded, createSteam),
   };
 }
 
@@ -106,13 +131,74 @@ function createWakatimeClientIfPackOn(
   });
 }
 
+function createSpotifyClientIfReady(
+  loaded: LoadedActionConfig,
+  createSpotify: typeof createSpotifyClient,
+  logger?: RunLogSink,
+): SpotifyClient | undefined {
+  if (loaded.config.plugins.spotify === undefined) {
+    return undefined;
+  }
+  const token = tokenFromActionOrEnv(
+    loaded.inputs.spotify_token,
+    loaded.config.plugins.spotify.token_env,
+  );
+  const clientId = readSpotifyClientId();
+  const clientSecret = readSpotifyClientSecret();
+  if (
+    decideSpotifyToken({
+      token,
+      clientId,
+      clientSecret,
+      packEnabled: true,
+    }) === "fail_job" ||
+    token == null
+  ) {
+    return undefined;
+  }
+  return createSpotify({
+    token: token.trim(),
+    clientId,
+    clientSecret,
+    ...(logger === undefined ? {} : { logger }),
+  });
+}
+
+function createLeetcodeClientIfPackOn(
+  loaded: LoadedActionConfig,
+  createLeetcode: typeof createLeetcodeClient,
+): ReturnType<typeof createLeetcodeClient> | undefined {
+  if (loaded.config.plugins.leetcode === undefined) {
+    return undefined;
+  }
+  return createLeetcode({});
+}
+
+function createSteamClientIfReady(
+  loaded: LoadedActionConfig,
+  createSteam: typeof createSteamClient,
+): ReturnType<typeof createSteamClient> | undefined {
+  if (loaded.config.plugins.steam === undefined) {
+    return undefined;
+  }
+  const token = tokenFromActionOrEnv(
+    loaded.inputs.steam_token,
+    loaded.config.plugins.steam.token_env,
+  );
+  if (isSteamTokenMissing(token)) {
+    return undefined;
+  }
+  return createSteam({ token: token?.trim() });
+}
+
 function hasEnabledGithubWidget(loaded: LoadedActionConfig): boolean {
   const widgets = loaded.config.plugins.github?.widgets;
   return (
-    widgets?.demo !== undefined ||
     widgets?.stats !== undefined ||
     widgets?.languages !== undefined ||
-    widgets?.repo !== undefined
+    widgets?.repo !== undefined ||
+    widgets?.["top-repos"] !== undefined ||
+    widgets?.contributions !== undefined
   );
 }
 

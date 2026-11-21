@@ -1,5 +1,15 @@
 import { NAMED_THEME_IDS } from "@profile-bits/themes";
 import * as z from "zod";
+import { BlueskyPluginConfigSchema } from "./catalog/bluesky.ts";
+import { CodeforcesPluginConfigSchema } from "./catalog/codeforces.ts";
+import { CodewarsPluginConfigSchema } from "./catalog/codewars.ts";
+import { CratesPluginConfigSchema } from "./catalog/crates.ts";
+import { DevtoPluginConfigSchema } from "./catalog/devto.ts";
+import { HackernewsPluginConfigSchema } from "./catalog/hackernews.ts";
+import { LobstersPluginConfigSchema } from "./catalog/lobsters.ts";
+import { NpmPluginConfigSchema } from "./catalog/npm.ts";
+import { PypiPluginConfigSchema } from "./catalog/pypi.ts";
+import { RedditPluginConfigSchema } from "./catalog/reddit.ts";
 import {
   dedupePreserveOrder,
   WakatimePluginConfigSchema,
@@ -54,6 +64,16 @@ export const FIRST_PARTY_PLUGIN_IDS = [
   "leetcode",
   "chess",
   "steam",
+  "hackernews",
+  "codewars",
+  "lobsters",
+  "crates",
+  "reddit",
+  "npm",
+  "pypi",
+  "bluesky",
+  "devto",
+  "codeforces",
 ] as const;
 export const PluginIdSchema = z.enum(FIRST_PARTY_PLUGIN_IDS);
 export type PluginId = z.infer<typeof PluginIdSchema>;
@@ -82,6 +102,26 @@ export const FIRST_PARTY_WIDGET_IDS = [
   "game",
   "player",
   "recent",
+  "hn-karma",
+  "hn-stories",
+  "codewars-honor",
+  "codewars-kata",
+  "lobsters-karma",
+  "lobsters-stories",
+  "crates-downloads",
+  "crates-crate",
+  "reddit-karma",
+  "reddit-posts",
+  "npm-downloads",
+  "npm-package",
+  "pypi-downloads",
+  "pypi-project",
+  "bsky-profile",
+  "bsky-posts",
+  "devto-articles",
+  "devto-reactions",
+  "codeforces-rating",
+  "codeforces-contests",
 ] as const;
 export const WidgetIdSchema = z.enum(FIRST_PARTY_WIDGET_IDS);
 export type WidgetId = z.infer<typeof WidgetIdSchema>;
@@ -97,6 +137,16 @@ export const FIRST_PARTY_INTEGRATION_IDS = [
   "chesscom",
   "lichess",
   "steam",
+  "hackernews",
+  "codewars",
+  "lobsters",
+  "crates",
+  "reddit",
+  "npm",
+  "pypi",
+  "bluesky",
+  "devto",
+  "codeforces",
 ] as const;
 export const IntegrationIdSchema = z.enum(FIRST_PARTY_INTEGRATION_IDS);
 export type IntegrationId = z.infer<typeof IntegrationIdSchema>;
@@ -116,6 +166,16 @@ export const INTEGRATION_AUTH = {
   chesscom: "none",
   lichess: "none",
   steam: "required",
+  hackernews: "none",
+  codewars: "none",
+  lobsters: "none",
+  crates: "none",
+  reddit: "none",
+  npm: "none",
+  pypi: "none",
+  bluesky: "none",
+  devto: "none",
+  codeforces: "none",
 } as const satisfies Record<IntegrationId, AuthRequirement>;
 
 export const WIDGET_INTEGRATIONS = {
@@ -142,6 +202,26 @@ export const WIDGET_INTEGRATIONS = {
   game: ["chesscom", "lichess"],
   player: ["steam"],
   recent: ["steam"],
+  "hn-karma": ["hackernews"],
+  "hn-stories": ["hackernews"],
+  "codewars-honor": ["codewars"],
+  "codewars-kata": ["codewars"],
+  "lobsters-karma": ["lobsters"],
+  "lobsters-stories": ["lobsters"],
+  "crates-downloads": ["crates"],
+  "crates-crate": ["crates"],
+  "reddit-karma": ["reddit"],
+  "reddit-posts": ["reddit"],
+  "npm-downloads": ["npm"],
+  "npm-package": ["npm"],
+  "pypi-downloads": ["pypi"],
+  "pypi-project": ["pypi"],
+  "bsky-profile": ["bluesky"],
+  "bsky-posts": ["bluesky"],
+  "devto-articles": ["devto"],
+  "devto-reactions": ["devto"],
+  "codeforces-rating": ["codeforces"],
+  "codeforces-contests": ["codeforces"],
 } as const satisfies Record<WidgetId, readonly IntegrationId[]>;
 
 /** Pack defaults when github is on with no widget list. `demo` is opt-in. */
@@ -837,6 +917,16 @@ export const PluginsConfigSchema = z.strictObject({
   leetcode: LeetcodePluginConfigSchema.optional(),
   chess: ChessPluginConfigSchema.optional(),
   steam: SteamPluginConfigSchema.optional(),
+  hackernews: HackernewsPluginConfigSchema.optional(),
+  codewars: CodewarsPluginConfigSchema.optional(),
+  lobsters: LobstersPluginConfigSchema.optional(),
+  crates: CratesPluginConfigSchema.optional(),
+  reddit: RedditPluginConfigSchema.optional(),
+  npm: NpmPluginConfigSchema.optional(),
+  pypi: PypiPluginConfigSchema.optional(),
+  bluesky: BlueskyPluginConfigSchema.optional(),
+  devto: DevtoPluginConfigSchema.optional(),
+  codeforces: CodeforcesPluginConfigSchema.optional(),
 });
 export type PluginsConfig = z.infer<typeof PluginsConfigSchema>;
 

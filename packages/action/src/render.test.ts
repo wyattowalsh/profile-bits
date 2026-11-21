@@ -48,6 +48,8 @@ plugins:
       languages: {}
       repo:
         repo: octocat/hello-world
+      top-repos: {}
+      contributions: {}
 `;
 
 const WAKATIME_YAML = `version: 1
@@ -63,7 +65,7 @@ const PUBLIC_CAPABILITIES: Capabilities = {
 };
 
 function githubRequest(
-  id: "demo" | "stats" | "languages" | "repo",
+  id: "demo" | "stats" | "languages" | "repo" | "top-repos" | "contributions",
 ): WidgetRenderRequest {
   const config = parseConfig({ yaml: GITHUB_YAML });
   const widgets = config.plugins.github?.widgets;
@@ -114,6 +116,7 @@ function fakeGithubClient(): GithubClient {
   return {
     tokenClass: "actions_installation",
     capabilities: PUBLIC_CAPABILITIES,
+    probeCapabilities: async () => PUBLIC_CAPABILITIES,
     loadPayload: vi.fn(),
     fetchPayload: vi.fn(),
   };
@@ -142,21 +145,25 @@ describe("createRenderWidget", () => {
     expect(github).not.toHaveBeenCalled();
   });
 
-  it.each(["demo", "stats", "languages", "repo"] as const)(
-    "routes %s to the github adapter only",
-    async (id) => {
-      const coding = stubWidget();
-      const github = stubWidget();
-      const render = createRenderWidget({ coding, github });
+  it.each([
+    "demo",
+    "stats",
+    "languages",
+    "repo",
+    "top-repos",
+    "contributions",
+  ] as const)("routes %s to the github adapter only", async (id) => {
+    const coding = stubWidget();
+    const github = stubWidget();
+    const render = createRenderWidget({ coding, github });
 
-      const result = await render(githubRequest(id));
+    const result = await render(githubRequest(id));
 
-      expect(result).toEqual({ id, outcome: "render" });
-      expect(github).toHaveBeenCalledOnce();
-      expect(github.mock.calls[0]?.[0].id).toBe(id);
-      expect(coding).not.toHaveBeenCalled();
-    },
-  );
+    expect(result).toEqual({ id, outcome: "render" });
+    expect(github).toHaveBeenCalledOnce();
+    expect(github.mock.calls[0]?.[0].id).toBe(id);
+    expect(coding).not.toHaveBeenCalled();
+  });
 
   it("throws UnhandledActionWidgetError for an unknown widget id", () => {
     const coding = stubWidget();
@@ -182,6 +189,18 @@ describe("createRenderWidget", () => {
       /renderWidget is not injected/,
     );
     expect(coding).not.toHaveBeenCalled();
+  });
+
+  it("routes editors to the coding adapter", async () => {
+    const coding = stubWidget();
+    const github = stubWidget();
+    const render = createRenderWidget({ coding, github });
+
+    const result = await render({ ...codingRequest(), id: "editors" });
+
+    expect(result).toEqual({ id: "editors", outcome: "render" });
+    expect(coding).toHaveBeenCalledOnce();
+    expect(github).not.toHaveBeenCalled();
   });
 
   it("throws EngineError when the coding adapter is missing for coding", () => {
@@ -229,5 +248,15 @@ describe("createRenderWidgetFromClients", () => {
       client: wakatime,
     });
     expect(wakatime.fetchStats).not.toHaveBeenCalled();
+  });
+
+  it("fails the run when now-playing has no spotify client", () => {
+    const render = createRenderWidgetFromClients({
+      github: fakeGithubClient(),
+    });
+
+    expect(() =>
+      render({ ...githubRequest("stats"), id: "now-playing" }),
+    ).toThrow(/spotify render adapter is not injected/);
   });
 });

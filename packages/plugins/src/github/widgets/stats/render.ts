@@ -1,7 +1,6 @@
 import type { StatsOptions } from "@profile-bits/core";
 import {
-  assertTakumiTree,
-  fromJsx,
+  fromJsxResult,
   renderSvg,
   type WidgetTheme,
 } from "@profile-bits/renderer";
@@ -9,20 +8,24 @@ import { createElement } from "react";
 import { statsViewModel } from "./view-model.js";
 import { StatsWidget } from "./widget.js";
 
-export async function renderStatsSvg(input: {
+export function buildStatsCard(input: {
   payload: unknown;
   options?: Partial<StatsOptions>;
   theme?: WidgetTheme;
   canContributions?: boolean;
-}): Promise<string> {
+}) {
   const model = statsViewModel(
     input.payload,
     input.options ?? {},
     input.canContributions === true,
   );
-  const node = await fromJsx(
+  return fromJsxResult(
     createElement(StatsWidget, { ...model, theme: input.theme }),
   );
-  assertTakumiTree(node);
-  return renderSvg(node);
+}
+
+export async function renderStatsSvg(
+  input: Parameters<typeof buildStatsCard>[0],
+): Promise<string> {
+  return renderSvg((await buildStatsCard(input)).node);
 }

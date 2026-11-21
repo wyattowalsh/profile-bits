@@ -1,6 +1,7 @@
 import {
   assertTakumiTree,
   fromJsx,
+  type Node,
   renderSvg,
   type WidgetTheme,
 } from "@profile-bits/renderer";
@@ -8,14 +9,22 @@ import { createElement } from "react";
 import { ratingsViewModel } from "./view-model.js";
 import { RatingsWidget } from "./widget.js";
 
-export async function renderRatingsSvg(input: {
+type RatingsCardInput = {
   payload: unknown;
   theme?: WidgetTheme;
-}): Promise<string> {
+};
+
+export async function buildRatingsCard(input: RatingsCardInput): Promise<Node> {
   const model = ratingsViewModel(input.payload);
   const node = await fromJsx(
     createElement(RatingsWidget, { ...model, theme: input.theme }),
   );
   assertTakumiTree(node);
-  return renderSvg(node);
+  return node;
+}
+
+export async function renderRatingsSvg(
+  input: RatingsCardInput,
+): Promise<string> {
+  return renderSvg(await buildRatingsCard(input));
 }

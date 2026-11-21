@@ -1,6 +1,14 @@
 import type { ActionClients } from "./clients.ts";
 import { EngineError, type RenderWidget } from "./engine.ts";
-import { createGithubRenderWidget } from "./render-github.ts";
+import { createChessRenderWidget } from "./packs/chess.ts";
+import { createLeetcodeRenderWidget } from "./packs/leetcode.ts";
+import {
+  createCatalogRenderWidget,
+  isCatalogWidget,
+} from "./packs/register.ts";
+import { createSpotifyRenderWidget } from "./packs/spotify.ts";
+import { createSteamRenderWidget } from "./packs/steam.ts";
+import { createGithubRenderWidget, renderGithubDemo } from "./render-github.ts";
 import { createWakatimeRenderWidget } from "./render-wakatime.ts";
 
 const GITHUB_RENDER_NOT_INJECTED =
@@ -21,7 +29,11 @@ export function createRenderWidget(adapters: {
 }): RenderWidget {
   return (request) => {
     switch (request.id) {
-      case "coding": {
+      case "coding":
+      case "editors":
+      case "projects":
+      case "os":
+      case "langs": {
         const coding = adapters.coding;
         if (coding === undefined) {
           throw new EngineError(
@@ -34,7 +46,9 @@ export function createRenderWidget(adapters: {
       case "demo":
       case "stats":
       case "languages":
-      case "repo": {
+      case "repo":
+      case "top-repos":
+      case "contributions": {
         const github = adapters.github;
         if (github === undefined) {
           throw new EngineError(GITHUB_RENDER_NOT_INJECTED, "fail_run");
@@ -51,7 +65,8 @@ export function createRenderWidget(adapters: {
 export function createRenderWidgetFromClients(
   clients: ActionClients,
 ): RenderWidget {
-  return createRenderWidget({
+  const catalog = createCatalogRenderWidget();
+  const core = createRenderWidget({
     coding:
       clients.wakatime === undefined
         ? undefined
@@ -61,4 +76,61 @@ export function createRenderWidgetFromClients(
         ? undefined
         : createGithubRenderWidget({ client: clients.github }),
   });
+  const spotify =
+    clients.spotify === undefined
+      ? undefined
+      : createSpotifyRenderWidget({ client: clients.spotify });
+  const leetcode =
+    clients.leetcode === undefined
+      ? undefined
+      : createLeetcodeRenderWidget({ client: clients.leetcode });
+  const steam =
+    clients.steam === undefined
+      ? undefined
+      : createSteamRenderWidget({ client: clients.steam });
+  const chess = createChessRenderWidget();
+  return (request) => {
+    if (isCatalogWidget(request.id)) {
+      return catalog(request);
+    }
+    switch (request.id) {
+      case "demo":
+        return renderGithubDemo(request);
+      case "now-playing":
+      case "top": {
+        if (spotify === undefined) {
+          throw new EngineError(
+            "spotify render adapter is not injected",
+            "fail_run",
+          );
+        }
+        return spotify(request);
+      }
+      case "solved":
+      case "heatmap": {
+        if (leetcode === undefined) {
+          throw new EngineError(
+            "leetcode render adapter is not injected",
+            "fail_run",
+          );
+        }
+        return leetcode(request);
+      }
+      case "player":
+      case "recent": {
+        if (steam === undefined) {
+          throw new EngineError(
+            "steam render adapter is not injected",
+            "fail_run",
+          );
+        }
+        return steam(request);
+      }
+      case "ratings":
+      case "game":
+        return chess(request);
+      default:
+        return core(request);
+    }
+  };
 }

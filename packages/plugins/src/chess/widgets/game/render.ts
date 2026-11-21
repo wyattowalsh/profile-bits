@@ -1,6 +1,7 @@
 import {
   assertTakumiTree,
   fromJsx,
+  type Node,
   renderSvg,
   type WidgetTheme,
 } from "@profile-bits/renderer";
@@ -8,14 +9,20 @@ import { createElement } from "react";
 import { gameViewModel } from "./view-model.js";
 import { GameWidget } from "./widget.js";
 
-export async function renderGameSvg(input: {
+type GameCardInput = {
   payload: unknown;
   theme?: WidgetTheme;
-}): Promise<string> {
+};
+
+export async function buildGameCard(input: GameCardInput): Promise<Node> {
   const model = gameViewModel(input.payload);
   const node = await fromJsx(
     createElement(GameWidget, { ...model, theme: input.theme }),
   );
   assertTakumiTree(node);
-  return renderSvg(node);
+  return node;
+}
+
+export async function renderGameSvg(input: GameCardInput): Promise<string> {
+  return renderSvg(await buildGameCard(input));
 }

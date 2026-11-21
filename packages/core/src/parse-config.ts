@@ -3,7 +3,12 @@ import { parse as parseYaml } from "yaml";
 import * as z from "zod";
 import {
   applyActionOverrides,
+  applyCatalogPackDefaults,
+  applyChessPackDefaults,
   applyGithubPackDefaults,
+  applyLeetcodePackDefaults,
+  applySpotifyPackDefaults,
+  applySteamPackDefaults,
   applyWakatimePackDefaults,
   type ConfigOverrides,
   createEmptyPluginsConfig,
@@ -59,9 +64,13 @@ export function parseYamlConfig(yaml: string): Config {
       cause: result.error,
     });
   }
-  return applyWakatimePackDefaults(
-    applyGithubPackDefaults(assertCustomThemePair(result.data)),
-  );
+  const themed = assertCustomThemePair(result.data);
+  const withGithub = applyGithubPackDefaults(themed);
+  const withWakatime = applyWakatimePackDefaults(withGithub);
+  const withSpotify = applySpotifyPackDefaults(withWakatime);
+  const withLeetcode = applyLeetcodePackDefaults(withSpotify);
+  const withChess = applyChessPackDefaults(withLeetcode);
+  return applyCatalogPackDefaults(applySteamPackDefaults(withChess));
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 } from "@profile-bits/integrations";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runEngine, type WidgetRenderRequest } from "./engine.ts";
+import type { WidgetBlob } from "./output.ts";
 import {
   createFeedRenderWidget,
   UnhandledFeedWidgetError,
@@ -29,6 +30,17 @@ plugins:
     widgets:
       feed:
         url: https://example.com/feed.xml
+`;
+
+const RSS_LATEST_YAML = `version: 1
+format: svg
+plugins:
+  rss:
+    widgets:
+      feed:
+        url: https://example.com/feed.xml
+      latest:
+        url: https://example.com/latest.xml
 `;
 
 const PUBLIC_CAPABILITIES: Capabilities = {
@@ -54,6 +66,26 @@ function xmlResponse(
   });
 }
 
+function latestRequest(): WidgetRenderRequest {
+  const config = parseConfig({ yaml: RSS_LATEST_YAML });
+  const options = config.plugins.rss?.widgets.latest;
+  if (options === undefined) {
+    throw new Error("expected latest widget options");
+  }
+  const inputs: ActionInputs = ActionInputsSchema.parse({
+    github_token: TOKEN,
+    output_action: "none",
+  });
+  return {
+    id: "latest",
+    options,
+    config,
+    inputs,
+    capabilities: PUBLIC_CAPABILITIES,
+    theme: "dark",
+  };
+}
+
 function feedRequest(): WidgetRenderRequest {
   const config = parseConfig({ yaml: RSS_FEED_YAML });
   const options = config.plugins.rss?.widgets.feed;
@@ -70,6 +102,7 @@ function feedRequest(): WidgetRenderRequest {
     config,
     inputs,
     capabilities: PUBLIC_CAPABILITIES,
+    theme: "dark",
   };
 }
 
@@ -215,6 +248,62 @@ describe("createFeedRenderWidget", () => {
     expect(haystack).not.toContain("::group::rss feed");
   });
 
+  it("renders latest from the same rss client", async () => {
+    const fetch = vi.fn<RssFetch>(async (_url, init) => {
+      assertNoAuthorization(init);
+      return xmlResponse(loadFixture("atom.xml"));
+    });
+    const render = createFeedRenderWidget({
+      client: createRssClient({ fetch, lookup: publicLookup() }),
+    });
+
+    const result = await render(latestRequest());
+
+    expect(result).toMatchObject({
+      id: "latest",
+      outcome: "render",
+      files: [{ path: "latest.svg" }],
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    assertCardSvg(String(result.files?.[0]?.contents));
+  });
+
+  it("encodes feed PNG and latest APNG from one cached fetch", async () => {
+    const ambientFetch = vi.spyOn(globalThis, "fetch");
+    const fetch = vi.fn<RssFetch>(async (_url, init) => {
+      assertNoAuthorization(init);
+      return xmlResponse(loadFixture("atom.xml"));
+    });
+    const render = createFeedRenderWidget({
+      client: createRssClient({ fetch, lookup: publicLookup() }),
+    });
+    const feed = feedRequest();
+    const latest = latestRequest();
+    const results = [
+      await render({ ...feed, config: { ...feed.config, format: "png" } }),
+      await render({
+        ...latest,
+        options: { ...latest.options, url: FEED_URL },
+        config: { ...latest.config, format: "apng" },
+      }),
+    ];
+    for (const result of results) {
+      expect(result.outcome).toBe("render");
+      const file = result.files?.[0];
+      expect(file?.path).toBe(`${result.id}.png`);
+      if (!(file?.contents instanceof Uint8Array)) {
+        throw new Error("expected PNG bytes");
+      }
+      const bytes = Buffer.from(file.contents);
+      expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      expect(bytes.readUInt32BE(16)).toBe(480);
+      expect(bytes.readUInt32BE(20)).toBe(160);
+      expect(bytes.includes("acTL")).toBe(result.id === "latest");
+    }
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(ambientFetch).not.toHaveBeenCalled();
+  });
+
   it("throws UnhandledFeedWidgetError for non-feed ids", async () => {
     const render = createFeedRenderWidget({
       client: createRssClient({
@@ -250,7 +339,7 @@ describe("runEngine with createFeedRenderWidget", () => {
       assertNoAuthorization(init);
       return xmlResponse(loadFixture("atom.xml"));
     });
-    const writeFiles = vi.fn(async (files: { path: string }[]) =>
+    const writeFiles = vi.fn(async (files: readonly WidgetBlob[]) =>
       files.map((file) => file.path),
     );
     const client = createRssClient({ fetch, lookup: publicLookup() });
@@ -284,7 +373,7 @@ describe("runEngine with createFeedRenderWidget", () => {
   it("succeeds with no files when rss-only feed is HTTP 404", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const fetch = vi.fn<RssFetch>(async () => xmlResponse("", { status: 404 }));
-    const writeFiles = vi.fn(async (files: { path: string }[]) =>
+    const writeFiles = vi.fn(async (files: readonly WidgetBlob[]) =>
       files.map((file) => file.path),
     );
     const client = createRssClient({ fetch, lookup: publicLookup() });

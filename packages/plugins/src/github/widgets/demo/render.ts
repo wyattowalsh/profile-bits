@@ -1,27 +1,53 @@
 import type { DemoOptions } from "@profile-bits/core";
 import {
-  assertTakumiTree,
-  fromJsx,
+  fromJsxResult,
   renderSvg,
   type WidgetTheme,
 } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { DemoWidget } from "./widget.js";
 
-export async function renderDemoSvg(input: {
+const DEMO_MOTION_CSS = `@keyframes profile-bits-demo-pulse {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
+}`;
+
+export async function buildDemoCard(input: {
   text: string;
   subtitle?: string;
   theme?: WidgetTheme;
-}): Promise<string> {
-  const node = await fromJsx(
+  animate?: boolean;
+}) {
+  const result = await fromJsxResult(
     createElement(DemoWidget, {
       text: input.text,
       subtitle: input.subtitle,
       theme: input.theme,
     }),
   );
-  assertTakumiTree(node);
-  return renderSvg(node);
+  if (!input.animate) {
+    return result;
+  }
+  return {
+    ...result,
+    node: {
+      ...result.node,
+      style: {
+        ...result.node.style,
+        animation:
+          "profile-bits-demo-pulse 400ms ease-in-out infinite alternate",
+      },
+    },
+    stylesheets: [...result.stylesheets, DEMO_MOTION_CSS],
+  };
+}
+
+export async function renderDemoSvg(input: {
+  text: string;
+  subtitle?: string;
+  theme?: WidgetTheme;
+}): Promise<string> {
+  return renderSvg((await buildDemoCard(input)).node);
 }
 
 export function demoTextFromPayload(

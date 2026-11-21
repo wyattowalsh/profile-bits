@@ -1,7 +1,11 @@
-import type { FeedOptions } from "@profile-bits/core";
+import type { FeedOptions, LatestOptions } from "@profile-bits/core";
 import type { RssClient } from "@profile-bits/integrations";
-import { renderFeedFromClient } from "@profile-bits/plugins";
-import { resolveWidgetTheme } from "@profile-bits/renderer";
+import { renderCard, resolveWidgetTheme } from "@profile-bits/renderer";
+import {
+  feedTemplate,
+  sliceFeedItems,
+} from "../../plugins/src/rss/widgets/feed/index.ts";
+import { buildLatestCard } from "../../plugins/src/rss/widgets/latest/render.ts";
 import type {
   RenderWidget,
   WidgetRenderRequest,
@@ -29,34 +33,55 @@ async function renderFeedWidget(
   client: RssClient,
   request: WidgetRenderRequest,
 ): Promise<WidgetRenderResult> {
-  if (request.id !== "feed") {
+  if (request.id !== "feed" && request.id !== "latest") {
     throw new UnhandledFeedWidgetError(request.id);
   }
-  const options = feedOptions(request);
+  const options =
+    request.id === "latest" ? latestOptions(request) : feedOptions(request);
   try {
-    const svg = await renderFeedFromClient(client, {
-      url: options.url,
-      limit: options.limit,
-      theme: resolveWidgetTheme(request.theme),
-    });
+    const dump = await client.fetchFeed(options.url);
+    const theme = resolveWidgetTheme(request.theme);
+    const { node, stylesheets } =
+      request.id === "latest"
+        ? await buildLatestCard({
+            items: dump,
+            limit: options.limit,
+            theme,
+            timezone: request.config.timezone,
+          })
+        : {
+            node: feedTemplate(sliceFeedItems(dump, options.limit), theme),
+            stylesheets: [],
+          };
+    const animated =
+      request.inputs.animated ?? (request.config.animated || options.animate);
+    const { contents, extension } = await renderCard(
+      node,
+      request.config.format,
+      { animated, stylesheets },
+    );
     return {
       id: request.id,
       outcome: "render",
-      files: [
-        {
-          path: `${options.filename}.${request.config.format}`,
-          contents: svg,
-        },
-      ],
+      files: [{ path: `${options.filename}.${extension}`, contents }],
     };
   } catch (error: unknown) {
     const mapped = mapRenderError(error);
+    const group = `rss ${request.id}`;
     logWorkflowWarning({
-      message: `rss feed fail_widget`,
-      group: "rss feed",
+      message: `${group} fail_widget`,
+      group,
     });
     return { id: request.id, ...mapped };
   }
+}
+
+function latestOptions(request: WidgetRenderRequest): LatestOptions {
+  const options = request.options;
+  if (request.id !== "latest" || !("url" in options) || !("limit" in options)) {
+    throw new UnhandledFeedWidgetError(request.id);
+  }
+  return options as LatestOptions;
 }
 
 function feedOptions(request: WidgetRenderRequest): FeedOptions {

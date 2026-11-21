@@ -4,7 +4,7 @@ import {
   type Capabilities,
   parseConfig,
 } from "@profile-bits/core";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AllGithubWidgetsSkippedError,
   EngineError,
@@ -1500,5 +1500,363 @@ plugins:
       "profile-bits/stats.svg",
       "profile-bits/stats-dark.svg",
     ]);
+  });
+});
+
+const SCHEDULE_YAML = `version: 1
+format: svg
+plugins:
+  github:
+    widgets:
+      demo: {}
+      stats: {}
+      languages: {}
+      repo:
+        repo: octocat/hello-world
+      top-repos: {}
+      contributions: {}
+  wakatime:
+    widgets:
+      coding: {}
+      editors: {}
+      projects: {}
+      os: {}
+      langs: {}
+  rss:
+    widgets:
+      feed:
+        url: https://example.com/feed.xml
+      latest:
+        url: https://example.com/latest.xml
+  http:
+    widgets:
+      json:
+        url: https://example.com/api.json
+      chips:
+        preset: shieldcn
+        types: [npm]
+        package: react
+  spotify:
+    widgets:
+      now-playing: {}
+      top: {}
+  leetcode:
+    user: leetuser
+    widgets:
+      solved: {}
+      heatmap: {}
+  chess:
+    user: hikaru
+    widgets:
+      ratings: {}
+      game: {}
+  steam:
+    user: "76561197960287930"
+    widgets:
+      player: {}
+      recent: {}
+`;
+
+describe("runEngine shipped widget schedule", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("schedules every widget present on the parsed config", async () => {
+    vi.stubEnv("SPOTIFY_CLIENT_ID", "spot-client");
+    vi.stubEnv("SPOTIFY_CLIENT_SECRET", "spot-secret");
+    const seen: string[] = [];
+    await runEngine(
+      {
+        inputs: inputs({
+          wakatime_token: "waka-token",
+          spotify_token: "refresh-token",
+          steam_token: "steam-key",
+        }),
+        yaml: SCHEDULE_YAML,
+      },
+      {
+        probeCapabilities: () => PUBLIC_CAPABILITIES,
+        renderWidget: (request) => {
+          seen.push(request.id);
+          return {
+            id: request.id,
+            outcome: "render",
+            files: [{ path: `${request.id}.svg`, contents: "<svg />" }],
+          };
+        },
+      },
+    );
+
+    expect(seen).toEqual([
+      "demo",
+      "stats",
+      "languages",
+      "repo",
+      "top-repos",
+      "contributions",
+      "coding",
+      "editors",
+      "projects",
+      "os",
+      "langs",
+      "feed",
+      "latest",
+      "json",
+      "chips",
+      "now-playing",
+      "top",
+      "solved",
+      "heatmap",
+      "ratings",
+      "game",
+      "player",
+      "recent",
+    ]);
+  });
+
+  it("keeps github defaults at stats and languages", async () => {
+    const seen: string[] = [];
+    await runEngine(
+      {
+        inputs: inputs(),
+        yaml: `version: 1
+plugins:
+  github: {}
+`,
+      },
+      {
+        renderWidget: (request) => {
+          seen.push(request.id);
+          return { id: request.id, outcome: "render" };
+        },
+      },
+    );
+    expect(seen).toEqual(["stats", "languages"]);
+  });
+
+  it("does not auto-enable top-repos, contributions, or repo", async () => {
+    const seen: string[] = [];
+    await runEngine(
+      {
+        inputs: inputs(),
+        yaml: `version: 1
+plugins:
+  github:
+    widgets:
+      top-repos: {}
+      contributions: {}
+`,
+      },
+      {
+        renderWidget: (request) => {
+          seen.push(request.id);
+          return { id: request.id, outcome: "render" };
+        },
+      },
+    );
+    expect(seen).toEqual(["top-repos", "contributions"]);
+  });
+
+  it("does not fail the job when one widget fails and another renders", async () => {
+    const result = await runEngine(
+      {
+        inputs: inputs({ allow_skipped: false }),
+        yaml: `version: 1
+plugins:
+  github:
+    widgets:
+      stats: {}
+      languages: {}
+`,
+      },
+      {
+        renderWidget: renderById({
+          stats: ({ id }) => ({
+            id,
+            outcome: "render",
+            files: [{ path: "stats.svg", contents: "<svg />" }],
+          }),
+          languages: ({ id }) => ({ id, outcome: "fail_widget" }),
+        }),
+      },
+    );
+    expect(result.files).toEqual(["profile-bits/stats.svg"]);
+  });
+
+  it("still fails the job when the only github widget is fail_widget", async () => {
+    await expect(
+      runEngine(
+        {
+          inputs: inputs({ allow_skipped: true }),
+          yaml: `version: 1
+plugins:
+  github:
+    widgets:
+      stats: {}
+`,
+        },
+        {
+          renderWidget: ({ id }) => ({ id, outcome: "fail_widget" }),
+        },
+      ),
+    ).rejects.toMatchObject({
+      decision: "fail_widget",
+      message: "widget stats failed",
+    });
+  });
+
+  it("fails the job before fetch when spotify credentials are missing", async () => {
+    const renderWidget = vi.fn();
+    await expect(
+      runEngine(
+        {
+          inputs: inputs({ spotify_token: "  " }),
+          yaml: `version: 1
+plugins:
+  spotify: {}
+`,
+        },
+        { renderWidget },
+      ),
+    ).rejects.toMatchObject({ decision: "fail_job" });
+    expect(renderWidget).not.toHaveBeenCalled();
+  });
+
+  it("fails the job before fetch when spotify client credentials are missing", async () => {
+    const renderWidget = vi.fn();
+    await expect(
+      runEngine(
+        {
+          inputs: inputs({ spotify_token: "refresh-token" }),
+          yaml: `version: 1
+plugins:
+  spotify: {}
+`,
+        },
+        { renderWidget },
+      ),
+    ).rejects.toMatchObject({ decision: "fail_job" });
+    expect(renderWidget).not.toHaveBeenCalled();
+  });
+
+  it("does not require spotify credentials when the pack is off", async () => {
+    await expect(
+      runEngine(loaded({ spotify_token: "" }), {
+        renderWidget: ({ id }) => ({ id, outcome: "render" }),
+      }),
+    ).resolves.toMatchObject({ did_commit: false });
+  });
+
+  it("fails the job before fetch when the steam token is missing", async () => {
+    const renderWidget = vi.fn();
+    await expect(
+      runEngine(
+        {
+          inputs: inputs({ steam_token: "" }),
+          yaml: `version: 1
+plugins:
+  steam: {}
+`,
+        },
+        { renderWidget },
+      ),
+    ).rejects.toMatchObject({ decision: "fail_job" });
+    expect(renderWidget).not.toHaveBeenCalled();
+  });
+
+  it("reads steam_token from token_env when the Action input is unset", async () => {
+    vi.stubEnv("STEAM_WEB_API_KEY", "from-env");
+    const seen: string[] = [];
+    await runEngine(
+      {
+        inputs: inputs(),
+        yaml: `version: 1
+plugins:
+  steam:
+    token_env: STEAM_WEB_API_KEY
+`,
+      },
+      {
+        renderWidget: (request) => {
+          seen.push(request.id);
+          return { id: request.id, outcome: "render" };
+        },
+      },
+    );
+    expect(seen).toEqual(["player"]);
+  });
+
+  it("does not require a steam token when the pack is off", async () => {
+    await expect(
+      runEngine(loaded({ steam_token: "   " }), {
+        renderWidget: ({ id }) => ({ id, outcome: "render" }),
+      }),
+    ).resolves.toMatchObject({ did_commit: false });
+  });
+});
+
+describe("runEngine catalog packs", () => {
+  it("fails the job when hackernews alone fails and allow_skipped is false", async () => {
+    const seen: string[] = [];
+    await expect(
+      runEngine(
+        {
+          inputs: inputs({ allow_skipped: false }),
+          yaml: `version: 1
+plugins:
+  hackernews:
+    user: pg
+    widgets:
+      hn-karma: {}
+`,
+        },
+        {
+          renderWidget: ({ id }) => {
+            seen.push(id);
+            return { id, outcome: "fail_widget" };
+          },
+        },
+      ),
+    ).rejects.toMatchObject({
+      name: "EngineError",
+      decision: "fail_job",
+      message: expect.stringContaining("allow_skipped"),
+    });
+    expect(seen).toEqual(["hn-karma"]);
+  });
+
+  it("keeps rendered github stats when hackernews fails", async () => {
+    const seen: string[] = [];
+    const result = await runEngine(
+      {
+        inputs: inputs({ allow_skipped: false }),
+        yaml: `version: 1
+plugins:
+  github:
+    widgets:
+      stats: {}
+  hackernews:
+    user: pg
+    widgets:
+      hn-karma: {}
+`,
+      },
+      {
+        renderWidget: (request) => {
+          seen.push(request.id);
+          if (request.id === "hn-karma") {
+            return { id: request.id, outcome: "fail_widget" };
+          }
+          return {
+            id: request.id,
+            outcome: "render",
+            files: [{ path: `${request.id}.svg`, contents: "<svg />" }],
+          };
+        },
+      },
+    );
+    expect(seen).toEqual(["hn-karma", "stats"]);
+    expect(result.files).toEqual(["profile-bits/stats.svg"]);
   });
 });

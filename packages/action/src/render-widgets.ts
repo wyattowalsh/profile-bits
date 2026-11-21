@@ -9,8 +9,14 @@ export function composeRenderWidgets(adapters: {
     if (request.id === "json" || request.id === "chips") {
       return adapters.json(request);
     }
-    if (request.id === "feed" && adapters.feed !== undefined) {
+    if (
+      (request.id === "feed" || request.id === "latest") &&
+      adapters.feed !== undefined
+    ) {
       return adapters.feed(request);
+    }
+    if (request.id === "latest") {
+      throw new EngineError("rss render adapter is not injected", "fail_run");
     }
     const github = adapters.github;
     if (github === undefined) {

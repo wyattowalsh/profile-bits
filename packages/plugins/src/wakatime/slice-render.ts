@@ -2,6 +2,7 @@ import type { WakatimeStatsData } from "@profile-bits/integrations";
 import {
   assertTakumiTree,
   fromJsx,
+  type Node,
   renderSvg,
   type WidgetTheme,
 } from "@profile-bits/renderer";
@@ -9,12 +10,14 @@ import { createElement } from "react";
 import { toSliceViewModel, type WakatimeSliceWidgetId } from "./slice.js";
 import { SliceWidget } from "./slice-widget.js";
 
-export async function renderSliceSvg(input: {
+type SliceCardInput = {
   id: WakatimeSliceWidgetId;
   payload: WakatimeStatsData;
   limit?: number;
   theme?: WidgetTheme;
-}): Promise<string> {
+};
+
+export async function buildSliceCard(input: SliceCardInput): Promise<Node> {
   const model = toSliceViewModel(input.payload, input.id, input.limit);
   const props = {
     title: model.title,
@@ -25,5 +28,9 @@ export async function renderSliceSvg(input: {
   };
   const node = await fromJsx(createElement(SliceWidget, props));
   assertTakumiTree(node);
-  return renderSvg(node);
+  return node;
+}
+
+export async function renderSliceSvg(input: SliceCardInput): Promise<string> {
+  return renderSvg(await buildSliceCard(input));
 }

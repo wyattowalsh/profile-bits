@@ -270,6 +270,16 @@ describe("Wave 3 FIRST_PARTY catalog", () => {
       "leetcode",
       "chess",
       "steam",
+      "hackernews",
+      "codewars",
+      "lobsters",
+      "crates",
+      "reddit",
+      "npm",
+      "pypi",
+      "bluesky",
+      "devto",
+      "codeforces",
     ]);
     expect([...FIRST_PARTY_INTEGRATION_IDS]).toEqual([
       "static",
@@ -282,6 +292,16 @@ describe("Wave 3 FIRST_PARTY catalog", () => {
       "chesscom",
       "lichess",
       "steam",
+      "hackernews",
+      "codewars",
+      "lobsters",
+      "crates",
+      "reddit",
+      "npm",
+      "pypi",
+      "bluesky",
+      "devto",
+      "codeforces",
     ]);
     expect([...FIRST_PARTY_INTEGRATION_IDS]).not.toContain("chess");
     expect([...FIRST_PARTY_WIDGET_IDS]).toEqual(
@@ -372,6 +392,16 @@ describe("Wave 3 FIRST_PARTY catalog", () => {
       "leetcode",
       "chess",
       "steam",
+      "hackernews",
+      "codewars",
+      "lobsters",
+      "crates",
+      "reddit",
+      "npm",
+      "pypi",
+      "bluesky",
+      "devto",
+      "codeforces",
     ]);
     expect(Object.keys(GithubWidgetsConfigSchema.shape)).toEqual(
       expect.arrayContaining(["top-repos", "contributions"]),

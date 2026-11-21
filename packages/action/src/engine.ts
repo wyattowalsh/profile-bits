@@ -5,6 +5,7 @@ import {
   type ChipsOptions,
   type CodingOptions,
   type Config,
+  type ContributionsOptions,
   type DemoOptions,
   decideActionToken,
   decideAllGithubWidgetsSkipped,
@@ -13,22 +14,41 @@ import {
   decideHttpOnlyRunFailed,
   decideIncludePrivate,
   decideWakatimeToken,
+  type EditorsOptions,
   type FeedOptions,
+  type GameOptions,
   type GithubWidgetOutcome,
+  type HeatmapOptions,
   type JsonOptions,
+  type LangsOptions,
   type LanguagesOptions,
+  type LatestOptions,
+  type NowPlayingOptions,
+  type OsOptions,
+  type PlayerOptions,
+  type ProjectsOptions,
   parseConfig,
+  type RatingsOptions,
+  type RecentOptions,
   type RepoOptions,
   type SkipFailOutcome,
+  type SolvedOptions,
   type StatsOptions,
   type ThemeMember,
   type TokenClass,
+  type TopOptions,
+  type TopReposOptions,
   themeMembersFor,
   usesGithubIntegration,
-  usesHttpIntegration,
   type WidgetId,
   widgetOutputFlags,
 } from "@profile-bits/core";
+import {
+  decideSpotifyToken,
+  readSpotifyClientId,
+  readSpotifyClientSecret,
+} from "../../integrations/src/spotify/index.ts";
+import { isSteamTokenMissing } from "../../integrations/src/steam/auth.ts";
 import {
   type ActionRunOutputs,
   createNoopOutputPorts,
@@ -36,6 +56,11 @@ import {
   type WidgetBlob,
   widgetCommitMessage,
 } from "./output.ts";
+import { tokenFromActionOrEnv } from "./packs/http.ts";
+import {
+  catalogEnabledWidgets,
+  catalogPackRunFailure,
+} from "./packs/register.ts";
 import {
   underWidgetOutputDir,
   validateWidgetPaths,
@@ -83,15 +108,59 @@ export class GistOutputError extends EngineError {
   }
 }
 
+type CatalogPackWidgetId =
+  | "hn-karma"
+  | "hn-stories"
+  | "codewars-honor"
+  | "codewars-kata"
+  | "lobsters-karma"
+  | "lobsters-stories"
+  | "crates-downloads"
+  | "crates-crate"
+  | "reddit-karma"
+  | "reddit-posts"
+  | "npm-downloads"
+  | "npm-package"
+  | "pypi-downloads"
+  | "pypi-project"
+  | "bsky-profile"
+  | "bsky-posts"
+  | "devto-articles"
+  | "devto-reactions"
+  | "codeforces-rating"
+  | "codeforces-contests";
+
 export type EnabledWidget =
   | { id: "demo"; options: DemoOptions }
   | { id: "stats"; options: StatsOptions }
   | { id: "languages"; options: LanguagesOptions }
   | { id: "repo"; options: RepoOptions }
+  | { id: "top-repos"; options: TopReposOptions }
+  | { id: "contributions"; options: ContributionsOptions }
   | { id: "coding"; options: CodingOptions }
+  | { id: "editors"; options: EditorsOptions }
+  | { id: "projects"; options: ProjectsOptions }
+  | { id: "os"; options: OsOptions }
+  | { id: "langs"; options: LangsOptions }
   | { id: "feed"; options: FeedOptions }
+  | { id: "latest"; options: LatestOptions }
   | { id: "json"; options: JsonOptions }
-  | { id: "chips"; options: ChipsOptions };
+  | { id: "chips"; options: ChipsOptions }
+  | { id: "now-playing"; options: NowPlayingOptions }
+  | { id: "top"; options: TopOptions }
+  | { id: "solved"; options: SolvedOptions }
+  | { id: "heatmap"; options: HeatmapOptions }
+  | { id: "ratings"; options: RatingsOptions }
+  | { id: "game"; options: GameOptions }
+  | { id: "player"; options: PlayerOptions }
+  | { id: "recent"; options: RecentOptions }
+  | {
+      id: CatalogPackWidgetId;
+      options: {
+        filename?: string;
+        animate?: boolean;
+      };
+    };
 
 export type CapabilityProbeContext = {
   inputs: ActionInputs;
@@ -176,6 +245,33 @@ export async function runEngine(
       "fail_job",
     );
   }
+  if (
+    decideSpotifyToken({
+      token: tokenFromActionOrEnv(
+        inputs.spotify_token,
+        config.plugins.spotify?.token_env,
+      ),
+      clientId: readSpotifyClientId(),
+      clientSecret: readSpotifyClientSecret(),
+      packEnabled: config.plugins.spotify !== undefined,
+    }) === "fail_job"
+  ) {
+    throw new EngineError(
+      'spotify credentials are missing: empty, "", or whitespace spotify_token, SPOTIFY_CLIENT_ID, or SPOTIFY_CLIENT_SECRET fails the job when plugins.spotify is on',
+      "fail_job",
+    );
+  }
+  if (
+    config.plugins.steam !== undefined &&
+    isSteamTokenMissing(
+      tokenFromActionOrEnv(inputs.steam_token, config.plugins.steam.token_env),
+    )
+  ) {
+    throw new EngineError(
+      'steam_token is missing: empty, "", or whitespace fails the job when plugins.steam is on',
+      "fail_job",
+    );
+  }
   const capabilities = await Promise.resolve(
     deps.probeCapabilities?.({ inputs, config }) ?? PUBLIC_CAPABILITIES,
   );
@@ -190,6 +286,7 @@ export async function runEngine(
   const skipped: string[] = [];
   const pendingWrites: WidgetBlob[] = [];
   let dataChanged = false;
+  let renderedAny = false;
   let failedWidget: WidgetId | undefined;
 
   for (const widget of enabled) {
@@ -276,6 +373,9 @@ export async function runEngine(
       }
       continue;
     }
+    if (outcome === "render") {
+      renderedAny = true;
+    }
 
     const flags = widgetOutputFlags(outcome);
     if (!flags.write) {
@@ -307,8 +407,16 @@ export async function runEngine(
       "fail_job",
     );
   }
-  if (failedWidget !== undefined) {
+  if (failedWidget !== undefined && !renderedAny) {
     throw new EngineError(`widget ${failedWidget} failed`, "fail_widget");
+  }
+  const catalogFailure = catalogPackRunFailure({
+    outcomes,
+    renderedAny,
+    allowSkipped: inputs.allow_skipped,
+  });
+  if (catalogFailure !== undefined) {
+    throw new EngineError(catalogFailure, "fail_job");
   }
 
   try {
@@ -380,7 +488,7 @@ function resolveConfig(loaded: RunEngineInput): Config {
 }
 
 function enabledWidgets(config: Config): EnabledWidget[] {
-  const enabled: EnabledWidget[] = [];
+  const enabled: EnabledWidget[] = [...catalogEnabledWidgets(config)];
   const widgets = config.plugins.github?.widgets;
   if (widgets !== undefined) {
     if (widgets.demo !== undefined) {
@@ -395,14 +503,36 @@ function enabledWidgets(config: Config): EnabledWidget[] {
     if (widgets.repo !== undefined) {
       enabled.push({ id: "repo", options: widgets.repo });
     }
+    if (widgets["top-repos"] !== undefined) {
+      enabled.push({ id: "top-repos", options: widgets["top-repos"] });
+    }
+    if (widgets.contributions !== undefined) {
+      enabled.push({ id: "contributions", options: widgets.contributions });
+    }
   }
-  const coding = config.plugins.wakatime?.widgets?.coding;
-  if (coding !== undefined) {
-    enabled.push({ id: "coding", options: coding });
+  const wakatime = config.plugins.wakatime?.widgets;
+  if (wakatime?.coding !== undefined) {
+    enabled.push({ id: "coding", options: wakatime.coding });
+  }
+  if (wakatime?.editors !== undefined) {
+    enabled.push({ id: "editors", options: wakatime.editors });
+  }
+  if (wakatime?.projects !== undefined) {
+    enabled.push({ id: "projects", options: wakatime.projects });
+  }
+  if (wakatime?.os !== undefined) {
+    enabled.push({ id: "os", options: wakatime.os });
+  }
+  if (wakatime?.langs !== undefined) {
+    enabled.push({ id: "langs", options: wakatime.langs });
   }
   const feed = config.plugins.rss?.widgets.feed;
   if (feed !== undefined) {
     enabled.push({ id: "feed", options: feed });
+  }
+  const latest = config.plugins.rss?.widgets.latest;
+  if (latest !== undefined) {
+    enabled.push({ id: "latest", options: latest });
   }
   const json = config.plugins.http?.widgets?.json;
   if (json !== undefined) {
@@ -412,6 +542,34 @@ function enabledWidgets(config: Config): EnabledWidget[] {
   if (chips !== undefined) {
     enabled.push({ id: "chips", options: chips });
   }
+  const spotify = config.plugins.spotify?.widgets;
+  if (spotify?.["now-playing"] !== undefined) {
+    enabled.push({ id: "now-playing", options: spotify["now-playing"] });
+  }
+  if (spotify?.top !== undefined) {
+    enabled.push({ id: "top", options: spotify.top });
+  }
+  const leetcode = config.plugins.leetcode?.widgets;
+  if (leetcode?.solved !== undefined) {
+    enabled.push({ id: "solved", options: leetcode.solved });
+  }
+  if (leetcode?.heatmap !== undefined) {
+    enabled.push({ id: "heatmap", options: leetcode.heatmap });
+  }
+  const chess = config.plugins.chess?.widgets;
+  if (chess?.ratings !== undefined) {
+    enabled.push({ id: "ratings", options: chess.ratings });
+  }
+  if (chess?.game !== undefined) {
+    enabled.push({ id: "game", options: chess.game });
+  }
+  const steam = config.plugins.steam?.widgets;
+  if (steam?.player !== undefined) {
+    enabled.push({ id: "player", options: steam.player });
+  }
+  if (steam?.recent !== undefined) {
+    enabled.push({ id: "recent", options: steam.recent });
+  }
   return enabled;
 }
 
@@ -419,19 +577,13 @@ function preflightWidget(
   widget: EnabledWidget,
   capabilities: Capabilities,
 ): SkipFailOutcome {
-  if (
-    usesHttpIntegration(widget.id) ||
-    widget.id === "feed" ||
-    widget.id === "demo" ||
-    widget.id === "repo" ||
-    widget.id === "coding"
-  ) {
-    return "render";
+  if (widget.id === "stats" || widget.id === "languages") {
+    return decideIncludePrivate({
+      includePrivate: widget.options.include_private,
+      canPrivate: capabilities.canPrivate,
+    });
   }
-  return decideIncludePrivate({
-    includePrivate: widget.options.include_private,
-    canPrivate: capabilities.canPrivate,
-  });
+  return "render";
 }
 
 function recordSkipOrFail(

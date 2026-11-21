@@ -1,7 +1,6 @@
 import type { RssClient } from "@profile-bits/integrations";
 import {
-  assertTakumiTree,
-  fromJsx,
+  fromJsxResult,
   renderSvg,
   type WidgetTheme,
 } from "@profile-bits/renderer";
@@ -11,21 +10,25 @@ import { LatestWidget } from "./widget.js";
 
 export type RssLatestClient = RssClient;
 
-export async function renderLatestSvg(input: {
+export function buildLatestCard(input: {
   items: LatestReaderSource;
   limit: number;
   theme?: WidgetTheme;
   timezone?: string;
-}): Promise<string> {
-  const node = await fromJsx(
+}) {
+  return fromJsxResult(
     createElement(LatestWidget, {
       items: sliceLatestItems(input.items, input.limit),
       ...(input.theme !== undefined ? { theme: input.theme } : {}),
       ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
     }),
   );
-  assertTakumiTree(node);
-  return renderSvg(node);
+}
+
+export async function renderLatestSvg(
+  input: Parameters<typeof buildLatestCard>[0],
+): Promise<string> {
+  return renderSvg((await buildLatestCard(input)).node);
 }
 
 /** Consume a cached rss dump. The widget performs no HTTP. */

@@ -15,21 +15,20 @@ import {
   WakatimeClientError,
   WakatimeStatsEnvelopeSchema,
 } from "@profile-bits/integrations";
-import { renderCodingSvg, toCodingViewModel } from "@profile-bits/plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { WidgetRenderRequest } from "./engine.ts";
+import { buildCodingCard } from "../../plugins/src/wakatime/widgets/coding/render.ts";
+import { toCodingViewModel } from "../../plugins/src/wakatime/widgets/coding/view-model.ts";
+import {
+  runEngine,
+  type WidgetRenderRequest,
+  type WriteWidgetFiles,
+} from "./engine.ts";
 import {
   createWakatimeRenderWidget,
   UnhandledWakatimeWidgetError,
 } from "./render-wakatime.ts";
 
-vi.mock("@profile-bits/plugins", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@profile-bits/plugins")>();
-  return {
-    ...actual,
-    renderCodingSvg: vi.fn(actual.renderCodingSvg),
-  };
-});
+vi.mock("../../plugins/src/wakatime/widgets/coding/render.ts", { spy: true });
 
 const TOKEN = "ghs_test_token";
 
@@ -93,6 +92,13 @@ function assertCardSvg(svg: string): void {
   expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
 }
 
+function rasterBytes(contents: string | Uint8Array | undefined): Buffer {
+  if (typeof contents === "string" || contents === undefined) {
+    throw new Error("expected binary card contents");
+  }
+  return Buffer.from(contents);
+}
+
 const WAKATIME_FAIL_WIDGET_LINE = "wakatime coding fail_widget";
 
 function capturedWrites(spy: {
@@ -103,7 +109,7 @@ function capturedWrites(spy: {
 
 describe("createWakatimeRenderWidget", () => {
   afterEach(() => {
-    vi.mocked(renderCodingSvg).mockClear();
+    vi.mocked(buildCodingCard).mockClear();
     vi.unstubAllEnvs();
   });
 
@@ -129,7 +135,7 @@ describe("createWakatimeRenderWidget", () => {
       limit: 8,
     });
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(vi.mocked(renderCodingSvg)).toHaveBeenCalledOnce();
+    expect(vi.mocked(buildCodingCard)).toHaveBeenCalledOnce();
     fetchSpy.mockRestore();
   });
 
@@ -154,7 +160,7 @@ describe("createWakatimeRenderWidget", () => {
     const contents = String(result.files?.[0]?.contents);
     assertCardSvg(contents);
     expect(contents).not.toMatch(/<text[\s>]/i);
-    expect(vi.mocked(renderCodingSvg)).toHaveBeenCalledWith(
+    expect(vi.mocked(buildCodingCard)).toHaveBeenCalledWith(
       expect.objectContaining({
         payload,
         include: ["languages", "editors"],
@@ -163,6 +169,120 @@ describe("createWakatimeRenderWidget", () => {
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it.each(["coding", "editors", "projects", "os", "langs"] as const)(
+    "encodes %s as PNG with the configured filename",
+    async (id) => {
+      const payload = WakatimeStatsEnvelopeSchema.parse(
+        loadFixture("last_7_days.json"),
+      ).data;
+      const fetchStats = vi.fn<WakatimeClient["fetchStats"]>(
+        async () => payload,
+      );
+      const render = createWakatimeRenderWidget({
+        client: fakeClient(fetchStats),
+      });
+      const config = parseConfig({
+        yaml: `version: 1
+format: png
+plugins:
+  wakatime:
+    widgets:
+      ${id}: { filename: custom-card }
+`,
+      });
+      const options = config.plugins.wakatime?.widgets?.[id];
+      if (options === undefined)
+        throw new Error(`expected ${id} widget options`);
+
+      const result = await render({ ...codingRequest(), id, options, config });
+
+      expect(result.outcome).toBe("render");
+      expect(result.files?.[0]?.path).toBe("custom-card.png");
+      const bytes = rasterBytes(result.files?.[0]?.contents);
+      expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      expect(bytes.readUInt32BE(16)).toBe(480);
+      expect(bytes.readUInt32BE(20)).toBe(160);
+      expect(fetchStats).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("uses `.png` for APNG output", async () => {
+    const render = createWakatimeRenderWidget({
+      client: fakeClient(async () => payloadFromFixture("last_7_days.json")),
+    });
+    const request = codingRequest();
+    const result = await render({
+      ...request,
+      config: { ...request.config, format: "apng" },
+    });
+    expect(result.outcome).toBe("render");
+    const file = result.files?.[0];
+    expect(file?.path).toBe("wakatime.png");
+    expect(rasterBytes(file?.contents).includes("acTL")).toBe(true);
+  });
+
+  it("honors an explicit still WebP override on an animated card", async () => {
+    const render = createWakatimeRenderWidget({
+      client: fakeClient(async () => payloadFromFixture("last_7_days.json")),
+    });
+    const request = codingRequest();
+    const config = {
+      ...request.config,
+      format: "webp" as const,
+      animated: true,
+    };
+    for (const animated of [undefined, false]) {
+      const inputs = { ...request.inputs, animated };
+      const result = await render({ ...request, config, inputs });
+      expect(result.outcome).toBe("render");
+      const file = result.files?.[0];
+      expect(file?.path).toBe("wakatime.webp");
+      const bytes = rasterBytes(file?.contents);
+      expect(bytes.toString("ascii", 8, 12)).toBe("WEBP");
+      expect(bytes.includes("ANIM")).toBe(animated !== false);
+    }
+  });
+
+  it("writes distinct PNG files for both members of the configured theme pair", async () => {
+    const request = codingRequest();
+    const config = parseConfig({
+      yaml: `version: 1
+format: png
+theme: catppuccin-mocha
+output_pair: true
+plugins:
+  wakatime:
+    widgets:
+      coding: { filename: paired-card }
+`,
+    });
+    const inputs = { ...request.inputs, wakatime_token: "fixture-only" };
+    const renderWidget = createWakatimeRenderWidget({
+      client: fakeClient(async () => payloadFromFixture("last_7_days.json")),
+    });
+    const writeFiles = vi.fn<WriteWidgetFiles>((files) =>
+      files.map((file) => file.path),
+    );
+
+    const result = await runEngine(
+      { config, inputs },
+      { renderWidget, writeFiles },
+    );
+
+    expect(result.files).toEqual([
+      "profile-bits/paired-card.png",
+      "profile-bits/paired-card-dark.png",
+    ]);
+    expect(writeFiles).toHaveBeenCalledOnce();
+    const pair = writeFiles.mock.calls[0]?.[0] ?? [];
+    expect(pair).toHaveLength(2);
+    const encodings = pair.map(({ contents }) => rasterBytes(contents));
+    for (const bytes of encodings) {
+      expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    }
+    expect(encodings[0]).not.toEqual(encodings[1]);
   });
 
   it("maps 404 WakatimeClientError fail_widget to no files", async () => {
@@ -187,7 +307,7 @@ describe("createWakatimeRenderWidget", () => {
     expect(JSON.stringify(result)).not.toContain(TOKEN);
     expect(logged).toBe(`${WAKATIME_FAIL_WIDGET_LINE}\n`);
     expect(logged).not.toContain("code=");
-    expect(vi.mocked(renderCodingSvg)).not.toHaveBeenCalled();
+    expect(vi.mocked(buildCodingCard)).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     stderr.mockRestore();
     fetchSpy.mockRestore();
@@ -227,7 +347,7 @@ describe("createWakatimeRenderWidget", () => {
     expect(stderrLog).toContain(`${WAKATIME_FAIL_WIDGET_LINE}\n`);
     expect(haystack).not.toContain(TOKEN);
     expect(haystack).not.toContain("code=");
-    expect(vi.mocked(renderCodingSvg)).not.toHaveBeenCalled();
+    expect(vi.mocked(buildCodingCard)).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     stdout.mockRestore();
     stderr.mockRestore();
@@ -260,7 +380,7 @@ describe("createWakatimeRenderWidget", () => {
     expect(haystack).not.toContain("::warning::");
     expect(haystack).not.toContain("::error::");
     expect(haystack).not.toContain(TOKEN);
-    expect(vi.mocked(renderCodingSvg)).not.toHaveBeenCalled();
+    expect(vi.mocked(buildCodingCard)).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     stdout.mockRestore();
     stderr.mockRestore();
@@ -286,7 +406,7 @@ describe("createWakatimeRenderWidget", () => {
     expect(result.files).toBeUndefined();
     expect(result).not.toHaveProperty("code");
     expect(JSON.stringify(result)).not.toContain(TOKEN);
-    expect(vi.mocked(renderCodingSvg)).not.toHaveBeenCalled();
+    expect(vi.mocked(buildCodingCard)).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
@@ -306,7 +426,7 @@ describe("createWakatimeRenderWidget", () => {
     expect(result.files).toBeUndefined();
     expect(result).not.toHaveProperty("code");
     expect(JSON.stringify(result)).not.toContain(TOKEN);
-    expect(vi.mocked(renderCodingSvg)).not.toHaveBeenCalled();
+    expect(vi.mocked(buildCodingCard)).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
@@ -322,7 +442,51 @@ describe("createWakatimeRenderWidget", () => {
     });
 
     await expect(render(codingRequest())).rejects.toBe(boom);
-    expect(vi.mocked(renderCodingSvg)).not.toHaveBeenCalled();
+    expect(vi.mocked(buildCodingCard)).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("renders editors from the shared wakatime client", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const payload = payloadFromFixture("last_7_days.json");
+    const fetchStats = vi.fn<WakatimeClient["fetchStats"]>(async () => payload);
+    const render = createWakatimeRenderWidget({
+      client: fakeClient(fetchStats),
+    });
+    const config = parseConfig({
+      yaml: `version: 1
+format: svg
+plugins:
+  wakatime:
+    widgets:
+      editors: {}
+`,
+    });
+    const options = config.plugins.wakatime?.widgets?.editors;
+    if (options === undefined) {
+      throw new Error("expected editors options");
+    }
+    const base = codingRequest();
+
+    const result = await render({
+      ...base,
+      id: "editors",
+      options,
+      config,
+    });
+
+    expect(result).toMatchObject({
+      id: "editors",
+      outcome: "render",
+      files: [{ path: "editors.svg" }],
+    });
+    expect(fetchStats).toHaveBeenCalledWith({
+      range: "last_7_days",
+      include: ["editors"],
+      limit: 8,
+    });
+    expect(String(result.files?.[0]?.contents)).toMatch(/width="480"/);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
@@ -341,7 +505,7 @@ describe("createWakatimeRenderWidget", () => {
       UnhandledWakatimeWidgetError,
     );
     expect(fetchStats).not.toHaveBeenCalled();
-    expect(vi.mocked(renderCodingSvg)).not.toHaveBeenCalled();
+    expect(vi.mocked(buildCodingCard)).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

@@ -1,10 +1,20 @@
-import type { CodingOptions, SkipFailOutcome } from "@profile-bits/core";
+import type {
+  CodingIncludeToken,
+  CodingOptions,
+  EditorsOptions,
+  SkipFailOutcome,
+} from "@profile-bits/core";
 import {
   type WakatimeClient,
   WakatimeClientError,
 } from "@profile-bits/integrations";
-import { renderCodingSvg } from "@profile-bits/plugins";
-import { resolveWidgetTheme } from "@profile-bits/renderer";
+import {
+  type Node,
+  renderCard,
+  resolveWidgetTheme,
+} from "@profile-bits/renderer";
+import { buildSliceCard } from "../../plugins/src/wakatime/slice-render.ts";
+import { buildCodingCard } from "../../plugins/src/wakatime/widgets/coding/render.ts";
 import type {
   RenderWidget,
   WidgetRenderRequest,
@@ -45,10 +55,28 @@ export function createWakatimeRenderWidget(input: {
   return async (request) => renderWakatimeWidget(client, request);
 }
 
+const SLICE_INCLUDE = {
+  editors: ["editors"],
+  projects: ["projects"],
+  os: ["os"],
+  langs: ["languages"],
+} as const satisfies Record<
+  "editors" | "projects" | "os" | "langs",
+  readonly CodingIncludeToken[]
+>;
+
 async function renderWakatimeWidget(
   client: WakatimeClient,
   request: WidgetRenderRequest,
 ): Promise<WidgetRenderResult> {
+  if (
+    request.id === "editors" ||
+    request.id === "projects" ||
+    request.id === "os" ||
+    request.id === "langs"
+  ) {
+    return renderSlice(client, request);
+  }
   if (request.id !== "coding") {
     throw new UnhandledWakatimeWidgetError(request.id);
   }
@@ -59,22 +87,13 @@ async function renderWakatimeWidget(
       include: options.include,
       limit: options.limit,
     });
-    const svg = await renderCodingSvg({
+    const node = buildCodingCard({
       payload,
       include: options.include,
       limit: options.limit,
       theme: resolveWidgetTheme(request.theme),
     });
-    return {
-      id: request.id,
-      outcome: "render",
-      files: [
-        {
-          path: `${options.filename}.${request.config.format}`,
-          contents: svg,
-        },
-      ],
-    };
+    return await renderWakatimeCard(request, options, node);
   } catch (error: unknown) {
     if (
       error instanceof WakatimeClientError &&
@@ -97,12 +116,88 @@ async function renderWakatimeWidget(
   }
 }
 
+async function renderSlice(
+  client: WakatimeClient,
+  request: WidgetRenderRequest,
+): Promise<WidgetRenderResult> {
+  const id = request.id;
+  if (id !== "editors" && id !== "projects" && id !== "os" && id !== "langs") {
+    throw new UnhandledWakatimeWidgetError(id);
+  }
+  const options = sliceOptions(request);
+  try {
+    const payload = await client.fetchStats({
+      range: options.range,
+      include: SLICE_INCLUDE[id],
+      limit: options.limit,
+    });
+    const node = await buildSliceCard({
+      id,
+      payload,
+      limit: options.limit,
+      theme: resolveWidgetTheme(request.theme),
+    });
+    return await renderWakatimeCard(request, options, node);
+  } catch (error: unknown) {
+    if (
+      error instanceof WakatimeClientError &&
+      isMappedWakatimeOutcome(error.outcome)
+    ) {
+      if (error.outcome === "fail_widget") {
+        logWorkflowWarning({
+          message: `wakatime ${id} fail_widget`,
+          group: `wakatime ${id}`,
+        });
+      }
+      return { id, outcome: error.outcome };
+    }
+    const mapped = mapRenderError(error);
+    logWorkflowWarning({
+      message: `wakatime ${id} fail_widget`,
+      group: `wakatime ${id}`,
+    });
+    return { id, ...mapped };
+  }
+}
+
+async function renderWakatimeCard(
+  request: WidgetRenderRequest,
+  options: { filename: string; animate: boolean },
+  node: Node,
+): Promise<WidgetRenderResult> {
+  const animated =
+    request.inputs.animated ?? (request.config.animated || options.animate);
+  const { contents, extension } = await renderCard(
+    node,
+    request.config.format,
+    { animated },
+  );
+  return {
+    id: request.id,
+    outcome: "render",
+    files: [{ path: `${options.filename}.${extension}`, contents }],
+  };
+}
+
 function codingOptions(request: WidgetRenderRequest): CodingOptions {
   const options = request.options;
   if (!isCodingOptions(options)) {
     throw new UnhandledWakatimeWidgetError(request.id);
   }
   return options;
+}
+
+function sliceOptions(request: WidgetRenderRequest): EditorsOptions {
+  const options = request.options;
+  if (
+    !("range" in options) ||
+    !("limit" in options) ||
+    "include" in options ||
+    "url" in options
+  ) {
+    throw new UnhandledWakatimeWidgetError(request.id);
+  }
+  return options as EditorsOptions;
 }
 
 function isCodingOptions(

@@ -6,6 +6,7 @@ import {
 } from "./config.js";
 import { ConfigParseError, parseConfig } from "./parse-config.js";
 import {
+  CHESS_PACK_DEFAULT_WIDGETS,
   CHIPS_OPTION_DEFAULTS,
   CHIPS_TYPES_MAX,
   CODING_OPTION_DEFAULTS,
@@ -27,8 +28,19 @@ import {
   JSON_OPTION_DEFAULTS,
   JSON_TIMEOUT_MS_DEFAULT,
   LANGUAGES_OPTION_DEFAULTS,
+  LEETCODE_PACK_DEFAULT_WIDGETS,
+  NOW_PLAYING_ANIMATE_DEFAULT,
+  NOW_PLAYING_FILENAME_DEFAULT,
+  PLAYER_ANIMATE_DEFAULT,
+  PLAYER_FILENAME_DEFAULT,
+  RATINGS_ANIMATE_DEFAULT,
+  RATINGS_FILENAME_DEFAULT,
   REPO_OPTION_DEFAULTS,
+  SOLVED_ANIMATE_DEFAULT,
+  SOLVED_FILENAME_DEFAULT,
+  SPOTIFY_PACK_DEFAULT_WIDGETS,
   STATS_OPTION_DEFAULTS,
+  STEAM_PACK_DEFAULT_WIDGETS,
 } from "./types.js";
 
 const PLAN_DEFAULT_YAML = `version: 1
@@ -1276,5 +1288,345 @@ plugins: {}
 `,
       }),
     ).toThrow(/opposite polarity/);
+  });
+});
+
+describe("parseConfig spotify, leetcode, chess, and steam pack defaults", () => {
+  it("keeps default yaml free of those packs", () => {
+    const config = parseConfig({ yaml: DEFAULT_YAML });
+    expect(config.plugins.spotify).toBeUndefined();
+    expect(config.plugins.leetcode).toBeUndefined();
+    expect(config.plugins.chess).toBeUndefined();
+    expect(config.plugins.steam).toBeUndefined();
+    expect(config).toEqual(DEFAULT_CONFIG);
+  });
+
+  it("enables now-playing when plugins.spotify is empty", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  spotify: {}
+`,
+    });
+    expect(config.plugins.spotify?.widgets?.["now-playing"]).toEqual({
+      filename: NOW_PLAYING_FILENAME_DEFAULT,
+      animate: NOW_PLAYING_ANIMATE_DEFAULT,
+    });
+    expect(config.plugins.spotify?.widgets?.top).toBeUndefined();
+    expect(Object.keys(config.plugins.spotify?.widgets ?? {})).toEqual([
+      ...SPOTIFY_PACK_DEFAULT_WIDGETS,
+    ]);
+  });
+
+  it("enables now-playing when spotify widgets are empty", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  spotify:
+    widgets: {}
+`,
+    });
+    expect(config.plugins.spotify?.widgets?.["now-playing"]).toBeDefined();
+    expect(config.plugins.spotify?.widgets?.top).toBeUndefined();
+  });
+
+  it("does not overwrite an explicit spotify widget list", () => {
+    const listed = parseConfig({
+      yaml: `version: 1
+plugins:
+  spotify:
+    widgets:
+      top:
+        filename: spotlight
+`,
+    });
+    expect(listed.plugins.spotify?.widgets?.["now-playing"]).toBeUndefined();
+    expect(listed.plugins.spotify?.widgets?.top).toMatchObject({
+      filename: "spotlight",
+    });
+
+    const customDefault = parseConfig({
+      yaml: `version: 1
+plugins:
+  spotify:
+    widgets:
+      now-playing:
+        filename: live
+        animate: true
+`,
+    });
+    expect(customDefault.plugins.spotify?.widgets?.["now-playing"]).toEqual({
+      filename: "live",
+      animate: true,
+    });
+    expect(customDefault.plugins.spotify?.widgets?.top).toBeUndefined();
+  });
+
+  it("keeps spotify token_env when applying now-playing", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  spotify:
+    token_env: SPOTIFY_TOKEN
+`,
+    });
+    expect(config.plugins.spotify?.token_env).toBe("SPOTIFY_TOKEN");
+    expect(config.plugins.spotify?.widgets?.["now-playing"]).toBeDefined();
+    expect(config.plugins.spotify?.widgets?.top).toBeUndefined();
+  });
+
+  it("enables solved when plugins.leetcode is empty", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  leetcode: {}
+`,
+    });
+    expect(config.plugins.leetcode?.widgets?.solved).toEqual({
+      filename: SOLVED_FILENAME_DEFAULT,
+      animate: SOLVED_ANIMATE_DEFAULT,
+    });
+    expect(config.plugins.leetcode?.widgets?.heatmap).toBeUndefined();
+    expect(Object.keys(config.plugins.leetcode?.widgets ?? {})).toEqual([
+      ...LEETCODE_PACK_DEFAULT_WIDGETS,
+    ]);
+  });
+
+  it("enables solved when leetcode widgets are empty", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  leetcode:
+    widgets: {}
+`,
+    });
+    expect(config.plugins.leetcode?.widgets?.solved).toBeDefined();
+    expect(config.plugins.leetcode?.widgets?.heatmap).toBeUndefined();
+  });
+
+  it("does not overwrite an explicit leetcode widget list", () => {
+    const listed = parseConfig({
+      yaml: `version: 1
+plugins:
+  leetcode:
+    widgets:
+      heatmap:
+        filename: calendar
+`,
+    });
+    expect(listed.plugins.leetcode?.widgets?.solved).toBeUndefined();
+    expect(listed.plugins.leetcode?.widgets?.heatmap).toMatchObject({
+      filename: "calendar",
+    });
+
+    const customDefault = parseConfig({
+      yaml: `version: 1
+plugins:
+  leetcode:
+    widgets:
+      solved:
+        filename: tally
+        animate: true
+`,
+    });
+    expect(customDefault.plugins.leetcode?.widgets?.solved).toEqual({
+      filename: "tally",
+      animate: true,
+    });
+    expect(customDefault.plugins.leetcode?.widgets?.heatmap).toBeUndefined();
+  });
+
+  it("keeps leetcode user when applying solved", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  leetcode:
+    user: leetuser
+`,
+    });
+    expect(config.plugins.leetcode?.user).toBe("leetuser");
+    expect(config.plugins.leetcode?.widgets?.solved).toBeDefined();
+    expect(config.plugins.leetcode?.widgets?.heatmap).toBeUndefined();
+  });
+
+  it("enables ratings when plugins.chess is empty", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  chess: {}
+`,
+    });
+    expect(config.plugins.chess?.widgets?.ratings).toEqual({
+      filename: RATINGS_FILENAME_DEFAULT,
+      animate: RATINGS_ANIMATE_DEFAULT,
+    });
+    expect(config.plugins.chess?.widgets?.game).toBeUndefined();
+    expect(Object.keys(config.plugins.chess?.widgets ?? {})).toEqual([
+      ...CHESS_PACK_DEFAULT_WIDGETS,
+    ]);
+  });
+
+  it("enables ratings when chess widgets are empty", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  chess:
+    widgets: {}
+`,
+    });
+    expect(config.plugins.chess?.widgets?.ratings).toBeDefined();
+    expect(config.plugins.chess?.widgets?.game).toBeUndefined();
+  });
+
+  it("does not overwrite an explicit chess widget list", () => {
+    const listed = parseConfig({
+      yaml: `version: 1
+plugins:
+  chess:
+    widgets:
+      game:
+        filename: latest-game
+`,
+    });
+    expect(listed.plugins.chess?.widgets?.ratings).toBeUndefined();
+    expect(listed.plugins.chess?.widgets?.game).toMatchObject({
+      filename: "latest-game",
+    });
+
+    const customDefault = parseConfig({
+      yaml: `version: 1
+plugins:
+  chess:
+    widgets:
+      ratings:
+        filename: elo
+        animate: true
+`,
+    });
+    expect(customDefault.plugins.chess?.widgets?.ratings).toEqual({
+      filename: "elo",
+      animate: true,
+    });
+    expect(customDefault.plugins.chess?.widgets?.game).toBeUndefined();
+  });
+
+  it("keeps chess user when applying ratings", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  chess:
+    user: hikaru
+`,
+    });
+    expect(config.plugins.chess?.user).toBe("hikaru");
+    expect(config.plugins.chess?.widgets?.ratings).toBeDefined();
+    expect(config.plugins.chess?.widgets?.game).toBeUndefined();
+  });
+
+  it("enables player when plugins.steam is empty", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  steam: {}
+`,
+    });
+    expect(config.plugins.steam?.widgets?.player).toEqual({
+      filename: PLAYER_FILENAME_DEFAULT,
+      animate: PLAYER_ANIMATE_DEFAULT,
+    });
+    expect(config.plugins.steam?.widgets?.recent).toBeUndefined();
+    expect(Object.keys(config.plugins.steam?.widgets ?? {})).toEqual([
+      ...STEAM_PACK_DEFAULT_WIDGETS,
+    ]);
+  });
+
+  it("enables player when steam widgets are empty", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  steam:
+    widgets: {}
+`,
+    });
+    expect(config.plugins.steam?.widgets?.player).toBeDefined();
+    expect(config.plugins.steam?.widgets?.recent).toBeUndefined();
+  });
+
+  it("does not overwrite an explicit steam widget list", () => {
+    const listed = parseConfig({
+      yaml: `version: 1
+plugins:
+  steam:
+    widgets:
+      recent:
+        filename: lately
+`,
+    });
+    expect(listed.plugins.steam?.widgets?.player).toBeUndefined();
+    expect(listed.plugins.steam?.widgets?.recent).toMatchObject({
+      filename: "lately",
+    });
+
+    const customDefault = parseConfig({
+      yaml: `version: 1
+plugins:
+  steam:
+    widgets:
+      player:
+        filename: profile
+        animate: true
+`,
+    });
+    expect(customDefault.plugins.steam?.widgets?.player).toEqual({
+      filename: "profile",
+      animate: true,
+    });
+    expect(customDefault.plugins.steam?.widgets?.recent).toBeUndefined();
+  });
+
+  it("keeps steam token_env and user when applying player", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  steam:
+    token_env: STEAM_TOKEN
+    user: steamuser
+`,
+    });
+    expect(config.plugins.steam?.token_env).toBe("STEAM_TOKEN");
+    expect(config.plugins.steam?.user).toBe("steamuser");
+    expect(config.plugins.steam?.widgets?.player).toBeDefined();
+    expect(config.plugins.steam?.widgets?.recent).toBeUndefined();
+  });
+
+  it("leaves github defaults unchanged beside the new pack defaults", () => {
+    const config = parseConfig({
+      yaml: `version: 1
+plugins:
+  github: {}
+  spotify: {}
+  leetcode: {}
+  chess: {}
+  steam: {}
+`,
+    });
+    expect(config.plugins.github?.widgets?.stats).toEqual(
+      STATS_OPTION_DEFAULTS,
+    );
+    expect(config.plugins.github?.widgets?.languages).toEqual(
+      LANGUAGES_OPTION_DEFAULTS,
+    );
+    expect(config.plugins.github?.widgets?.demo).toBeUndefined();
+    expect(config.plugins.github?.widgets?.repo).toBeUndefined();
+    expect(config.plugins.github?.widgets?.["top-repos"]).toBeUndefined();
+    expect(config.plugins.github?.widgets?.contributions).toBeUndefined();
+    expect(config.plugins.spotify?.widgets?.["now-playing"]).toBeDefined();
+    expect(config.plugins.spotify?.widgets?.top).toBeUndefined();
+    expect(config.plugins.leetcode?.widgets?.solved).toBeDefined();
+    expect(config.plugins.leetcode?.widgets?.heatmap).toBeUndefined();
+    expect(config.plugins.chess?.widgets?.ratings).toBeDefined();
+    expect(config.plugins.chess?.widgets?.game).toBeUndefined();
+    expect(config.plugins.steam?.widgets?.player).toBeDefined();
+    expect(config.plugins.steam?.widgets?.recent).toBeUndefined();
   });
 });

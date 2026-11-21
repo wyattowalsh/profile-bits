@@ -1,6 +1,8 @@
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement, type ReactElement } from "react";
+import { contributionsViewModel } from "./widgets/contributions/view-model.js";
+import { ContributionsWidget } from "./widgets/contributions/widget.js";
 import { demoTextFromPayload } from "./widgets/demo/render.js";
 import { DemoWidget } from "./widgets/demo/widget.js";
 import { languagesViewModel } from "./widgets/languages/view-model.js";
@@ -13,7 +15,13 @@ import { topReposViewModel } from "./widgets/top-repos/view-model.js";
 import { TopReposWidget } from "./widgets/top-repos/widget.js";
 
 export type GithubPreviewTarget = {
-  widget?: "demo" | "stats" | "languages" | "repo" | "top-repos";
+  widget?:
+    | "demo"
+    | "stats"
+    | "languages"
+    | "repo"
+    | "top-repos"
+    | "contributions";
   theme?: WidgetTheme;
   payload?: unknown;
   options?: {
@@ -82,6 +90,16 @@ export function githubPreviewElement(input: GithubPreviewTarget): ReactElement {
     );
     return createElement(TopReposWidget, {
       items: model.items,
+      empty: model.empty,
+      theme,
+    });
+  }
+  if (input.widget === "contributions") {
+    const model = contributionsViewModel(input.payload);
+    return createElement(ContributionsWidget, {
+      login: model.login,
+      chips: model.chips,
+      weeks: model.weeks,
       empty: model.empty,
       theme,
     });

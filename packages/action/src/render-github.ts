@@ -1,19 +1,25 @@
 import type {
+  ContributionsOptions,
   DemoOptions,
   LanguagesOptions,
   RepoOptions,
   StatsOptions,
+  TopReposOptions,
 } from "@profile-bits/core";
 import type {
   GithubClient,
   GithubPayloadInput,
 } from "@profile-bits/integrations";
+import { type FromJsxResult, renderCard } from "@profile-bits/renderer";
+import { buildContributionsCard } from "../../plugins/src/github/widgets/contributions/render.js";
 import {
-  renderDemoSvg,
-  renderLanguagesSvg,
-  renderRepoSvg,
-  renderStatsSvg,
-} from "@profile-bits/plugins";
+  buildDemoCard,
+  demoTextFromPayload,
+} from "../../plugins/src/github/widgets/demo/render.js";
+import { buildLanguagesCard } from "../../plugins/src/github/widgets/languages/render.js";
+import { buildRepoCard } from "../../plugins/src/github/widgets/repo/render.js";
+import { buildStatsCard } from "../../plugins/src/github/widgets/stats/render.js";
+import { buildTopReposCard } from "../../plugins/src/github/widgets/top-repos/render.js";
 import type {
   RenderWidget,
   WidgetRenderRequest,
@@ -43,7 +49,7 @@ async function renderGithubWidget(
 ): Promise<WidgetRenderResult> {
   switch (request.id) {
     case "demo":
-      return renderDemo(client, request);
+      return renderGithubDemo(request);
     case "stats":
       return renderStats(client, request);
     case "languages":
@@ -51,114 +57,125 @@ async function renderGithubWidget(
       return renderLanguages(client, request);
     case "repo":
       return renderRepo(client, request);
+    case "top-repos":
+      return renderTopRepos(client, request);
+    case "contributions":
+      return renderContributions(client, request);
     default:
       throw new UnhandledGithubWidgetError(request.id);
   }
 }
 
-async function renderDemo(
-  client: GithubClient,
+export function renderGithubDemo(
   request: WidgetRenderRequest,
 ): Promise<WidgetRenderResult> {
   const options = demoOptions(request);
-  return loadAndRender(
-    client,
+  return renderWidgetCard(
     request,
-    payloadInput(request),
-    async (payload) => {
-      const copy = demoCopy(payload, options);
-      const svg = await renderDemoSvg({
-        text: copy.text,
-        subtitle: copy.subtitle,
+    { filename: "demo", animate: options.animate },
+    (animate) =>
+      buildDemoCard({
+        ...demoTextFromPayload(undefined, options),
         theme: request.theme,
-      });
-      return rendered(request, `demo.${request.config.format}`, svg);
-    },
+        animate,
+      }),
   );
 }
 
-async function renderStats(
+function renderStats(
   client: GithubClient,
   request: WidgetRenderRequest,
 ): Promise<WidgetRenderResult> {
   const options = statsOptions(request);
-  return loadAndRender(
-    client,
-    request,
-    payloadInput(request, options),
-    async (payload) => {
-      const svg = await renderStatsSvg({
-        payload,
-        options,
-        theme: request.theme,
-        canContributions: request.capabilities.canContributions,
-      });
-      return rendered(
-        request,
-        `${options.filename}.${request.config.format}`,
-        svg,
-      );
-    },
+  return renderWidgetCard(request, options, async () =>
+    buildStatsCard({
+      payload: await client.loadPayload(payloadInput(request, options)),
+      options,
+      theme: request.theme,
+      canContributions: request.capabilities.canContributions,
+    }),
   );
 }
 
-async function renderLanguages(
+function renderLanguages(
   client: GithubClient,
   request: WidgetRenderRequest,
 ): Promise<WidgetRenderResult> {
   const options = languagesOptions(request);
-  return loadAndRender(
-    client,
-    request,
-    payloadInput(request, options),
-    async (payload) => {
-      const svg = await renderLanguagesSvg({
-        payload,
-        options,
-        theme: request.theme,
-      });
-      return rendered(
-        request,
-        `${options.filename}.${request.config.format}`,
-        svg,
-      );
-    },
+  return renderWidgetCard(request, options, async () =>
+    buildLanguagesCard({
+      payload: await client.loadPayload(payloadInput(request, options)),
+      options,
+      theme: request.theme,
+    }),
   );
 }
 
-async function renderRepo(
+function renderRepo(
   client: GithubClient,
   request: WidgetRenderRequest,
 ): Promise<WidgetRenderResult> {
   const options = repoOptions(request);
-  return loadAndRender(
-    client,
-    request,
-    payloadInput(request, { repo: options.repo }),
-    async (payload) => {
-      const svg = await renderRepoSvg({
-        payload,
-        options,
-        theme: request.theme,
-      });
-      return rendered(
-        request,
-        `${options.filename}.${request.config.format}`,
-        svg,
-      );
-    },
+  return renderWidgetCard(request, options, async () =>
+    buildRepoCard({
+      payload: await client.loadPayload(
+        payloadInput(request, { repo: options.repo }),
+      ),
+      options,
+      theme: request.theme,
+    }),
   );
 }
 
-async function loadAndRender(
+function renderTopRepos(
   client: GithubClient,
   request: WidgetRenderRequest,
-  input: GithubPayloadInput,
-  render: (payload: unknown) => Promise<WidgetRenderResult>,
 ): Promise<WidgetRenderResult> {
+  const options = topReposOptions(request);
+  return renderWidgetCard(request, options, async () =>
+    buildTopReposCard({
+      payload: await client.loadPayload(payloadInput(request)),
+      options,
+      theme: request.theme,
+    }),
+  );
+}
+
+function renderContributions(
+  client: GithubClient,
+  request: WidgetRenderRequest,
+): Promise<WidgetRenderResult> {
+  const options = contributionsOptions(request);
+  return renderWidgetCard(request, options, async () =>
+    buildContributionsCard({
+      payload: await client.loadPayload(payloadInput(request)),
+      options,
+      theme: request.theme,
+    }),
+  );
+}
+
+async function renderWidgetCard(
+  request: WidgetRenderRequest,
+  options: { filename: string; animate: boolean },
+  build: (animate: boolean) => Promise<FromJsxResult>,
+): Promise<WidgetRenderResult> {
+  const format = request.config.format;
+  const animated =
+    request.inputs.animated ?? (request.config.animated || options.animate);
   try {
-    const payload = await client.loadPayload(input);
-    return await render(payload);
+    const { node, stylesheets } = await build(
+      animated && (format === "gif" || format === "apng" || format === "webp"),
+    );
+    const { contents, extension } = await renderCard(node, format, {
+      animated,
+      stylesheets,
+    });
+    return {
+      id: request.id,
+      outcome: "render",
+      files: [{ path: `${options.filename}.${extension}`, contents }],
+    };
   } catch (error: unknown) {
     const mapped = mapRenderError(error);
     logWorkflowWarning({
@@ -188,32 +205,6 @@ function payloadInput(
   };
 }
 
-function demoCopy(
-  payload: unknown,
-  options: DemoOptions,
-): { text: string; subtitle?: string } {
-  if (options.text !== "") {
-    return options.subtitle === undefined
-      ? { text: options.text }
-      : { text: options.text, subtitle: options.subtitle };
-  }
-  const record =
-    payload != null && typeof payload === "object"
-      ? (payload as Record<string, unknown>)
-      : {};
-  const demo =
-    record.demo != null && typeof record.demo === "object"
-      ? (record.demo as Record<string, unknown>)
-      : record;
-  const text =
-    typeof demo.text === "string" && demo.text !== ""
-      ? demo.text
-      : "profile-bits";
-  const subtitle =
-    typeof demo.subtitle === "string" ? demo.subtitle : options.subtitle;
-  return subtitle === undefined ? { text } : { text, subtitle };
-}
-
 function demoOptions(request: WidgetRenderRequest): DemoOptions {
   const options = request.options;
   if (!("text" in options) || "filename" in options) {
@@ -238,22 +229,38 @@ function languagesOptions(request: WidgetRenderRequest): LanguagesOptions {
   return options;
 }
 
+function topReposOptions(request: WidgetRenderRequest): TopReposOptions {
+  const options = request.options;
+  if (
+    request.id !== "top-repos" ||
+    !("limit" in options) ||
+    "min_pct" in options ||
+    "range" in options
+  ) {
+    throw new UnhandledGithubWidgetError(request.id);
+  }
+  return options as TopReposOptions;
+}
+
+function contributionsOptions(
+  request: WidgetRenderRequest,
+): ContributionsOptions {
+  const options = request.options;
+  if (
+    request.id !== "contributions" ||
+    !("filename" in options) ||
+    "limit" in options ||
+    "hide_rank" in options
+  ) {
+    throw new UnhandledGithubWidgetError(request.id);
+  }
+  return options as ContributionsOptions;
+}
+
 function repoOptions(request: WidgetRenderRequest): RepoOptions {
   const options = request.options;
   if (!("repo" in options) || "hide_rank" in options) {
     throw new UnhandledGithubWidgetError(request.id);
   }
   return options as RepoOptions;
-}
-
-function rendered(
-  request: WidgetRenderRequest,
-  path: string,
-  contents: string,
-): WidgetRenderResult {
-  return {
-    id: request.id,
-    outcome: "render",
-    files: [{ path, contents }],
-  };
 }

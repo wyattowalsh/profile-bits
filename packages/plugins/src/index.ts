@@ -14,6 +14,7 @@ export {
   githubPreviewNode,
 } from "./github/preview.js";
 export { renderDemoSvg } from "./github/widgets/demo/render.js";
+export { renderContributionsSvg } from "./github/widgets/contributions/render.js";
 export { renderLanguagesSvg } from "./github/widgets/languages/render.js";
 export { renderRepoSvg } from "./github/widgets/repo/render.js";
 export { renderStatsSvg } from "./github/widgets/stats/render.js";

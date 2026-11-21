@@ -1,6 +1,7 @@
 import {
   assertTakumiTree,
   fromJsx,
+  type Node,
   renderSvg,
   type WidgetTheme,
 } from "@profile-bits/renderer";
@@ -8,14 +9,22 @@ import { createElement } from "react";
 import { heatmapViewModel } from "./view-model.js";
 import { HeatmapWidget } from "./widget.js";
 
-export async function renderHeatmapSvg(input: {
+type HeatmapCardInput = {
   payload: unknown;
   theme?: WidgetTheme;
-}): Promise<string> {
+};
+
+export async function buildHeatmapCard(input: HeatmapCardInput): Promise<Node> {
   const model = heatmapViewModel(input.payload);
   const node = await fromJsx(
     createElement(HeatmapWidget, { ...model, theme: input.theme }),
   );
   assertTakumiTree(node);
-  return renderSvg(node);
+  return node;
+}
+
+export async function renderHeatmapSvg(
+  input: HeatmapCardInput,
+): Promise<string> {
+  return renderSvg(await buildHeatmapCard(input));
 }

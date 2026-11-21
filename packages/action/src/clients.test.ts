@@ -85,6 +85,9 @@ function fakeGithubClient(): GithubClient {
       canContributions: false,
       canGist: false,
     },
+    async probeCapabilities() {
+      return this.capabilities;
+    },
     loadPayload: async () => {
       throw new Error("github loadPayload is not used in clients tests");
     },
@@ -176,8 +179,13 @@ plugins:
 `;
 
 describe("createActionClients", () => {
+  it("keeps the demo-only pack free of GitHub client construction", () => {
+    const { clients, createGithubClient } = invoke(DEMO_ONLY_YAML);
+    expect(clients.github).toBeUndefined();
+    expect(createGithubClient).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["demo-only", DEMO_ONLY_YAML],
     ["repo-only", REPO_ONLY_YAML],
     ["stats", STATS_ONLY_YAML],
     ["languages", LANGUAGES_ONLY_YAML],
@@ -402,5 +410,117 @@ describe("createActionClients", () => {
     expect(serialized).not.toContain("variables");
     assertTokenNotLogged(GITHUB_TOKEN);
     assertTokenNotLogged(WAKATIME_TOKEN);
+  });
+});
+
+const TOP_REPOS_ONLY_YAML = `version: 1
+format: svg
+plugins:
+  github:
+    widgets:
+      top-repos: {}
+      contributions: {}
+`;
+
+describe("createActionClients elbow packs", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("constructs one github client for top-repos and contributions", () => {
+    const { clients, createGithubClient, createWakatimeClient } =
+      invoke(TOP_REPOS_ONLY_YAML);
+    expect(clients.github).toBeDefined();
+    expect(clients.wakatime).toBeUndefined();
+    expect(clients.spotify).toBeUndefined();
+    expect(clients.steam).toBeUndefined();
+    expect(clients.leetcode).toBeUndefined();
+    expect(createGithubClient).toHaveBeenCalledOnce();
+    expect(createWakatimeClient).not.toHaveBeenCalled();
+  });
+
+  it("does not construct spotify or steam clients when those packs are off", () => {
+    const createSpotifyClient = vi.fn();
+    const createSteamClient = vi.fn();
+    const createLeetcodeClient = vi.fn();
+    const loaded = loadedConfig(DEFAULT_YAML, {
+      spotify_token: "refresh",
+      steam_token: "key",
+    });
+    const clients = createActionClients(loaded, {
+      createGithubClient: () => fakeGithubClient(),
+      createWakatimeClient: () => fakeWakatimeClient(),
+      createSpotifyClient,
+      createSteamClient,
+      createLeetcodeClient,
+    });
+    expect(clients.spotify).toBeUndefined();
+    expect(clients.steam).toBeUndefined();
+    expect(clients.leetcode).toBeUndefined();
+    expect(createSpotifyClient).not.toHaveBeenCalled();
+    expect(createSteamClient).not.toHaveBeenCalled();
+    expect(createLeetcodeClient).not.toHaveBeenCalled();
+  });
+
+  it("skips the spotify client when credentials are missing and builds one when they are present", () => {
+    const yaml = `version: 1
+plugins:
+  spotify: {}
+`;
+    const createSpotifyClient = vi.fn(() => ({
+      fetchDump: async () => ({}),
+    }));
+    const missing = createActionClients(
+      loadedConfig(yaml, { spotify_token: "refresh" }),
+      {
+        createGithubClient: () => fakeGithubClient(),
+        createSpotifyClient,
+      },
+    );
+    expect(missing.spotify).toBeUndefined();
+    expect(createSpotifyClient).not.toHaveBeenCalled();
+
+    vi.stubEnv("SPOTIFY_CLIENT_ID", "spot-client");
+    vi.stubEnv("SPOTIFY_CLIENT_SECRET", "spot-secret");
+    const ready = createActionClients(
+      loadedConfig(yaml, { spotify_token: "  refresh  " }),
+      {
+        createGithubClient: () => fakeGithubClient(),
+        createSpotifyClient,
+      },
+    );
+    expect(ready.spotify).toBeDefined();
+    expect(createSpotifyClient).toHaveBeenCalledWith({
+      token: "refresh",
+      clientId: "spot-client",
+      clientSecret: "spot-secret",
+    });
+  });
+
+  it("constructs one leetcode client and one steam client when those packs are on", () => {
+    const yaml = `version: 1
+plugins:
+  leetcode:
+    user: leetuser
+  steam:
+    token_env: STEAM_WEB_API_KEY
+`;
+    vi.stubEnv("STEAM_WEB_API_KEY", "from-env");
+    const createLeetcodeClient = vi.fn(() => ({
+      fetchDump: async () => ({}),
+    }));
+    const createSteamClient = vi.fn(() => ({
+      fetchDump: async () => ({}),
+    }));
+    const clients = createActionClients(loadedConfig(yaml), {
+      createGithubClient: () => fakeGithubClient(),
+      createLeetcodeClient,
+      createSteamClient,
+    });
+    expect(createLeetcodeClient).toHaveBeenCalledOnce();
+    expect(createLeetcodeClient).toHaveBeenCalledWith({});
+    expect(createSteamClient).toHaveBeenCalledWith({ token: "from-env" });
+    expect(clients.leetcode).toBeDefined();
+    expect(clients.steam).toBeDefined();
   });
 });

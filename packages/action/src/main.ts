@@ -9,6 +9,7 @@ import {
 import {
   createHttpClient,
   createRssClient,
+  GithubClientError,
   type HttpFetch,
   type HttpLookup,
 } from "@profile-bits/integrations";
@@ -22,7 +23,10 @@ import {
   loadConfig,
 } from "./load-config.js";
 import type { ActionRunOutputs, OutputPorts } from "./output.js";
-import { publishProbeFromGithubToken } from "./publish-probe.js";
+import {
+  type PublishingCredentials,
+  selectPublishingCredentials,
+} from "./publish-probe.js";
 import { createRenderWidgetFromClients } from "./render.js";
 import { createFeedRenderWidget } from "./render-feed.js";
 import { createHttpRenderWidget } from "./render-http.js";
@@ -76,23 +80,42 @@ export async function runMain(
     logger,
   });
   const github = clients.github;
-  const probe =
-    github === undefined
-      ? publishProbeFromGithubToken(loaded.inputs.github_token)
-      : {
-          tokenClass: github.tokenClass,
-          capabilities: github.capabilities,
-        };
+  const publishing = selectPublishingCredentials(
+    loaded.inputs.github_token,
+    loaded.inputs.committer_token,
+    env.GITHUB_TOKEN,
+  );
+  const publicCapabilities = {
+    canPrivate: false,
+    canContributions: false,
+    canGist: publishing.canGist,
+  };
   const writeCwd = options.cwd ?? env.GITHUB_WORKSPACE ?? process.cwd();
-  const output = outputPortsFor(loaded, { cwd: options.cwd, env });
+  const output = outputPortsFor(loaded, { cwd: writeCwd, env }, publishing);
   const engine = await runEngine(loaded, {
     renderWidget: composeRenderWidgets({
       json: createHttpRenderWidget({ client }),
       feed: createFeedRenderWidget({ client: rssClient }),
       github: createRenderWidgetFromClients(clients),
     }),
-    probeCapabilities: () => probe.capabilities,
-    tokenClass: probe.tokenClass,
+    probeCapabilities: async () => {
+      if (github === undefined) {
+        return publicCapabilities;
+      }
+      try {
+        const dataCapabilities = await github.probeCapabilities(
+          loaded.inputs.user,
+        );
+        return { ...dataCapabilities, canGist: publishing.canGist };
+      } catch (error) {
+        // The per-widget loader reads the same failed probe and classifies it.
+        if (error instanceof GithubClientError) {
+          return publicCapabilities;
+        }
+        throw error;
+      }
+    },
+    tokenClass: publishing.tokenClass,
     writeFiles: createWriteWidgetFiles({ cwd: writeCwd }),
     ...(output === undefined ? {} : { output }),
   });
@@ -106,16 +129,22 @@ export const main = runMain;
 
 function outputPortsFor(
   loaded: LoadedActionConfig,
-  host: { cwd?: string; env: NodeJS.ProcessEnv },
+  host: { cwd: string; env: NodeJS.ProcessEnv },
+  publishing: PublishingCredentials,
 ): OutputPorts | undefined {
   const action = loaded.inputs.output_action;
   if (action === "gist") {
-    return createGistOutputPorts({ env: host.env });
+    return createGistOutputPorts({
+      env: { ...host.env, INPUT_COMMITTER_TOKEN: publishing.token },
+    });
   }
   if (action === "commit" || action === "pull-request") {
     return createGitOutputPorts({
-      ...(host.cwd === undefined ? {} : { cwd: host.cwd }),
-      env: host.env,
+      ...host,
+      token: publishing.token,
+      ...(publishing.committerToken === undefined
+        ? {}
+        : { committerToken: publishing.committerToken }),
     });
   }
   return undefined;
@@ -208,6 +237,8 @@ function actionTokenSecrets(
     env.INPUT_GITHUB_TOKEN,
     env.INPUT_COMMITTER_TOKEN,
     env.INPUT_WAKATIME_TOKEN,
+    env.INPUT_SPOTIFY_TOKEN,
+    env.INPUT_STEAM_TOKEN,
   ];
 }
 
