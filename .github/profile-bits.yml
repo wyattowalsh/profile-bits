@@ -27,4 +27,4 @@ plugins:
     widgets:
       feed:
         filename: feed
-        url: https://github.com/wyattowalsh/profile-bits/releases.atom
+        url: https://nodejs.org/en/feed/blog.xml

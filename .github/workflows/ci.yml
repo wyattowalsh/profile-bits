@@ -158,9 +158,10 @@ jobs:
               widgets:
                 feed:
                   filename: feed
-                  url: https://github.com/wyattowalsh/profile-bits/releases.atom
+                  url: https://nodejs.org/en/feed/blog.xml
           EOF
           node --import ./packages/cli/node_modules/tsx/dist/loader.mjs --experimental-strip-types --disable-warning=ExperimentalWarning packages/action/src/main.ts
+          test -s profile-bits/feed.svg
 
   live-wakatime:
     name: live wakatime
