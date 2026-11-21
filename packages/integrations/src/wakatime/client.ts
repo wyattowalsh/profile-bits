@@ -292,7 +292,7 @@ async function assertPublicResolvedAddresses(
 }
 
 function asLookupAddresses(
-  records: Awaited<ReturnType<DnsLookup>>,
+  records: LookupAddress | string | (LookupAddress | string)[],
 ): HttpLookupAddress[] {
   const list = Array.isArray(records) ? records : [records];
   const addresses: HttpLookupAddress[] = [];

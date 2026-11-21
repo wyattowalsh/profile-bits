@@ -8,7 +8,6 @@ import {
 import {
   type ChangeEvent,
   type ComponentProps,
-  type FormEvent,
   useCallback,
   useMemo,
   useState,
@@ -325,16 +324,8 @@ function FieldControl({
   }
 
   if (enumValues !== undefined && enumValues.length > 0) {
-    const isMultiple = field.type === "array";
-    const selected = isMultiple
-      ? Array.isArray(value)
-        ? value.map(String)
-        : []
-      : typeof value === "string" && enumValues.includes(value)
-        ? value
-        : (enumValues[0] ?? "");
-
-    if (isMultiple) {
+    if (field.type === "array") {
+      const selected = Array.isArray(value) ? value.map(String) : [];
       return (
         <>
           <input type="hidden" name={field.path} value={selected.join(",")} />
@@ -358,6 +349,10 @@ function FieldControl({
       );
     }
 
+    const selected =
+      typeof value === "string" && enumValues.includes(value)
+        ? value
+        : (enumValues[0] ?? "");
     return (
       <select
         id={id}
@@ -427,8 +422,8 @@ export function SchemaForm({
     [current, isControlled, onChange],
   );
 
-  const handleSubmit = useCallback(
-    (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = useCallback<NonNullable<SchemaFormProps["onSubmit"]>>(
+    (event) => {
       event.preventDefault();
       onSubmit?.(event);
     },

@@ -1,6 +1,6 @@
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
-import { createElement, type ReactElement } from "react";
+import { createElement } from "react";
 import { contributionsViewModel } from "./widgets/contributions/view-model.js";
 import { ContributionsWidget } from "./widgets/contributions/widget.js";
 import { demoTextFromPayload } from "./widgets/demo/render.js";
@@ -62,25 +62,34 @@ export type GithubPreviewTarget = {
   canContributions?: boolean;
 };
 
-export function githubPreviewElement(input: GithubPreviewTarget): ReactElement {
+export function githubPreviewElement(input: GithubPreviewTarget) {
   const theme = input.theme ?? "dark";
   if (input.widget === "stats") {
+    const { include, ...options } = input.options?.stats ?? {};
     const model = statsViewModel(
       input.payload,
-      input.options?.stats ?? {},
+      {
+        ...options,
+        ...(include === undefined ? {} : { include: [...include] }),
+      },
       input.canContributions === true,
     );
     return createElement(StatsWidget, { ...model, theme });
   }
   if (input.widget === "languages") {
-    const model = languagesViewModel(
-      input.payload,
-      input.options?.languages ?? {},
-    );
+    const { exclude, ...options } = input.options?.languages ?? {};
+    const model = languagesViewModel(input.payload, {
+      ...options,
+      ...(exclude === undefined ? {} : { exclude: [...exclude] }),
+    });
     return createElement(LanguagesWidget, { ...model, theme });
   }
   if (input.widget === "repo") {
-    const model = repoViewModel(input.payload, input.options?.repo ?? {});
+    const { include, ...options } = input.options?.repo ?? {};
+    const model = repoViewModel(input.payload, {
+      ...options,
+      ...(include === undefined ? {} : { include: [...include] }),
+    });
     return createElement(RepoWidget, { ...model, theme });
   }
   if (input.widget === "top-repos") {
