@@ -64,6 +64,18 @@ describe("program", () => {
     );
   });
 
+  it("accepts the argument separator forwarded by pnpm render", async () => {
+    const result = await parse(["render", "--", "--json", "--no-input"]);
+    expect(result.code).toBe(0);
+    expect(result.value).toMatchObject({ json: true, noInput: true });
+  });
+
+  it("keeps an option terminator inside the render arguments", async () => {
+    const result = await parse(["render", "--quiet", "--", "--json"]);
+    expect(result.code).toBe(2);
+    expect(result.value).toBeUndefined();
+  });
+
   it("maps kebab flags onto thin Action inputs", async () => {
     const result = await parse([
       "render",

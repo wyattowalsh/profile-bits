@@ -214,7 +214,12 @@ export async function parseCli(
   const env = options.env ?? process.env;
   const envContext = createCliEnvContext(env);
   const parser = createRenderParser(envContext);
-  const args = options.args ?? process.argv.slice(2);
+  const argv = options.args ?? process.argv.slice(2);
+  // pnpm forwards the separator used by the documented `pnpm render -- ...`.
+  const args =
+    argv[0] === "render" && argv[1] === "--"
+      ? [argv[0], ...argv.slice(2)]
+      : argv;
   const colors = options.colors ?? detectColors(args, env);
   return await runAsync(parser, {
     programName: options.programName ?? "profile-bits",

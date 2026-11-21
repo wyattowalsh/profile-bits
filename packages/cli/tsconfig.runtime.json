@@ -1,8 +1,10 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "jsx": "react-jsx",
     "paths": {
       "@profile-bits/core": ["../core/src/index.ts"]
     }
-  }
+  },
+  "include": ["src", "../bits/src", "../plugins/src"]
 }
