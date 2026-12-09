@@ -22,8 +22,7 @@ CI_JOBS = {
     "test",
     "docs build",
     "demo smoke",
-    "action dry-run",
-    "live http chips",
+    "offline consumer smoke",
 }
 ROOT_FILES = {
     "action.yml": "action.yml",

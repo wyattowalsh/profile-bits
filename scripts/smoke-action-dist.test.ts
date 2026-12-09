@@ -21,7 +21,8 @@ assert.equal(process.env.NODE_PATH, undefined);
 assert.equal(process.env.HOME, process.cwd());
 assert.equal(process.env.GITHUB_WORKSPACE, process.cwd());
 assert.equal(process.env.INPUT_OUTPUT_ACTION, "none");
-assert.match(fs.readFileSync(process.env.INPUT_CONFIG, "utf8"), /demo: \{\}/);
+const config = fs.readFileSync(process.env.INPUT_CONFIG, "utf8");
+assert.match(config, /demo:/);
 assert.throws(() => fs.readFileSync(path.join(__dirname, "..", "..", "../etc/passwd")), { code: "ERR_ACCESS_DENIED" });
 assert.throws(() => require("node:child_process").execFileSync(process.execPath, ["--version"]), { code: "ERR_ACCESS_DENIED" });
 
@@ -29,13 +30,21 @@ if (process.execArgv.includes("--no-addons")) {
   new WebAssembly.Module(fs.readFileSync(new URL("file://" + process.env.PROFILE_BITS_SMOKE_WASM)));
 }
 
-const png = Buffer.alloc(33);
-Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").copy(png);
-png.writeUInt32BE(WIDTH, 16);
-png.writeUInt32BE(160, 20);
 fs.mkdirSync("smoke-output");
-fs.writeFileSync("smoke-output/demo.png", png);
-fs.writeFileSync(process.env.GITHUB_OUTPUT, "files=smoke-output/demo.png\ndid_commit=false\nskipped=\n");
+if (config.includes("format: gif")) {
+  const gif = Buffer.from("474946383961e001a000800000000000ffffff2c00000000010001000002024401002c00000000010001000002024401003b", "hex");
+  fs.writeFileSync("smoke-output/demo.gif", gif);
+  fs.writeFileSync(process.env.GITHUB_OUTPUT, "files=smoke-output/demo.gif\ndid_commit=false\nskipped=\n");
+} else {
+  const png = Buffer.alloc(33);
+  Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").copy(png);
+  png.writeUInt32BE(WIDTH, 16);
+  png.writeUInt32BE(160, 20);
+  fs.writeFileSync("smoke-output/demo.png", png);
+  png[32] = 1;
+  fs.writeFileSync("smoke-output/demo-dark.png", png);
+  fs.writeFileSync(process.env.GITHUB_OUTPUT, "files=smoke-output/demo.png,smoke-output/demo-dark.png\ndid_commit=false\nskipped=\n");
+}
 `;
 
 describe("packed Action runtime smoke", () => {
@@ -63,7 +72,7 @@ describe("packed Action runtime smoke", () => {
       fixtureSource.replace("WIDTH", "480"),
     );
     await expect(smokeActionDist(dist)).rejects.toThrow(
-      /native: expected the shipped native addon[\s\S]*ok: wasm rendered 480x160 demo\.png/,
+      /native: expected the shipped native addon[\s\S]*ok: wasm rendered 480x160 paired PNGs and a multi-frame GIF/,
     );
   });
 
@@ -74,6 +83,18 @@ describe("packed Action runtime smoke", () => {
     );
     await expect(smokeActionDist(dist)).rejects.toThrow(
       /wasm: expected demo\.png at 480x160, got 481x160/,
+    );
+  });
+
+  it("rejects truncated animation bytes in the WASM-only diagnostic", async () => {
+    await writeFile(
+      join(dist, "index.js"),
+      fixtureSource
+        .replace("WIDTH", "480")
+        .replace("02024401003b", "0202440100"),
+    );
+    await expect(smokeActionDist(dist, true)).rejects.toThrow(
+      /wasm: demo\.gif does not have a complete multi-frame GIF/,
     );
   });
 

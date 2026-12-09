@@ -53,7 +53,7 @@ jobs:
           fi
 
       - name: Checkout verified source revision
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -77,7 +77,7 @@ jobs:
 
       - name: Hand off verified bytes within this release run
         id: handoff
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: verified-action-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verified-action/release.tar
@@ -91,18 +91,20 @@ jobs:
       contents: write
     steps:
       - name: Checkout only the exact publisher revision
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Retrieve the verified release bytes from this run
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ needs.verify.outputs.verified_artifact }}
           path: ${{ runner.temp }}/verified-action
 
       - name: Promote release/v1 and v1 together
         env:
+          PROMOTION_TOKEN: ${{ github.token }}
           TREE_OID: ${{ needs.verify.outputs.tree_oid }}
           ARCHIVE_SHA256: ${{ needs.verify.outputs.archive_sha256 }}
           MANIFEST_SHA256: ${{ needs.verify.outputs.manifest_sha256 }}
@@ -121,5 +123,14 @@ jobs:
           printf 'Source %s, artifact %s (%s), tar %s, manifest %s, tree %s\n' \
             "$GITHUB_SHA" "$PRODUCER_ARTIFACT" "$PRODUCER_DIGEST" \
             "$ARCHIVE_SHA256" "$MANIFEST_SHA256" "$TREE_OID"
-          bash scripts/promote-action-tree.sh promote "$GITHUB_SHA" "$orphan_sha" \
+          origin="$(git remote get-url origin)"
+          [[ "$origin" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" ||
+             "$origin" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" ]]
+          authorization="$(printf 'x-access-token:%s' "$PROMOTION_TOKEN" | base64 --wrap=0)"
+          unset PROMOTION_TOKEN
+          GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="http.$origin.extraHeader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $authorization" \
+            GIT_CONFIG_KEY_1="http.$origin.followRedirects" GIT_CONFIG_VALUE_1=false \
+            GIT_TERMINAL_PROMPT=0 \
+            bash scripts/promote-action-tree.sh promote "$GITHUB_SHA" "$orphan_sha" \
             "$RELEASE_BRANCH" "$RELEASE_TAG"

@@ -1,11 +1,10 @@
-/** Exercise the packed Action from scratch, once per renderer backend. */
+/** Exercise the packed Action in isolated workspaces on each renderer backend. */
 import { execFile } from "node:child_process";
 import {
   cp,
   lstat,
   mkdir,
   mkdtemp,
-  readdir,
   readFile,
   realpath,
   rm,
@@ -22,26 +21,27 @@ import {
   WASM_FILENAME,
   WASM_PACKAGE,
 } from "./package-action.mts";
+import {
+  ANIMATED,
+  PAIRED_STILL,
+  SMOKE_CONFIG_PATH,
+  SMOKE_TOKEN,
+  type SmokeFixture,
+  verifyActionOutputs,
+  verifySmokeFiles,
+} from "./smoke-action-fixtures.mts";
 
 const runNode = promisify(execFile);
-const config = `version: 1
-format: png
-output_dir: smoke-output
-output_pair: false
-plugins:
-  github:
-    widgets:
-      demo: {}
-`;
-const pngHeader = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const wasmHeader = Buffer.from("0061736d01000000", "hex");
 
 // Loaded only by the smoke subprocesses. The child records the actual native
 // load and the WASM byte read using APIs already available in Action's Node 24.
-const probeSource = `
+export const probeSource = `
 const fs = require("node:fs");
 const { Socket } = require("node:net");
 const { syncBuiltinESMExports } = require("node:module");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 const { fileURLToPath } = require("node:url");
 
 const attempts = [];
@@ -52,8 +52,29 @@ function denyNetwork(api) {
   };
 }
 
-globalThis.fetch = denyNetwork("fetch");
-Socket.prototype.connect = denyNetwork("socket.connect");
+const denyFetch = denyNetwork("fetch");
+let githubProbes = 0;
+globalThis.fetch = (url, init) => {
+  if (process.env.PROFILE_BITS_SMOKE_GITHUB_PROBE === "true" &&
+      String(url) === "https://api.github.com/user" &&
+      (init?.method ?? "GET") === "GET" &&
+      new Headers(init?.headers).get("authorization") === "Bearer ${SMOKE_TOKEN}") {
+    githubProbes++;
+    return Promise.resolve(Response.json({ login: "github-actions[bot]", type: "Bot" }));
+  }
+  return denyFetch();
+};
+const socketConnect = Socket.prototype.connect;
+const denySocket = denyNetwork("socket.connect");
+Socket.prototype.connect = function (...args) {
+  const address = Array.isArray(args[0]) ? args[0][0] : args[0];
+  const path = typeof address === "string" ? address : address?.path;
+  if (process.env.PROFILE_BITS_SMOKE_ALLOW_TSX_IPC === "true" &&
+      process.geteuid && path === join(tmpdir(), "tsx-" + process.geteuid(), process.ppid + ".pipe")) {
+    return socketConnect.apply(this, args);
+  }
+  return denySocket();
+};
 
 const readFileSync = fs.readFileSync;
 let wasmReads = 0;
@@ -67,14 +88,17 @@ syncBuiltinESMExports();
 
 process.on("exit", () => {
   const addons = process.report.getReport().sharedObjects.filter((path) => path.endsWith(".node"));
-  fs.writeFileSync(process.env.PROFILE_BITS_SMOKE_REPORT, JSON.stringify({ addons, wasmReads, attempts }));
+  fs.writeFileSync(process.env.PROFILE_BITS_SMOKE_REPORT, JSON.stringify({ addons, wasmReads, attempts, githubProbes }));
 });
 `;
 
 type Mode = "native" | "wasm";
 type Probe = { addons: string[]; wasmReads: number; attempts: string[] };
 
-export async function smokeActionDist(source: string): Promise<string[]> {
+export async function smokeActionDist(
+  source: string,
+  wasmOnly = false,
+): Promise<string[]> {
   const extraction = await mkdtemp(
     join(await realpath(tmpdir()), "profile-bits-action-smoke-"),
   );
@@ -107,12 +131,14 @@ export async function smokeActionDist(source: string): Promise<string[]> {
     const preload = join(extraction, "probe.cjs");
     await writeFile(preload, probeSource);
 
-    const modes: Mode[] = ["native", "wasm"];
+    const modes: Mode[] = wasmOnly ? ["wasm"] : ["native", "wasm"];
     const results = await Promise.allSettled(
       modes.map(async (mode) => {
         try {
-          await runSmoke(mode, { extraction, entry, preload, addon, wasm });
-          return `ok: ${mode} rendered 480x160 demo.png with output_action=none`;
+          const paths = { extraction, entry, preload, addon, wasm };
+          await runSmoke(mode, paths, PAIRED_STILL, "paired");
+          await runSmoke(mode, paths, ANIMATED, "animated");
+          return `ok: ${mode} rendered 480x160 paired PNGs and a multi-frame GIF with output_action=none`;
         } catch (error) {
           throw new Error(
             `${mode}: ${error instanceof Error ? error.message : String(error)}`,
@@ -142,12 +168,14 @@ async function runSmoke(
     addon: string;
     wasm: string;
   },
+  fixture: SmokeFixture,
+  runName: string,
 ): Promise<void> {
-  const workspace = join(paths.extraction, mode);
+  const workspace = join(paths.extraction, `${mode}-${runName}`);
   const githubOutput = join(workspace, "github-output");
   const probePath = join(workspace, "probe.json");
   await mkdir(workspace);
-  await writeFile(join(workspace, "demo.yml"), config);
+  await writeFile(join(workspace, SMOKE_CONFIG_PATH), fixture.config);
   await writeFile(githubOutput, "");
   const { stdout, stderr } = await runNode(
     process.execPath,
@@ -167,8 +195,8 @@ async function runSmoke(
         GITHUB_OUTPUT: githubOutput,
         GITHUB_WORKSPACE: workspace,
         HOME: workspace,
-        INPUT_CONFIG: "demo.yml",
-        INPUT_GITHUB_TOKEN: "profile-bits-static-demo-fixture",
+        INPUT_CONFIG: SMOKE_CONFIG_PATH,
+        INPUT_GITHUB_TOKEN: SMOKE_TOKEN,
         INPUT_OUTPUT_ACTION: "none",
         INPUT_USER: "demo-user",
         PROFILE_BITS_SMOKE_REPORT: probePath,
@@ -204,40 +232,8 @@ async function runSmoke(
       );
     }
 
-    const reported = (await readFile(githubOutput, "utf8"))
-      .trimEnd()
-      .split(/\r?\n/)
-      .sort();
-    if (
-      reported.join("\n") !==
-      "did_commit=false\nfiles=smoke-output/demo.png\nskipped="
-    ) {
-      throw new Error(`unexpected GITHUB_OUTPUT: ${JSON.stringify(reported)}`);
-    }
-    const files = await readdir(join(workspace, "smoke-output"), {
-      withFileTypes: true,
-    });
-    if (
-      files.length !== 1 ||
-      files[0].name !== "demo.png" ||
-      !files[0].isFile()
-    ) {
-      throw new Error(
-        `expected only demo.png, got ${JSON.stringify(files.map((file) => file.name))}`,
-      );
-    }
-    const bytes = await readFile(join(workspace, "smoke-output", "demo.png"));
-    if (
-      bytes.length < 33 ||
-      !bytes.subarray(0, pngHeader.length).equals(pngHeader)
-    ) {
-      throw new Error("demo.png does not have a PNG signature and IHDR");
-    }
-    const width = bytes.readUInt32BE(16);
-    const height = bytes.readUInt32BE(20);
-    if (width !== 480 || height !== 160) {
-      throw new Error(`expected demo.png at 480x160, got ${width}x${height}`);
-    }
+    await verifyActionOutputs(githubOutput, fixture);
+    await verifySmokeFiles(workspace, fixture);
   } catch (error) {
     const logs = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");
     throw new Error(
@@ -247,22 +243,26 @@ async function runSmoke(
   }
 }
 
-const usage = "Usage: node scripts/smoke-action-dist.mts [--dir <path>]";
+const usage =
+  "Usage: node scripts/smoke-action-dist.mts [--dir <path>] [--wasm-only]";
 
 async function main(argv: readonly string[]): Promise<void> {
-  const [option, path, ...rest] = argv;
+  const wasmOnly = argv.includes("--wasm-only");
+  const args = argv.filter((arg) => arg !== "--wasm-only");
+  const [option, path, ...rest] = args;
   if (argv.length === 1 && (option === "--help" || option === "-h")) {
     process.stdout.write(`${usage}\n`);
     return;
   }
   if (
-    argv.length > 0 &&
-    (option !== "--dir" || !path || path.startsWith("-") || rest.length > 0)
+    argv.length - args.length > 1 ||
+    (args.length > 0 &&
+      (option !== "--dir" || !path || path.startsWith("-") || rest.length > 0))
   ) {
     throw new Error(usage);
   }
   process.stdout.write(
-    `${(await smokeActionDist(resolve(path ?? DIST_DIRNAME))).join("\n")}\n`,
+    `${(await smokeActionDist(resolve(path ?? DIST_DIRNAME), wasmOnly)).join("\n")}\n`,
   );
 }
 

@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -23,6 +24,29 @@ SPEC = importlib.util.spec_from_file_location(
 )
 artifact = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(artifact)
+
+
+class WorkflowPolicyTests(unittest.TestCase):
+    def test_release_requires_every_unconditional_ci_job(self):
+        content = (SCRIPTS.parent / artifact.CI).read_text()
+        jobs = re.split(r"^  ([\w-]+):\n", content.split("\njobs:\n", 1)[1], flags=re.M)
+        required = set()
+        for job_id, body in zip(jobs[1::2], jobs[2::2], strict=True):
+            name = re.search(r"^    name: ([^\n]+)", body, re.M)
+            condition = re.search(r"^    if: ([^\n]+)", body, re.M)
+            if condition:
+                self.assertIn("github.event_name == 'workflow_dispatch'", condition[1])
+                continue
+            required.add(name[1] if name else job_id)
+        self.assertIn("offline consumer smoke", required)
+        self.assertEqual(required, artifact.CI_JOBS)
+
+    def test_external_workflow_actions_are_pinned_to_commits(self):
+        for name in ("ci", "check-dist", "release", "secrets"):
+            path = SCRIPTS.parent / ".github" / "workflows" / f"{name}.yml"
+            for action in re.findall(r"^\s*uses:\s+([^\s#]+)", path.read_text(), re.M):
+                if not action.startswith("./"):
+                    self.assertRegex(action, r"@[a-f\d]{40}$")
 
 
 class ReleaseTests(unittest.TestCase):
