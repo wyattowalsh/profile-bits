@@ -8,6 +8,7 @@ import {
 } from "./packs/register.ts";
 import { createSpotifyRenderWidget } from "./packs/spotify.ts";
 import { createSteamRenderWidget } from "./packs/steam.ts";
+import { createActionCardMedia } from "./prepare-media.ts";
 import { createGithubRenderWidget, renderGithubDemo } from "./render-github.ts";
 import { createWakatimeRenderWidget } from "./render-wakatime.ts";
 
@@ -64,6 +65,7 @@ export function createRenderWidget(adapters: {
 /** Convenience: build adapters from ActionClients (one client per run). */
 export function createRenderWidgetFromClients(
   clients: ActionClients,
+  liveMedia = false,
 ): RenderWidget {
   const catalog = createCatalogRenderWidget();
   const core = createRenderWidget({
@@ -74,7 +76,12 @@ export function createRenderWidgetFromClients(
     github:
       clients.github === undefined
         ? undefined
-        : createGithubRenderWidget({ client: clients.github }),
+        : createGithubRenderWidget({
+            client: clients.github,
+            prepareMedia: liveMedia
+              ? createActionCardMedia("github")
+              : undefined,
+          }),
   });
   const spotify =
     clients.spotify === undefined
@@ -87,7 +94,10 @@ export function createRenderWidgetFromClients(
   const steam =
     clients.steam === undefined
       ? undefined
-      : createSteamRenderWidget({ client: clients.steam });
+      : createSteamRenderWidget({
+          client: clients.steam,
+          prepareMedia: liveMedia ? createActionCardMedia("steam") : undefined,
+        });
   const chess = createChessRenderWidget();
   return (request) => {
     if (isCatalogWidget(request.id)) {

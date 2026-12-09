@@ -140,12 +140,104 @@ describe("gistWidgets svg", () => {
 
     expect(result.gistId).toBe(GIST_ID);
     expect(result.files).toEqual([STATS_PATH]);
-    expect(fetch).toHaveBeenCalledOnce();
-    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe("GET");
+    const [url, init] = fetch.mock.calls[1] ?? [];
     expect(String(url)).toBe(`https://api.github.com/gists/${GIST_ID}`);
     expect(String(url)).not.toContain(TOKEN);
     expect(init?.method).toBe("PATCH");
     expect(authorization(init)).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("cancels a delayed Gist preflight without starting PATCH", async () => {
+    const controller = new AbortController();
+    const resume = Promise.withResolvers<void>();
+    const { ports, fetch } = createHarness(async (_url, init) => {
+      await resume.promise;
+      expect(init?.signal?.aborted).toBe(true);
+      return jsonResponse(200, gistCreated());
+    });
+    const pending = ports.gistWidgets(
+      gistInput({ gistId: GIST_ID, signal: controller.signal }),
+    );
+    const reason = new Error("fixture canceled before Gist update");
+    const result = expect(pending).rejects.toBe(reason);
+    controller.abort(reason);
+    resume.resolve();
+
+    await result;
+    expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET"]);
+  });
+
+  it("allows a started Gist PATCH to settle after caller cancellation", async () => {
+    const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const { ports } = createHarness(async (_url, init) => {
+      if (init?.method === "PATCH") {
+        started.resolve();
+        await resume.promise;
+        expect(init.signal?.aborted).toBe(false);
+      }
+      return jsonResponse(200, gistCreated());
+    });
+    const pending = ports.gistWidgets(
+      gistInput({ gistId: GIST_ID, signal: controller.signal }),
+    );
+    await started.promise;
+    controller.abort();
+    resume.resolve();
+
+    await expect(pending).resolves.toMatchObject({ gistId: GIST_ID });
+  });
+
+  it("skips a PATCH when the stored SVG is identical and complete", async () => {
+    const { ports, fetch } = createHarness(async () =>
+      jsonResponse(200, {
+        id: GIST_ID,
+        files: { "stats.svg": { content: SVG, truncated: false } },
+      }),
+    );
+
+    await expect(
+      ports.gistWidgets(gistInput({ gistId: GIST_ID })),
+    ).resolves.toEqual({
+      gistId: GIST_ID,
+      files: [STATS_PATH],
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe("GET");
+  });
+
+  it("PATCHes only outputs that differ or whose saved bytes are truncated", async () => {
+    const { ports, fetch } = createHarness(async (_url, init) =>
+      init?.method === "GET"
+        ? jsonResponse(200, {
+            files: {
+              "stats.svg": { content: SVG, truncated: false },
+              "languages.svg": { content: SVG, truncated: true },
+              "other.svg": {
+                content: "<svg data-owner='user' />",
+                truncated: false,
+              },
+            },
+          })
+        : jsonResponse(200, gistCreated()),
+    );
+    await ports.gistWidgets(
+      gistInput({
+        gistId: GIST_ID,
+        files: [
+          { path: STATS_PATH, contents: SVG },
+          { path: LANGUAGES_PATH, contents: SVG },
+        ],
+      }),
+    );
+    const mutation = fetch.mock.calls[1]?.[1];
+    expect(mutation?.method).toBe("PATCH");
+    expect(JSON.parse(String(mutation?.body))).toEqual({
+      files: { "languages.svg": { content: SVG } },
+    });
   });
 
   it("does not call GitHub on dryRun and returns the original file paths", async () => {

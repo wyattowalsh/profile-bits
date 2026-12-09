@@ -26,6 +26,7 @@ import type {
   WidgetRenderResult,
 } from "./engine.ts";
 import { mapRenderError } from "./map-render-error.ts";
+import type { createActionCardMedia } from "./prepare-media.ts";
 import { logWorkflowWarning } from "./workflow-log.ts";
 
 export class UnhandledGithubWidgetError extends Error {
@@ -38,25 +39,27 @@ export class UnhandledGithubWidgetError extends Error {
 
 export function createGithubRenderWidget(input: {
   client: GithubClient;
+  prepareMedia?: ReturnType<typeof createActionCardMedia> | undefined;
 }): RenderWidget {
-  const { client } = input;
-  return async (request) => renderGithubWidget(client, request);
+  return async (request) =>
+    renderGithubWidget(input.client, request, input.prepareMedia);
 }
 
 async function renderGithubWidget(
   client: GithubClient,
   request: WidgetRenderRequest,
+  prepareMedia?: ReturnType<typeof createActionCardMedia>,
 ): Promise<WidgetRenderResult> {
   switch (request.id) {
     case "demo":
       return renderGithubDemo(request);
     case "stats":
-      return renderStats(client, request);
+      return renderStats(client, request, prepareMedia);
     case "languages":
       // Never REST /languages; GraphQL `nodes(ids:)` batches of 100.
       return renderLanguages(client, request);
     case "repo":
-      return renderRepo(client, request);
+      return renderRepo(client, request, prepareMedia);
     case "top-repos":
       return renderTopRepos(client, request);
     case "contributions":
@@ -85,15 +88,20 @@ export function renderGithubDemo(
 function renderStats(
   client: GithubClient,
   request: WidgetRenderRequest,
+  prepareMedia?: ReturnType<typeof createActionCardMedia>,
 ): Promise<WidgetRenderResult> {
   const options = statsOptions(request);
-  return renderWidgetCard(request, options, async () =>
-    buildStatsCard({
-      payload: await client.loadPayload(payloadInput(request, options)),
-      options,
-      theme: request.theme,
-      canContributions: request.capabilities.canContributions,
-    }),
+  return renderWidgetCard(
+    request,
+    options,
+    async () =>
+      buildStatsCard({
+        payload: await client.loadPayload(payloadInput(request, options)),
+        options,
+        theme: request.theme,
+        canContributions: request.capabilities.canContributions,
+      }),
+    prepareMedia,
   );
 }
 
@@ -114,16 +122,21 @@ function renderLanguages(
 function renderRepo(
   client: GithubClient,
   request: WidgetRenderRequest,
+  prepareMedia?: ReturnType<typeof createActionCardMedia>,
 ): Promise<WidgetRenderResult> {
   const options = repoOptions(request);
-  return renderWidgetCard(request, options, async () =>
-    buildRepoCard({
-      payload: await client.loadPayload(
-        payloadInput(request, { repo: options.repo }),
-      ),
-      options,
-      theme: request.theme,
-    }),
+  return renderWidgetCard(
+    request,
+    options,
+    async () =>
+      buildRepoCard({
+        payload: await client.loadPayload(
+          payloadInput(request, { repo: options.repo }),
+        ),
+        options,
+        theme: request.theme,
+      }),
+    prepareMedia,
   );
 }
 
@@ -134,7 +147,10 @@ function renderTopRepos(
   const options = topReposOptions(request);
   return renderWidgetCard(request, options, async () =>
     buildTopReposCard({
-      payload: await client.loadPayload(payloadInput(request)),
+      payload: await client.loadPayload({
+        ...payloadInput(request),
+        resources: options.source === "pinned" ? ["pinnedItems"] : [],
+      }),
       options,
       theme: request.theme,
     }),
@@ -159,6 +175,7 @@ async function renderWidgetCard(
   request: WidgetRenderRequest,
   options: { filename: string; animate: boolean },
   build: (animate: boolean) => Promise<FromJsxResult>,
+  prepareMedia?: ReturnType<typeof createActionCardMedia>,
 ): Promise<WidgetRenderResult> {
   const format = request.config.format;
   const animated =
@@ -170,6 +187,8 @@ async function renderWidgetCard(
     const { contents, extension } = await renderCard(node, format, {
       animated,
       stylesheets,
+      images: await prepareMedia?.(node, request.signal),
+      signal: request.signal,
     });
     return {
       id: request.id,
@@ -177,6 +196,7 @@ async function renderWidgetCard(
       files: [{ path: `${options.filename}.${extension}`, contents }],
     };
   } catch (error: unknown) {
+    request.signal?.throwIfAborted();
     const mapped = mapRenderError(error);
     logWorkflowWarning({
       message: `github ${request.id} fail_widget`,
@@ -189,18 +209,30 @@ async function renderWidgetCard(
 function payloadInput(
   request: WidgetRenderRequest,
   options: {
+    include?: readonly string[];
     include_private?: boolean;
     include_forks?: boolean;
     include_archived?: boolean;
     repo?: string;
   } = {},
 ): GithubPayloadInput {
+  const resources: GithubPayloadInput["resources"] =
+    request.id === "repo"
+      ? undefined
+      : request.id === "languages"
+        ? ["languages"]
+        : request.id === "contributions" ||
+            (request.id === "stats" &&
+              options.include?.includes("contributions"))
+          ? ["contributions"]
+          : [];
   return {
     user: request.inputs.user ?? "",
     widget: request.id,
     includePrivate: options.include_private ?? false,
     includeForks: options.include_forks ?? false,
     includeArchived: options.include_archived ?? false,
+    ...(resources === undefined ? {} : { resources }),
     ...(options.repo === undefined ? {} : { repo: options.repo }),
   };
 }

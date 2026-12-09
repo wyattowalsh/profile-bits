@@ -145,8 +145,14 @@ export function createRenderParser(envContext: EnvContext) {
       output_pair: option("--output-pair", {
         description: message`Optional override to write both filename and filename-dark.`,
       }),
+      no_output_pair: option("--no-output-pair", {
+        description: message`Write one selected theme even when YAML enables both.`,
+      }),
       animated: option("--animated", {
         description: message`Optional override for animated output.`,
+      }),
+      no_animated: option("--no-animated", {
+        description: message`Disable optional motion even when YAML enables it.`,
       }),
       output_action: withDefault(
         option(

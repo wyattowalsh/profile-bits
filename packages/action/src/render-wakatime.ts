@@ -86,6 +86,7 @@ async function renderWakatimeWidget(
       range: options.range,
       include: options.include,
       limit: options.limit,
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
     const node = await buildCodingCard({
       payload,
@@ -130,6 +131,7 @@ async function renderSlice(
       range: options.range,
       include: SLICE_INCLUDE[id],
       limit: options.limit,
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
     const node = await buildSliceCard({
       id,

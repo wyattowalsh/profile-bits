@@ -206,6 +206,21 @@ describe("ActionInputsSchema thin tokens", () => {
     expect(parsed.config).toBe(ACTION_CONFIG_PATH_DEFAULT);
   });
 
+  it("normalizes optional HTTP env names and rejects reserved or invalid references", () => {
+    expect(
+      ActionInputsSchema.parse({ http_token_env: "  " }).http_token_env,
+    ).toBeUndefined();
+    expect(
+      ActionInputsSchema.parse({ http_token_env: "  HTTP_JSON_TOKEN  " })
+        .http_token_env,
+    ).toBe("HTTP_JSON_TOKEN");
+    for (const name of ["INPUT_GITHUB_TOKEN", "input_anything", "HTTP TOKEN"]) {
+      expect(
+        ActionInputsSchema.safeParse({ http_token_env: name }).success,
+      ).toBe(false);
+    }
+  });
+
   it("parses optional required-auth tokens without inventing pack bools", () => {
     expect(
       ActionInputsSchema.parse({

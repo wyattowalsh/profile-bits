@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2024",
+    "jsx": "react-jsx",
     "lib": ["ES2024"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
@@ -14,8 +15,7 @@
     "skipLibCheck": true,
     "baseUrl": ".",
     "paths": {
-      "@profile-bits/core": ["../core/src/index.ts"],
-      "@profile-bits/action": ["./src/shims/action.d.ts"]
+      "@profile-bits/core": ["../core/src/index.ts"]
     }
   },
   "include": ["src"]

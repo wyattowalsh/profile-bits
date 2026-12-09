@@ -4,8 +4,6 @@ export { CLI_OUTPUT_ACTION_DEFAULT } from "./program.ts";
 
 const BOOLEAN_TRUE_KEYS = new Set([
   "plugin_github",
-  "output_pair",
-  "animated",
   "dry_run",
   "allow_skipped",
 ]);
@@ -32,8 +30,16 @@ export function mapInputs(parsed: RenderParserValue): Record<string, unknown> {
   assignOptional(inputs, "committer_gist", parsed.committer_gist);
   assignOptional(inputs, "timezone", parsed.timezone);
   assignTrueFlag(inputs, "plugin_github", parsed.plugin_github);
-  assignTrueFlag(inputs, "output_pair", parsed.output_pair);
-  assignTrueFlag(inputs, "animated", parsed.animated);
+  assignOptional(
+    inputs,
+    "output_pair",
+    parsed.no_output_pair ? false : parsed.output_pair || undefined,
+  );
+  assignOptional(
+    inputs,
+    "animated",
+    parsed.no_animated ? false : parsed.animated || undefined,
+  );
   assignTrueFlag(inputs, "dry_run", parsed.dry_run);
   assignTrueFlag(inputs, "allow_skipped", parsed.allow_skipped);
 

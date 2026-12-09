@@ -1,6 +1,7 @@
 import {
   type ActionInputs,
   type AuthDecision,
+  applyPolarityFilename,
   type Capabilities,
   type ChipsOptions,
   type CodingOptions,
@@ -44,23 +45,20 @@ import {
   widgetOutputFlags,
 } from "@profile-bits/core";
 import {
-  decideSpotifyToken,
-  readSpotifyClientId,
-  readSpotifyClientSecret,
-} from "../../integrations/src/spotify/index.ts";
-import { isSteamTokenMissing } from "../../integrations/src/steam/auth.ts";
-import {
   type ActionRunOutputs,
   createNoopOutputPorts,
   type OutputPorts,
   type WidgetBlob,
   widgetCommitMessage,
 } from "./output.ts";
-import { tokenFromActionOrEnv } from "./packs/http.ts";
 import {
   catalogEnabledWidgets,
   catalogPackRunFailure,
 } from "./packs/register.ts";
+import {
+  type ProviderCredentials,
+  resolveProviderCredentials,
+} from "./provider-credentials.ts";
 import {
   underWidgetOutputDir,
   validateWidgetPaths,
@@ -178,6 +176,7 @@ export type WidgetRenderRequest = {
   inputs: ActionInputs;
   capabilities: Capabilities;
   theme: ThemeMember["theme"];
+  signal?: AbortSignal | undefined;
 };
 
 export type WidgetRenderResult = {
@@ -215,6 +214,8 @@ export type EngineDependencies = {
   writeFiles?: WriteWidgetFiles;
   output?: OutputPorts;
   tokenClass?: TokenClass;
+  providerCredentials?: ProviderCredentials;
+  signal?: AbortSignal | undefined;
 };
 
 /**
@@ -225,6 +226,8 @@ export async function runEngine(
   loaded: RunEngineInput,
   deps: EngineDependencies = {},
 ): Promise<ActionRunOutputs> {
+  const { signal } = deps;
+  signal?.throwIfAborted();
   const inputs = loaded.inputs;
   if (decideActionToken(inputs.github_token) === "fail_job") {
     throw new EngineError(
@@ -245,28 +248,19 @@ export async function runEngine(
       "fail_job",
     );
   }
+  const credentials =
+    deps.providerCredentials ??
+    resolveProviderCredentials(inputs, config.plugins);
   if (
-    decideSpotifyToken({
-      token: tokenFromActionOrEnv(
-        inputs.spotify_token,
-        config.plugins.spotify?.token_env,
-      ),
-      clientId: readSpotifyClientId(),
-      clientSecret: readSpotifyClientSecret(),
-      packEnabled: config.plugins.spotify !== undefined,
-    }) === "fail_job"
+    config.plugins.spotify !== undefined &&
+    credentials.spotify === undefined
   ) {
     throw new EngineError(
       'spotify credentials are missing: empty, "", or whitespace spotify_token, SPOTIFY_CLIENT_ID, or SPOTIFY_CLIENT_SECRET fails the job when plugins.spotify is on',
       "fail_job",
     );
   }
-  if (
-    config.plugins.steam !== undefined &&
-    isSteamTokenMissing(
-      tokenFromActionOrEnv(inputs.steam_token, config.plugins.steam.token_env),
-    )
-  ) {
+  if (config.plugins.steam !== undefined && credentials.steam === undefined) {
     throw new EngineError(
       'steam_token is missing: empty, "", or whitespace fails the job when plugins.steam is on',
       "fail_job",
@@ -275,6 +269,7 @@ export async function runEngine(
   const capabilities = await Promise.resolve(
     deps.probeCapabilities?.({ inputs, config }) ?? PUBLIC_CAPABILITIES,
   );
+  signal?.throwIfAborted();
   assertGistAllowed(inputs, config, capabilities);
 
   const enabled = enabledWidgets(config);
@@ -290,6 +285,7 @@ export async function runEngine(
   let failedWidget: WidgetId | undefined;
 
   for (const widget of enabled) {
+    signal?.throwIfAborted();
     const preflight = preflightWidget(widget, capabilities);
     if (widget.id === "stats") {
       const field = decideContributionsField({
@@ -316,6 +312,7 @@ export async function runEngine(
     let polarityFailed = false;
 
     for (const member of members) {
+      signal?.throwIfAborted();
       const rendered = await Promise.resolve(
         render({
           id: widget.id,
@@ -324,8 +321,10 @@ export async function runEngine(
           inputs,
           capabilities,
           theme: member.theme,
+          ...(signal === undefined ? {} : { signal }),
         }),
       );
+      signal?.throwIfAborted();
       renderedOutcome = rendered.outcome;
       if (rendered.skipped !== undefined) {
         renderedSkipped = [...(renderedSkipped ?? []), ...rendered.skipped];
@@ -430,6 +429,7 @@ export async function runEngine(
 
   const dryRun = inputs.dry_run === true;
   const outputAction = inputs.output_action;
+  signal?.throwIfAborted();
   if (
     !dryRun &&
     (outputAction === "commit" || outputAction === "pull-request")
@@ -444,6 +444,7 @@ export async function runEngine(
       message: widgetCommitMessage(tokenClass),
       dataChanged,
       outputCondition: inputs.output_condition,
+      ...(signal === undefined ? {} : { signal }),
     });
     return {
       files: [...published.files],
@@ -456,12 +457,14 @@ export async function runEngine(
     pendingWrites.length === 0 ? [] : [...(await writeFiles(pendingWrites))];
 
   if (!dryRun && outputAction === "gist") {
+    signal?.throwIfAborted();
     await ports.gistWidgets({
       files: pendingWrites,
       gistId: inputs.committer_gist,
       format: config.format,
       canGist: capabilities.canGist,
       dryRun: false,
+      ...(signal === undefined ? {} : { signal }),
     });
   }
 
@@ -631,25 +634,7 @@ function assertGistAllowed(
   );
 }
 
-export { themesFor } from "@profile-bits/core";
-
-export function applyPolarityFilename(
-  path: string,
-  polarity: ThemeMember["polarity"],
-  outputPair: boolean,
-): string {
-  if (!outputPair || polarity === "light") {
-    return path;
-  }
-  const slash = path.lastIndexOf("/");
-  const dir = slash === -1 ? "" : path.slice(0, slash + 1);
-  const name = slash === -1 ? path : path.slice(slash + 1);
-  const dot = name.lastIndexOf(".");
-  if (dot <= 0) {
-    return `${dir}${name}-dark`;
-  }
-  return `${dir}${name.slice(0, dot)}-dark${name.slice(dot)}`;
-}
+export { applyPolarityFilename, themesFor } from "@profile-bits/core";
 
 function locateBlob(outputDir: string, file: WidgetBlob): WidgetBlob {
   try {

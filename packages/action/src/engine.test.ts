@@ -263,12 +263,16 @@ describe("runEngine Git delivery", () => {
     "lets the Git port publish the first %s output",
     async (mode) => {
       const disk = new Map<string, Uint8Array>();
-      const run = vi.fn<GitHost["run"]>(async () => ({
+      const run = vi.fn<GitHost["run"]>(async (args) => ({
         code: 0,
-        stdout: "",
+        stdout: args.includes("--show-object-format")
+          ? "sha1"
+          : args[0] === "rev-parse" && args[1] === "HEAD"
+            ? "a".repeat(40)
+            : "",
         stderr: "",
       }));
-      const localWriter = vi.fn<WriteWidgetFiles>(async (files) => {
+      const writeToDisk: WriteWidgetFiles = async (files) => {
         for (const file of files) {
           disk.set(
             `/fixture/${file.path}`,
@@ -278,7 +282,8 @@ describe("runEngine Git delivery", () => {
           );
         }
         return files.map((file) => file.path);
-      });
+      };
+      const localWriter = vi.fn(writeToDisk);
       const output = createGitOutputPorts({
         cwd: "/fixture",
         env: {
@@ -296,10 +301,8 @@ describe("runEngine Git delivery", () => {
           }
           return bytes;
         },
-        writeFile: async (path, contents) => {
-          disk.set(path, contents);
-        },
-        mkdir: async () => {},
+        publishFiles: writeToDisk,
+        withDeliveryLock: async (_cwd, publish) => publish(),
         fetch: async () => new Response(null, { status: 201 }),
       });
 
@@ -359,6 +362,45 @@ describe("runEngine gist", () => {
       message: expect.stringContaining("svg"),
     });
   });
+});
+
+describe("runEngine delivery cancellation", () => {
+  it.each(["commit", "pull-request", "gist"] as const)(
+    "forwards the run signal to %s after rendering",
+    async (output_action) => {
+      const { signal } = new AbortController();
+      const output = createNoopOutputPorts();
+      const commit = vi.spyOn(output, "commitWidgets");
+      const gist = vi.spyOn(output, "gistWidgets");
+      const writeFiles = vi.fn<WriteWidgetFiles>(async (files) =>
+        files.map(({ path }) => path),
+      );
+
+      await runEngine(loaded({ output_action }), {
+        probeCapabilities: () => ({ ...PUBLIC_CAPABILITIES, canGist: true }),
+        renderWidget: ({ id }) => ({
+          id,
+          outcome: "render",
+          files: [{ path: `${id}.svg`, contents: "<svg />" }],
+        }),
+        output,
+        writeFiles,
+        signal,
+      });
+
+      if (output_action === "gist") {
+        expect(gist).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+        expect(writeFiles.mock.invocationCallOrder[0]).toBeLessThan(
+          gist.mock.invocationCallOrder[0] ?? 0,
+        );
+      } else {
+        expect(commit).toHaveBeenCalledWith(
+          expect.objectContaining({ signal }),
+        );
+        expect(writeFiles).not.toHaveBeenCalled();
+      }
+    },
+  );
 });
 
 describe("runEngine dry_run", () => {

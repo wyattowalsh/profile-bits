@@ -24,8 +24,20 @@ export const pypiPack: CatalogPackModule = {
   identity(config) {
     return config.plugins.pypi?.package?.trim() ?? "";
   },
+  dataDemand: (widget) => widget,
   createClient() {
-    return createPypiClient();
+    const client = createPypiClient();
+    return {
+      fetchDump(identity, request) {
+        if (request?.widget === "pypi-downloads") {
+          return client.fetchRecent(identity, request.signal);
+        }
+        if (request?.widget === "pypi-project") {
+          return client.fetchProject(identity, request.signal);
+        }
+        return client.fetchDump(identity, request?.signal);
+      },
+    };
   },
   async buildCard(id, dump, theme) {
     if (id === "pypi-downloads") {

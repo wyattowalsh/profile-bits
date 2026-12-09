@@ -1,10 +1,17 @@
 import { isMissingToken, type OutputFormat } from "@profile-bits/core";
+import {
+  BodyLimitError,
+  readBoundedBytes,
+} from "../../integrations/src/transport.ts";
 import type {
   GistWidgetsInput,
   GistWidgetsResult,
   OutputPorts,
   WidgetBlob,
 } from "./output.ts";
+
+const GIST_RESPONSE_LIMIT = 4 * 1024 * 1024;
+const GIST_REQUEST_TIMEOUT = 10_000;
 
 export const GIST_REQUIRES_CAN_GIST =
   "output_action: gist requires canGist (user PAT); installation tokens cannot create gists";
@@ -66,6 +73,7 @@ export async function gistWidgets(
   input: GistWidgetsInput,
   options: GistOutputPortsOptions = {},
 ): Promise<GistWidgetsResult> {
+  input.signal?.throwIfAborted();
   assertGistAllowed(input);
   const published = locateGistFiles(input.files);
   const paths = input.files.map((file) => file.path);
@@ -90,8 +98,27 @@ export async function gistWidgets(
   const gistId = normalizeGistId(input.gistId);
   const url = gistId === undefined ? `${api}/gists` : `${api}/gists/${gistId}`;
   const method = gistId === undefined ? "POST" : "PATCH";
+  const headers = {
+    Accept: "application/vnd.github+json",
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+    "X-GitHub-Api-Version": GITHUB_API_VERSION,
+  };
+  const current =
+    gistId === undefined
+      ? undefined
+      : await fetchCurrentGist(fetchImpl, url, headers, input.signal);
+  input.signal?.throwIfAborted();
+  const updates = published.filter(({ filename, content }) => {
+    const file =
+      current !== undefined && Object.hasOwn(current, filename)
+        ? current[filename]
+        : undefined;
+    return !matchesGistContent(file, content);
+  });
+  if (updates.length === 0) return { files: paths, gistId };
   const files = Object.fromEntries(
-    published.map((file) => [file.filename, { content: file.content }]),
+    updates.map((file) => [file.filename, { content: file.content }]),
   );
   const body: Record<string, unknown> = { files };
   if (method === "POST") {
@@ -99,27 +126,89 @@ export async function gistWidgets(
     body.public = true;
   }
 
+  const signal = AbortSignal.timeout(GIST_REQUEST_TIMEOUT);
   const response = await fetchImpl(url, {
     method,
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      "X-GitHub-Api-Version": GITHUB_API_VERSION,
-    },
+    headers,
     body: JSON.stringify(body),
+    redirect: "error",
+    signal,
   });
-  const text = await response.text();
-  if (response.status < 200 || response.status >= 300) {
+  if (!response.ok) {
+    await response.body?.cancel();
     throw new GistOutputError(
-      `failed to ${method === "PATCH" ? "update" : "create"} gist (HTTP ${response.status}): ${text}`,
+      `failed to ${method === "PATCH" ? "update" : "create"} gist (HTTP ${response.status})`,
     );
   }
-
+  const text = await gistResponseText(response, signal);
   return {
-    gistId: parseGistId(text) ?? gistId,
+    gistId: (text === undefined ? undefined : parseGistId(text)) ?? gistId,
     files: paths,
   };
+}
+
+async function fetchCurrentGist(
+  fetchImpl: GistFetch,
+  url: string,
+  headers: RequestInit["headers"],
+  callerSignal: AbortSignal | undefined,
+): Promise<Record<string, unknown> | undefined> {
+  const timeout = AbortSignal.timeout(GIST_REQUEST_TIMEOUT);
+  const signal = callerSignal
+    ? AbortSignal.any([callerSignal, timeout])
+    : timeout;
+  const response = await fetchImpl(url, {
+    method: "GET",
+    headers,
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new GistOutputError(`failed to read gist (HTTP ${response.status})`);
+  }
+  const text = await gistResponseText(response, signal);
+  if (text === undefined) return undefined;
+  try {
+    const body: unknown = JSON.parse(text);
+    if (
+      body !== null &&
+      typeof body === "object" &&
+      "files" in body &&
+      body.files !== null &&
+      typeof body.files === "object" &&
+      !Array.isArray(body.files)
+    ) {
+      return body.files as Record<string, unknown>;
+    }
+  } catch {
+    // Unrecognized metadata cannot establish that files match.
+  }
+  return undefined;
+}
+
+async function gistResponseText(
+  response: Response,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  try {
+    const bytes = await readBoundedBytes(response, GIST_RESPONSE_LIMIT, signal);
+    return new TextDecoder().decode(bytes);
+  } catch (error) {
+    if (error instanceof BodyLimitError) return undefined;
+    throw error;
+  }
+}
+
+function matchesGistContent(file: unknown, content: string): boolean {
+  return (
+    file !== null &&
+    typeof file === "object" &&
+    "truncated" in file &&
+    file.truncated === false &&
+    "content" in file &&
+    file.content === content
+  );
 }
 
 function assertGistAllowed(input: GistWidgetsInput): void {

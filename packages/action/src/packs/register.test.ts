@@ -25,7 +25,7 @@ describe("catalog render dispatch", () => {
   });
 
   it.each(CATALOG_PACKS)(
-    "encodes both $id widgets as PNG with one run-scoped dump",
+    "encodes both $id widgets as PNG with one load per data demand",
     async (pack) => {
       const fetchDump = vi.fn(async () => ({}));
       const createClient = vi.spyOn(pack, "createClient").mockReturnValue({
@@ -72,9 +72,15 @@ describe("catalog render dispatch", () => {
         expect(bytes.readUInt32BE(20)).toBe(160);
       }
       expect(createClient).toHaveBeenCalledOnce();
-      expect(fetchDump).toHaveBeenCalledExactlyOnceWith(
-        packagePack ? "fixture-package" : "fixture-user",
-      );
+      const identity = packagePack ? "fixture-package" : "fixture-user";
+      if (pack.dataDemand === undefined) {
+        expect(fetchDump).toHaveBeenCalledExactlyOnceWith(identity);
+      } else {
+        expect(fetchDump).toHaveBeenCalledTimes(pack.widgetIds.length);
+        for (const widget of pack.widgetIds) {
+          expect(fetchDump).toHaveBeenCalledWith(identity, { widget });
+        }
+      }
     },
   );
 });

@@ -106,8 +106,9 @@ export function createCatalogRenderWidget(): RenderWidget {
 function bindCatalogPack(pack: CatalogPackModule): RenderWidget {
   let client: ReturnType<CatalogPackModule["createClient"]> | undefined;
   let identityKey = "";
-  let pending: Promise<unknown> | undefined;
+  const pending = new Map<string, Promise<unknown>>();
   return async (request) => {
+    request.signal?.throwIfAborted();
     if (!pack.widgetIds.includes(request.id)) {
       throw new UnhandledCatalogWidgetError(request.id);
     }
@@ -121,12 +122,29 @@ function bindCatalogPack(pack: CatalogPackModule): RenderWidget {
     }
     try {
       client ??= pack.createClient();
-      if (pending === undefined || identityKey !== identity) {
+      if (identityKey !== identity) {
         identityKey = identity;
-        pending = client.fetchDump(identity);
+        pending.clear();
       }
-      const dump = await pending;
+      const demand = pack.dataDemand?.(request.id);
+      const key = demand ?? "";
+      let load = pending.get(key);
+      if (load === undefined) {
+        load =
+          demand !== undefined || request.signal !== undefined
+            ? client.fetchDump(identity, {
+                widget: request.id,
+                ...(request.signal === undefined
+                  ? {}
+                  : { signal: request.signal }),
+              })
+            : client.fetchDump(identity);
+        pending.set(key, load);
+      }
+      const dump = await load;
+      request.signal?.throwIfAborted();
       const card = await pack.buildCard(request.id, dump, request.theme);
+      request.signal?.throwIfAborted();
       const animated =
         request.inputs.animated ??
         (request.config.animated ||
@@ -138,6 +156,7 @@ function bindCatalogPack(pack: CatalogPackModule): RenderWidget {
       );
       return rendered(request.id, filenameOf(request), extension, contents);
     } catch (error: unknown) {
+      request.signal?.throwIfAborted();
       const mapped = mapRenderError(error);
       logWorkflowWarning({
         message: `${pack.id} ${request.id} fail_widget`,

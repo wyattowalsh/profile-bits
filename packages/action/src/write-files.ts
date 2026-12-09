@@ -1,6 +1,17 @@
 import type { Stats } from "node:fs";
-import { lstat, mkdir, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { findWidgetOutputPathConflict } from "@profile-bits/core";
 import type { WriteWidgetFiles } from "./engine.ts";
 import type { WidgetBlob } from "./output.ts";
 
@@ -12,6 +23,7 @@ export type WriteFilesHost = {
   cwd: string;
   mkdir: (path: string) => Promise<void>;
   writeFile: (path: string, contents: Uint8Array) => Promise<void>;
+  replaceFile: (source: string, destination: string) => Promise<void>;
 };
 
 type LocatedFile = {
@@ -19,6 +31,35 @@ type LocatedFile = {
   absolute: string;
   bytes: Uint8Array;
 };
+
+type StagedFile = {
+  destination: string;
+  directory: string;
+  original?: string;
+};
+
+/** Serialize delivery in a checkout, including writes from concurrent processes. */
+export async function withWidgetDeliveryLock<Value>(
+  cwd: string,
+  deliver: () => Promise<Value>,
+): Promise<Value> {
+  const lock = join(cwd, ".profile-bits-write.lock");
+  try {
+    await mkdir(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      throw new WriteFilesError(
+        "widget delivery lock exists (.profile-bits-write.lock); check for another run or an interrupted delivery",
+      );
+    }
+    throw error;
+  }
+  try {
+    return await deliver();
+  } finally {
+    await rmdir(lock);
+  }
+}
 
 /**
  * Disk-only {@link WriteWidgetFiles}. Engine already prefixes `output_dir`
@@ -28,26 +69,110 @@ export function createWriteWidgetFiles(
   host: Partial<WriteFilesHost> = {},
 ): WriteWidgetFiles {
   const resolved = resolveHost(host);
-  return (files) => writeWidgetFiles(files, resolved);
+  return async (files) => {
+    const located = locateFiles(files, resolved.cwd);
+    if (located.length === 0) return [];
+    return withWidgetDeliveryLock(resolved.cwd, () =>
+      stageAndWrite(located, resolved),
+    );
+  };
 }
 
-async function writeWidgetFiles(
+/** For publishers that already hold the checkout delivery lock. */
+export async function writeStagedWidgetFiles(
   files: readonly WidgetBlob[],
+  cwd: string,
+): Promise<readonly string[]> {
+  return stageAndWrite(locateFiles(files, cwd), resolveHost({ cwd }));
+}
+
+function locateFiles(files: readonly WidgetBlob[], cwd: string): LocatedFile[] {
+  const located = files.map((file) => locateFile(cwd, file));
+  validateWidgetPaths(located.map((file) => file.relative));
+  return located;
+}
+
+async function stageAndWrite(
+  located: readonly LocatedFile[],
   host: WriteFilesHost,
 ): Promise<readonly string[]> {
-  if (files.length === 0) {
-    return [];
-  }
-
-  const located = files.map((file) => locateFile(host.cwd, file));
   const paths = located.map((file) => file.relative);
-  validateWidgetPaths(paths);
   await assertSafeWriteTargets(host.cwd, paths);
-  for (const file of located) {
-    await host.mkdir(dirname(file.absolute));
-    await host.writeFile(file.absolute, file.bytes);
+  const tempDirectories: string[] = [];
+  const staged: StagedFile[] = [];
+  const replaced: StagedFile[] = [];
+  let preserveBackups = false;
+  try {
+    for (const { relative, absolute, bytes } of located) {
+      const parent = dirname(absolute);
+      await host.mkdir(parent);
+      const directory = await mkdtemp(join(parent, ".profile-bits-stage-"));
+      tempDirectories.push(directory);
+      await writeFile(join(directory, "target"), relative);
+      const next = join(directory, "next");
+      const previous = await existingFile(absolute);
+      const original =
+        previous === undefined ? undefined : join(directory, "original");
+      if (original !== undefined) {
+        await copyFile(absolute, original);
+      }
+      await host.writeFile(next, bytes);
+      if (previous !== undefined) {
+        await chmod(next, previous.mode & 0o777);
+      }
+      staged.push({ destination: absolute, directory, original });
+    }
+    await assertSafeWriteTargets(host.cwd, paths);
+    for (const file of staged) {
+      await host.replaceFile(join(file.directory, "next"), file.destination);
+      replaced.push(file);
+    }
+  } catch (error) {
+    const rollbackErrors: unknown[] = [];
+    for (const file of replaced.reverse()) {
+      try {
+        if (file.original === undefined) {
+          await rm(file.destination);
+        } else {
+          await rename(file.original, file.destination);
+        }
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError);
+      }
+    }
+    if (rollbackErrors.length > 0) {
+      preserveBackups = true;
+      throw new AggregateError(
+        [error, ...rollbackErrors],
+        `widget delivery incomplete; recovery data remains in ${tempDirectories.join(", ")}`,
+      );
+    }
+    throw error;
+  } finally {
+    if (!preserveBackups) {
+      await Promise.all(
+        tempDirectories.map((directory) =>
+          rm(directory, { recursive: true, force: true }),
+        ),
+      );
+    }
   }
   return paths;
+}
+
+async function existingFile(path: string): Promise<Stats | undefined> {
+  try {
+    const info = await lstat(path);
+    if (!info.isFile() || info.nlink !== 1) {
+      throw new WriteFilesError("widget target changed before staging");
+    }
+    return info;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 function locateFile(cwd: string, file: WidgetBlob): LocatedFile {
@@ -94,6 +219,11 @@ function normalizeWidgetPath(relativePath: string, allowRoot = false): string {
     if (protectedName === ".git" || protectedName === "git~1") {
       throw new WriteFilesError("Action must not write Git metadata");
     }
+    if (protectedName === ".profile-bits-write.lock") {
+      throw new WriteFilesError(
+        "widget file path conflicts with the delivery lock",
+      );
+    }
   }
   return segments.join("/");
 }
@@ -113,22 +243,14 @@ export function underWidgetOutputDir(outputDir: string, path: string): string {
 }
 
 export function validateWidgetPaths(paths: readonly string[]): void {
-  const files = new Set(paths.map((path) => path.toLowerCase()));
-  if (files.size !== paths.length) {
+  const conflict = findWidgetOutputPathConflict(paths);
+  if (conflict === "duplicate") {
     throw new WriteFilesError("multiple widgets produce the same output file");
   }
-  for (const path of files) {
-    for (
-      let slash = path.indexOf("/");
-      slash !== -1;
-      slash = path.indexOf("/", slash + 1)
-    ) {
-      if (files.has(path.slice(0, slash))) {
-        throw new WriteFilesError(
-          "a widget output file conflicts with a directory",
-        );
-      }
-    }
+  if (conflict === "file-directory") {
+    throw new WriteFilesError(
+      "a widget output file conflicts with a directory",
+    );
   }
 }
 
@@ -182,6 +304,7 @@ function resolveHost(options: Partial<WriteFilesHost>): WriteFilesHost {
     cwd,
     writeFile:
       options.writeFile ?? ((path, contents) => writeFile(path, contents)),
+    replaceFile: options.replaceFile ?? rename,
     mkdir:
       options.mkdir ??
       ((path) => mkdir(path, { recursive: true }).then(() => undefined)),

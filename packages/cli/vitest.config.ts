@@ -10,6 +10,9 @@ export default defineConfig({
       "@profile-bits/core": fileURLToPath(
         new URL("../core/src/index.ts", import.meta.url),
       ),
+      "@profile-bits/integrations/card-media": fileURLToPath(
+        new URL("../integrations/src/card-media.ts", import.meta.url),
+      ),
       "@profile-bits/integrations": fileURLToPath(
         new URL("../integrations/src/index.ts", import.meta.url),
       ),

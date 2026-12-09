@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -28,6 +28,7 @@ const LANGUAGES_ABSOLUTE = `${CWD}/${LANGUAGES_RELATIVE}`;
 const README_ABSOLUTE = `${CWD}/README.md`;
 const TOKEN = "ghs_test_token";
 const SVG = "<svg />";
+const HEAD = "a".repeat(40);
 
 function bytes(contents: string): Uint8Array {
   return new TextEncoder().encode(contents);
@@ -81,7 +82,7 @@ function createHarness(
   const mkdir = vi.fn(async () => {});
   const run = vi.fn<GitHost["run"]>(async (args) => {
     let stdout = "";
-    if (args.includes("ls-tree")) {
+    if (args.includes("ls-tree") || args.includes("ls-files")) {
       stdout = args
         .slice(args.indexOf("--") + 1)
         .flatMap((path) => {
@@ -93,11 +94,14 @@ function createHarness(
             .update(`blob ${blob.length}\0`)
             .update(blob)
             .digest("hex");
-          return [`100644 blob ${oid}\t${path}\0`];
+          const entry = args.includes("ls-tree") ? `blob ${oid}` : `${oid} 0`;
+          return [`100644 ${entry}\t${path}\0`];
         })
         .join("");
     } else if (args.includes("--show-object-format")) {
       stdout = "sha1\n";
+    } else if (args[0] === "rev-parse" && args[1] === "HEAD") {
+      stdout = HEAD;
     }
     return { code: 0, stdout, stderr: "" };
   });
@@ -117,8 +121,20 @@ function createHarness(
       }
       return value;
     },
-    writeFile,
-    mkdir,
+    async publishFiles(files) {
+      for (const file of files) {
+        const absolute = join(CWD, file.path);
+        await mkdir(dirname(absolute));
+        await writeFile(
+          absolute,
+          typeof file.contents === "string"
+            ? bytes(file.contents)
+            : file.contents,
+        );
+      }
+      return files.map(({ path }) => path);
+    },
+    withDeliveryLock: async (_cwd, publish) => publish(),
     run,
     fetch,
   };
@@ -227,7 +243,7 @@ describe("commitWidgets skip identical blobs", () => {
     expect(gitArgLists(run)).toContainEqual([
       "push",
       "origin",
-      "HEAD:refs/heads/main",
+      `${HEAD}:refs/heads/main`,
     ]);
   });
 
@@ -560,7 +576,7 @@ describe("explicit Git publishing authentication", () => {
     expect(push?.[0].slice(-3)).toEqual([
       "push",
       target,
-      "HEAD:refs/heads/main",
+      `${HEAD}:refs/heads/main`,
     ]);
     expect(push?.[0]).toContain(
       `--config-env=http.${target}.extraHeader=PROFILE_BITS_GIT_AUTHORIZATION`,
@@ -571,11 +587,14 @@ describe("explicit Git publishing authentication", () => {
     expect(push?.[1]?.env?.GIT_TRACE_CURL).toBe("0");
     expect(calls.flatMap(([args]) => args).join("\n")).not.toContain(committer);
     expect(calls.flatMap(([args]) => args).join("\n")).not.toContain(encoded);
+    const credentialedCalls = calls.filter(
+      ([, opts]) => opts?.env?.PROFILE_BITS_GIT_AUTHORIZATION !== undefined,
+    );
     expect(
-      calls.filter(
-        ([, opts]) => opts?.env?.PROFILE_BITS_GIT_AUTHORIZATION !== undefined,
+      credentialedCalls.map(([args]) =>
+        args.includes("ls-remote") ? "ls-remote" : args.at(-3),
       ),
-    ).toHaveLength(1);
+    ).toEqual(["ls-remote", "push"]);
     expect(process.env.PROFILE_BITS_GIT_AUTHORIZATION).not.toBe(header);
   });
 
@@ -586,7 +605,7 @@ describe("explicit Git publishing authentication", () => {
     );
     await ports.commitWidgets(commitInput());
     const push = run.mock.calls.find(([args]) => args.includes("push"));
-    expect(push?.[0]).toEqual(["push", "origin", "HEAD:refs/heads/main"]);
+    expect(push?.[0]).toEqual(["push", "origin", `${HEAD}:refs/heads/main`]);
     expect(push?.[1]?.env?.PROFILE_BITS_GIT_AUTHORIZATION).toBeUndefined();
   });
 
@@ -620,7 +639,7 @@ describe("explicit Git publishing authentication", () => {
     const ports = createGitOutputPorts({ ...host, committerToken: committer });
     await ports.commitWidgets(commitInput());
     const push = run.mock.calls.find(([args]) => args.includes("push"));
-    expect(push?.[0]).toEqual(["push", "origin", "HEAD:refs/heads/main"]);
+    expect(push?.[0]).toEqual(["push", "origin", `${HEAD}:refs/heads/main`]);
     expect(
       run.mock.calls.some(
         ([, opts]) => opts?.env?.PROFILE_BITS_GIT_AUTHORIZATION !== undefined,
@@ -632,7 +651,11 @@ describe("explicit Git publishing authentication", () => {
     const { run, ports } = explicitHost();
     run.mockImplementation(async (args) => ({
       code: args.includes("push") ? 1 : 0,
-      stdout: "",
+      stdout: args.includes("--show-object-format")
+        ? "sha1"
+        : args[0] === "rev-parse" && args[1] === "HEAD"
+          ? HEAD
+          : "",
       stderr: args.includes("push")
         ? `remote rejected ${committer} ${encoded}`
         : "",
@@ -714,6 +737,258 @@ async function inDisposableRepository(
 }
 
 describe("Git output in a disposable repository", () => {
+  it.each([
+    "staged",
+    "staged deletion",
+    "intent to add",
+    "unstaged",
+    "untracked",
+  ] as const)(
+    "preserves %s output changes before switching branches or publishing any file",
+    async (kind) => {
+      await inDisposableRepository(async (cwd, run) => {
+        const original = "<svg id='original' />";
+        const changed = "<svg id='user-edit' />";
+        const stats = join(cwd, STATS_RELATIVE);
+        const languages = join(cwd, LANGUAGES_RELATIVE);
+        await mkdir(dirname(stats));
+        if (kind !== "untracked" && kind !== "intent to add") {
+          await writeFile(stats, original);
+          expect((await run(["add", "--", STATS_RELATIVE])).code).toBe(0);
+          expect(
+            (
+              await run([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-m",
+                "tracked output",
+              ])
+            ).code,
+          ).toBe(0);
+          expect(
+            (await run(["push", "origin", "HEAD:refs/heads/main"])).code,
+          ).toBe(0);
+        }
+        await writeFile(stats, changed);
+        if (kind === "staged") {
+          expect((await run(["add", "--", STATS_RELATIVE])).code).toBe(0);
+          await writeFile(stats, SVG);
+        }
+        if (kind === "staged deletion") {
+          expect((await run(["rm", "-f", "--", STATS_RELATIVE])).code).toBe(0);
+        }
+        if (kind === "intent to add") {
+          await writeFile(stats, "");
+          expect((await run(["add", "-N", "--", STATS_RELATIVE])).code).toBe(0);
+        }
+        const head = await run(["rev-parse", "HEAD"]);
+        const index = await run(["ls-files", "--stage"]);
+        const status = await run([
+          "status",
+          "--porcelain",
+          "--",
+          STATS_RELATIVE,
+        ]);
+        const output = createGitOutputPorts({ cwd, run, env: {} });
+
+        await expect(
+          output.commitWidgets(
+            commitInput({
+              branch: "delivery",
+              files: [
+                { path: LANGUAGES_RELATIVE, contents: SVG },
+                {
+                  path: STATS_RELATIVE,
+                  contents: kind === "intent to add" ? "" : SVG,
+                },
+              ],
+            }),
+          ),
+        ).rejects.toThrow(/widget output has uncommitted/);
+        if (kind === "staged deletion") {
+          await expect(readFile(stats, "utf8")).rejects.toMatchObject({
+            code: "ENOENT",
+          });
+        } else {
+          await expect(readFile(stats, "utf8")).resolves.toBe(
+            kind === "staged" ? SVG : kind === "intent to add" ? "" : changed,
+          );
+        }
+        await expect(readFile(languages, "utf8")).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+        expect(await run(["rev-parse", "HEAD"])).toEqual(head);
+        expect(await run(["ls-files", "--stage"])).toEqual(index);
+        expect(
+          await run(["status", "--porcelain", "--", STATS_RELATIVE]),
+        ).toEqual(status);
+        expect((await run(["branch", "--show-current"])).stdout.trim()).toBe(
+          "main",
+        );
+        expect(
+          (await run(["ls-remote", "origin", "refs/heads/delivery"])).stdout,
+        ).toBe("");
+      });
+    },
+    60_000,
+  );
+
+  it("cancels after delayed Git preflight without switching branches or writing destinations", async () => {
+    await inDisposableRepository(async (cwd, run) => {
+      const controller = new AbortController();
+      const reason = new Error("fixture canceled before publication");
+      const delayed: GitHost["run"] = async (args, options) => {
+        const result = await run(args, options);
+        if (args.includes("ls-files")) {
+          controller.abort(reason);
+        }
+        return result;
+      };
+      const output = createGitOutputPorts({ cwd, run: delayed, env: {} });
+      await expect(
+        output.commitWidgets(
+          commitInput({ branch: "delivery", signal: controller.signal }),
+        ),
+      ).rejects.toBe(reason);
+      expect((await run(["branch", "--show-current"])).stdout.trim()).toBe(
+        "main",
+      );
+      expect((await run(["ls-files", "--stage"])).stdout).toBe("");
+      expect(
+        (await run(["ls-remote", "origin", "refs/heads/delivery"])).stdout,
+      ).toBe("");
+      await expect(readFile(join(cwd, STATS_RELATIVE))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+  }, 60_000);
+
+  it.each([undefined, "main"])(
+    "retries an owned pending commit on branch %s",
+    async (branch) => {
+      await inDisposableRepository(async (cwd, run) => {
+        await writeFile(join(cwd, "unrelated.txt"), "pending user change");
+        expect((await run(["add", "--", "unrelated.txt"])).code).toBe(0);
+        const failure = vi.fn<GitHost["run"]>(async (args, options) => {
+          if (args[0] === "push") {
+            return {
+              code: 1,
+              stdout: "",
+              stderr: "transient fixture push failure",
+            };
+          }
+          return run(args, options);
+        });
+        const input = commitInput({ branch });
+        const first = createGitOutputPorts({ cwd, run: failure, env: {} });
+        await expect(first.commitWidgets(input)).rejects.toThrow(
+          /transient fixture push failure/,
+        );
+        const pending = (await run(["rev-parse", "HEAD"])).stdout.trim();
+        expect(
+          (await run(["ls-remote", "origin", "refs/heads/main"])).stdout,
+        ).not.toContain(pending);
+        const retry = createGitOutputPorts({ cwd, run, env: {} });
+        await expect(retry.commitWidgets(input)).resolves.toEqual({
+          didCommit: false,
+          files: [],
+        });
+        expect(
+          (await run(["ls-remote", "origin", "refs/heads/main"])).stdout.trim(),
+        ).toBe(`${pending}\trefs/heads/main`);
+        expect((await run(["rev-parse", "HEAD"])).stdout.trim()).toBe(pending);
+        expect(
+          (await run(["diff", "--cached", "--name-only"])).stdout.trim(),
+        ).toBe("unrelated.txt");
+        await expect(retry.commitWidgets(input)).resolves.toEqual({
+          didCommit: false,
+          files: [],
+        });
+      });
+    },
+    60_000,
+  );
+
+  it("rejects a pending commit that also contains an unrelated file", async () => {
+    await inDisposableRepository(async (cwd, run) => {
+      const remote = (await run(["ls-remote", "origin", "refs/heads/main"]))
+        .stdout;
+      await mkdir(join(cwd, OUTPUT_DIR));
+      await writeFile(join(cwd, STATS_RELATIVE), SVG);
+      await writeFile(join(cwd, "unrelated.txt"), "owned by the user");
+      expect(
+        (await run(["add", "--", STATS_RELATIVE, "unrelated.txt"])).code,
+      ).toBe(0);
+      expect(
+        (
+          await run([
+            "-c",
+            "user.name=github-actions[bot]",
+            "-c",
+            "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+            "commit",
+            "-m",
+            INSTALLATION_COMMIT_MESSAGE,
+          ])
+        ).code,
+      ).toBe(0);
+      const pending = (await run(["rev-parse", "HEAD"])).stdout;
+      await expect(
+        createGitOutputPorts({ cwd, run, env: {} }).commitWidgets(
+          commitInput(),
+        ),
+      ).rejects.toThrow(/differs from its remote tip/);
+      expect(
+        (await run(["ls-remote", "origin", "refs/heads/main"])).stdout,
+      ).toBe(remote);
+      expect((await run(["rev-parse", "HEAD"])).stdout).toBe(pending);
+    });
+  }, 60_000);
+
+  it("leaves the remote in place when it advances before the generated push", async () => {
+    await inDisposableRepository(async (cwd, run) => {
+      const parent = (await run(["rev-parse", "HEAD"])).stdout.trim();
+      const tree = (await run(["rev-parse", "HEAD^{tree}"])).stdout.trim();
+      const outside = await run([
+        "-c",
+        "user.name=Other Writer",
+        "-c",
+        "user.email=writer@example.invalid",
+        "commit-tree",
+        tree,
+        "-p",
+        parent,
+        "-m",
+        "other update",
+      ]);
+      expect(outside.code).toBe(0);
+      const newRemote = outside.stdout.trim();
+      const racing: GitHost["run"] = async (args, options) => {
+        if (args[0] === "push") {
+          expect(
+            (await run(["push", "origin", `${newRemote}:refs/heads/main`]))
+              .code,
+          ).toBe(0);
+        }
+        return run(args, options);
+      };
+      const port = createGitOutputPorts({ cwd, run: racing, env: {} });
+      await expect(port.commitWidgets(commitInput())).rejects.toThrow(
+        "git push failed",
+      );
+      expect(
+        (await run(["ls-remote", "origin", "refs/heads/main"])).stdout,
+      ).toContain(newRemote);
+      const retry = createGitOutputPorts({ cwd, run, env: {} });
+      await expect(retry.commitWidgets(commitInput())).rejects.toThrow(
+        "differs from its remote tip",
+      );
+    });
+  }, 60_000);
+
   it("publishes from detached HEAD without including an unrelated staged file", async () => {
     await inDisposableRepository(async (cwd, run) => {
       expect(await run(["switch", "--detach", "HEAD"])).toMatchObject({

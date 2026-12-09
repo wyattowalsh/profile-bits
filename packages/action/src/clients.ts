@@ -14,15 +14,12 @@ import {
   createSpotifyClient,
   type SpotifyClient,
 } from "../../integrations/src/spotify/client.ts";
-import {
-  decideSpotifyToken,
-  readSpotifyClientId,
-  readSpotifyClientSecret,
-} from "../../integrations/src/spotify/index.ts";
-import { isSteamTokenMissing } from "../../integrations/src/steam/auth.ts";
 import { createSteamClient } from "../../integrations/src/steam/client.ts";
 import type { LoadedActionConfig } from "./load-config.ts";
-import { tokenFromActionOrEnv } from "./packs/http.ts";
+import {
+  type ProviderCredentials,
+  resolveProviderCredentials,
+} from "./provider-credentials.ts";
 
 export type ActionClientFactories = {
   createGithubClient?: typeof createGithubClient;
@@ -34,6 +31,8 @@ export type ActionClientFactories = {
 
 export type CreateActionClientsOptions = ActionClientFactories & {
   logger?: RunLogSink;
+  providerCredentials?: ProviderCredentials;
+  signal?: AbortSignal | undefined;
 };
 
 export type ActionClients = {
@@ -61,13 +60,39 @@ export function createActionClients(
   const createLeetcode = factories.createLeetcodeClient ?? createLeetcodeClient;
   const createSteam = factories.createSteamClient ?? createSteamClient;
   const logger = factories.logger;
+  const credentials =
+    factories.providerCredentials ??
+    resolveProviderCredentials(loaded.inputs, loaded.config.plugins);
 
   return {
-    github: createGithubClientIfEnabled(loaded, createGithub, logger),
+    github: createGithubClientIfEnabled(
+      loaded,
+      createGithub,
+      logger,
+      factories.signal,
+    ),
     wakatime: createWakatimeClientIfPackOn(loaded, createWakatime, logger),
-    spotify: createSpotifyClientIfReady(loaded, createSpotify, logger),
-    leetcode: createLeetcodeClientIfPackOn(loaded, createLeetcode),
-    steam: createSteamClientIfReady(loaded, createSteam),
+    spotify:
+      credentials.spotify === undefined
+        ? undefined
+        : createSpotify({
+            ...credentials.spotify,
+            ...(logger === undefined ? {} : { logger }),
+          }),
+    leetcode: createLeetcodeClientIfPackOn(
+      loaded,
+      createLeetcode,
+      factories.signal,
+    ),
+    steam:
+      credentials.steam === undefined
+        ? undefined
+        : createSteam({
+            token: credentials.steam,
+            ...(factories.signal === undefined
+              ? {}
+              : { signal: factories.signal }),
+          }),
   };
 }
 
@@ -96,6 +121,7 @@ function createGithubClientIfEnabled(
   loaded: LoadedActionConfig,
   createGithub: typeof createGithubClient,
   logger?: RunLogSink,
+  signal?: AbortSignal,
 ): GithubClient | undefined {
   if (!hasEnabledGithubWidget(loaded)) {
     return undefined;
@@ -103,6 +129,7 @@ function createGithubClientIfEnabled(
   return createGithub({
     token: loaded.inputs.github_token,
     configuredUser: loaded.inputs.user ?? "",
+    ...(signal === undefined ? {} : { signal }),
     ...(logger === undefined
       ? {}
       : {
@@ -131,64 +158,15 @@ function createWakatimeClientIfPackOn(
   });
 }
 
-function createSpotifyClientIfReady(
-  loaded: LoadedActionConfig,
-  createSpotify: typeof createSpotifyClient,
-  logger?: RunLogSink,
-): SpotifyClient | undefined {
-  if (loaded.config.plugins.spotify === undefined) {
-    return undefined;
-  }
-  const token = tokenFromActionOrEnv(
-    loaded.inputs.spotify_token,
-    loaded.config.plugins.spotify.token_env,
-  );
-  const clientId = readSpotifyClientId();
-  const clientSecret = readSpotifyClientSecret();
-  if (
-    decideSpotifyToken({
-      token,
-      clientId,
-      clientSecret,
-      packEnabled: true,
-    }) === "fail_job" ||
-    token == null
-  ) {
-    return undefined;
-  }
-  return createSpotify({
-    token: token.trim(),
-    clientId,
-    clientSecret,
-    ...(logger === undefined ? {} : { logger }),
-  });
-}
-
 function createLeetcodeClientIfPackOn(
   loaded: LoadedActionConfig,
   createLeetcode: typeof createLeetcodeClient,
+  signal?: AbortSignal,
 ): ReturnType<typeof createLeetcodeClient> | undefined {
   if (loaded.config.plugins.leetcode === undefined) {
     return undefined;
   }
-  return createLeetcode({});
-}
-
-function createSteamClientIfReady(
-  loaded: LoadedActionConfig,
-  createSteam: typeof createSteamClient,
-): ReturnType<typeof createSteamClient> | undefined {
-  if (loaded.config.plugins.steam === undefined) {
-    return undefined;
-  }
-  const token = tokenFromActionOrEnv(
-    loaded.inputs.steam_token,
-    loaded.config.plugins.steam.token_env,
-  );
-  if (isSteamTokenMissing(token)) {
-    return undefined;
-  }
-  return createSteam({ token: token?.trim() });
+  return createLeetcode(signal === undefined ? {} : { signal });
 }
 
 function hasEnabledGithubWidget(loaded: LoadedActionConfig): boolean {

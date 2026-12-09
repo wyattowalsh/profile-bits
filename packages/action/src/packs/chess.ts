@@ -31,16 +31,19 @@ export function createChessRenderWidget(
 ): RenderWidget {
   let pendingUser = "";
   let pending: Promise<ChessLoadedDump> | undefined;
-  const load = (user: string): Promise<ChessLoadedDump> => {
+  const load = (
+    user: string,
+    signal?: AbortSignal,
+  ): Promise<ChessLoadedDump> => {
     if (pending === undefined || pendingUser !== user) {
       pendingUser = user;
       pending =
         input.load !== undefined
           ? input.load(user)
-          : loadChessDump(
-              user,
-              input.fetch === undefined ? {} : { fetch: input.fetch },
-            );
+          : loadChessDump(user, {
+              ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
+              signal,
+            });
     }
     return pending;
   };
@@ -48,7 +51,7 @@ export function createChessRenderWidget(
 }
 
 async function renderChessWidget(
-  load: (user: string) => Promise<ChessLoadedDump>,
+  load: (user: string, signal?: AbortSignal) => Promise<ChessLoadedDump>,
   request: WidgetRenderRequest,
 ): Promise<WidgetRenderResult> {
   if (request.id !== "ratings" && request.id !== "game") {
@@ -68,7 +71,7 @@ async function renderChessWidget(
     return { id: request.id, outcome: "fail_widget" };
   }
   try {
-    const loaded = await load(user);
+    const loaded = await load(user, request.signal);
     const node =
       request.id === "game"
         ? await buildGameCard({ payload: loaded, theme: request.theme })
@@ -78,7 +81,7 @@ async function renderChessWidget(
     const { contents, extension } = await renderCard(
       node,
       request.config.format,
-      { animated },
+      { animated, signal: request.signal },
     );
     return {
       id: request.id,

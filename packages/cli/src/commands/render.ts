@@ -1,7 +1,12 @@
 import type { Writable } from "node:stream";
 import type { ActionRunResult } from "@profile-bits/action";
 import { runMain } from "@profile-bits/action";
-import { EXIT_OPERATIONAL, EXIT_SUCCESS } from "../errors.ts";
+import {
+  EXIT_OPERATIONAL,
+  EXIT_SIGINT,
+  EXIT_SUCCESS,
+  EXIT_USAGE,
+} from "../errors.ts";
 import {
   collectSecrets,
   type IoStreams,
@@ -26,16 +31,27 @@ export type RenderCommandOptions = {
     inputs: Record<string, unknown>;
     env: NodeJS.ProcessEnv;
     cwd: string;
+    signal?: AbortSignal;
   }) => Promise<ActionRunResult>;
 };
 
 export async function handleRender(
   options: RenderCommandOptions,
 ): Promise<number> {
+  if (
+    (options.parsed.output_pair && options.parsed.no_output_pair) ||
+    (options.parsed.animated && options.parsed.no_animated)
+  ) {
+    options.io.stderr(
+      "Choose only one form of each motion or output-pair flag.",
+    );
+    return EXIT_USAGE;
+  }
   const presentation = resolvePresentation(options.parsed, options.stdinIsTTY);
   const inputs = mapInputs(options.parsed);
   const secrets = collectSecrets(inputs, options.env);
   const controller = new AbortController();
+  let interrupted: number | undefined;
   const spinner = startRenderSpinner(presentation, {
     ...(options.stderrStream === undefined
       ? {}
@@ -46,7 +62,8 @@ export async function handleRender(
   });
   const uninstallSignals =
     options.installSignals === true
-      ? installSignalAbort(controller, () => {
+      ? installSignalAbort(controller, (code) => {
+          interrupted = code;
           stopRenderSpinner(spinner, "cancel");
         })
       : () => {};
@@ -60,11 +77,14 @@ export async function handleRender(
       inputs,
       env: options.env,
       cwd: options.cwd,
+      ...(options.installSignals === true ? { signal: controller.signal } : {}),
     });
+    if (interrupted !== undefined) return interrupted;
     stopRenderSpinner(spinner, "ok");
     printResult(options.io, result, presentation, secrets);
     return EXIT_SUCCESS;
   } catch (error) {
+    if (interrupted !== undefined) return interrupted;
     stopRenderSpinner(spinner, "error");
     printError(options.io, error, secrets);
     return EXIT_OPERATIONAL;
@@ -91,17 +111,15 @@ export function resolvePresentation(
 
 function installSignalAbort(
   controller: AbortController,
-  onCancel: () => void,
+  onCancel: (code: number) => void,
 ): () => void {
   const onSigint = (): void => {
-    onCancel();
+    onCancel(EXIT_SIGINT);
     controller.abort();
-    process.exit(130);
   };
   const onSigterm = (): void => {
-    onCancel();
+    onCancel(EXIT_OPERATIONAL);
     controller.abort();
-    process.exit(1);
   };
   process.once("SIGINT", onSigint);
   process.once("SIGTERM", onSigterm);

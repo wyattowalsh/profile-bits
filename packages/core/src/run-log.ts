@@ -49,11 +49,26 @@ function escapeWorkflowCommand(message: string): string {
     .replaceAll("\n", "%0A");
 }
 
-export function createDefaultRunLogSink(): RunLogSink {
+export function createDefaultRunLogSink(
+  options: {
+    workflowCommands?: boolean;
+    secrets?: readonly (string | undefined)[];
+  } = {},
+): RunLogSink {
+  const workflowCommands =
+    options.workflowCommands ?? process.env.GITHUB_ACTIONS === "true";
   return (event) => {
-    const json = formatLogEvent(event);
+    const sanitized = { ...event };
+    const notes = ["host", "path", "reason", "message"] as const;
+    for (const field of notes) {
+      const value = event[field];
+      if (value !== undefined) {
+        sanitized[field] = redactLogMessage(value, options.secrets);
+      }
+    }
+    const json = formatLogEvent(sanitized);
     process.stderr.write(`profile-bits ${json}\n`);
-    if (process.env.GITHUB_ACTIONS !== "true") {
+    if (!workflowCommands) {
       return;
     }
     let command: "error" | "warning" | undefined;
@@ -66,7 +81,7 @@ export function createDefaultRunLogSink(): RunLogSink {
       return;
     }
     process.stdout.write(
-      `::${command}::${escapeWorkflowCommand(event.message ?? json)}\n`,
+      `::${command}::${escapeWorkflowCommand(sanitized.message ?? json)}\n`,
     );
   };
 }

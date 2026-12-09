@@ -83,7 +83,7 @@ describe("createSpotifyRenderWidget", () => {
     },
   );
 
-  it("fetches one dump for now-playing and top", async () => {
+  it("loads one independent source per widget across repeated theme renders", async () => {
     const fetchDump = vi.fn<SpotifyDumpClient["fetchDump"]>(async () => ({
       currently_playing: null,
       recently_played: { items: [] },
@@ -92,9 +92,13 @@ describe("createSpotifyRenderWidget", () => {
     const render = createSpotifyRenderWidget({ client: { fetchDump } });
 
     const nowPlaying = await render(request("now-playing"));
+    await render({ ...request("now-playing"), theme: "light" });
     const top = await render(request("top"));
 
-    expect(fetchDump).toHaveBeenCalledOnce();
+    expect(fetchDump.mock.calls).toEqual([
+      [{ widget: "now-playing" }],
+      [{ widget: "top" }],
+    ]);
     expect(nowPlaying).toMatchObject({
       id: "now-playing",
       outcome: "render",
@@ -109,12 +113,15 @@ describe("createSpotifyRenderWidget", () => {
     expect(String(top.files?.[0]?.contents)).not.toContain("refresh-token");
   });
 
-  it("maps a fail_widget dump error without a second fetch", async () => {
+  it("maps a Spotify source failure without suppressing the other widget", async () => {
     const error = Object.assign(new Error("spotify missing track"), {
       outcome: "fail_widget" as const,
     });
-    const fetchDump = vi.fn<SpotifyDumpClient["fetchDump"]>(async () => {
-      throw error;
+    const fetchDump = vi.fn<SpotifyDumpClient["fetchDump"]>(async (context) => {
+      if (context?.widget === "now-playing") {
+        throw error;
+      }
+      return { top_tracks: { items: [] } };
     });
     const render = createSpotifyRenderWidget({ client: { fetchDump } });
 
@@ -122,11 +129,40 @@ describe("createSpotifyRenderWidget", () => {
       id: "now-playing",
       outcome: "fail_widget",
     });
-    await expect(render(request("top"))).resolves.toEqual({
+    await expect(
+      render({ ...request("now-playing"), theme: "light" }),
+    ).resolves.toMatchObject({ outcome: "fail_widget" });
+    await expect(render(request("top"))).resolves.toMatchObject({
       id: "top",
-      outcome: "fail_widget",
+      outcome: "render",
     });
-    expect(fetchDump).toHaveBeenCalledOnce();
+    expect(fetchDump.mock.calls).toEqual([
+      [{ widget: "now-playing" }],
+      [{ widget: "top" }],
+    ]);
+  });
+
+  it("passes a run signal to selection and opt-in media preparation", async () => {
+    const { signal } = new AbortController();
+    const fetchDump = vi.fn<SpotifyDumpClient["fetchDump"]>(async () => ({
+      top_tracks: { items: [] },
+    }));
+    const prepareMedia = vi.fn(async () => []);
+    const render = createSpotifyRenderWidget({
+      client: { fetchDump },
+      prepareMedia,
+    });
+    await expect(render({ ...request("top"), signal })).resolves.toMatchObject({
+      outcome: "render",
+    });
+    expect(fetchDump).toHaveBeenCalledExactlyOnceWith({
+      widget: "top",
+      signal,
+    });
+    expect(prepareMedia).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Object),
+      signal,
+    );
   });
 
   it("throws for a widget this pack does not own", async () => {

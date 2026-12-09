@@ -43,8 +43,9 @@ const PUBLIC_CAPABILITIES: Capabilities = {
 
 function githubRequest(
   id: "demo" | "stats" | "languages" | "repo" | "top-repos" | "contributions",
+  yaml = GITHUB_YAML,
 ): WidgetRenderRequest {
-  const config = parseConfig({ yaml: GITHUB_YAML });
+  const config = parseConfig({ yaml });
   const widgets = config.plugins.github?.widgets;
   const options = widgets?.[id];
   if (options === undefined) {
@@ -241,6 +242,7 @@ describe("createGithubRenderWidget", () => {
       includePrivate: false,
       includeForks: false,
       includeArchived: false,
+      resources: [],
     });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -271,6 +273,7 @@ describe("createGithubRenderWidget", () => {
       includePrivate: false,
       includeForks: false,
       includeArchived: false,
+      resources: ["languages"],
     });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -443,7 +446,9 @@ describe("createGithubRenderWidget", () => {
       client: mockClient(loadPayload),
     });
 
-    const result = await render(githubRequest("top-repos"));
+    const request = githubRequest("top-repos");
+    expect(request.options).toMatchObject({ source: "stars" });
+    const result = await render(request);
 
     expect(result).toMatchObject({
       id: "top-repos",
@@ -456,6 +461,61 @@ describe("createGithubRenderWidget", () => {
       includePrivate: false,
       includeForks: false,
       includeArchived: false,
+      resources: [],
+    });
+    assertCardSvg(String(result.files?.[0]?.contents));
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown top-repos source in YAML", () => {
+    const yaml = GITHUB_YAML.replace(
+      "top-repos: {}",
+      "top-repos: { source: popularity }",
+    );
+
+    expect(() => githubRequest("top-repos", yaml)).toThrow(/source/);
+  });
+
+  it("renders the opted-in pinned repositories fixture and requests public pins", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const loadPayload = loadPayloadMock({
+      repositories: [{ name: "popular", stargazersCount: 200 }],
+      pinnedItems: [
+        {
+          kind: "repository",
+          visibility: "PUBLIC",
+          isPrivate: false,
+          name: "curated",
+          stargazerCount: 3,
+        },
+      ],
+    });
+    const render = createGithubRenderWidget({
+      client: mockClient(loadPayload),
+    });
+    const request = githubRequest(
+      "top-repos",
+      GITHUB_YAML.replace(
+        "top-repos: {}",
+        "top-repos: { source: pinned, filename: pinned-projects }",
+      ),
+    );
+
+    expect(request.options).toMatchObject({ source: "pinned" });
+    const result = await render(request);
+
+    expect(result).toMatchObject({
+      id: "top-repos",
+      outcome: "render",
+      files: [{ path: "pinned-projects.svg" }],
+    });
+    expect(loadPayload).toHaveBeenCalledWith({
+      user: "octocat",
+      widget: "top-repos",
+      includePrivate: false,
+      includeForks: false,
+      includeArchived: false,
+      resources: ["pinnedItems"],
     });
     assertCardSvg(String(result.files?.[0]?.contents));
     expect(fetchSpy).not.toHaveBeenCalled();

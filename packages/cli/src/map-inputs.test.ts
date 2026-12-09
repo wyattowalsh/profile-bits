@@ -62,6 +62,18 @@ describe("mapInputs", () => {
     });
   });
 
+  it("preserves explicit false overrides", async () => {
+    const parsed = await parseCli({
+      args: ["render", "--no-output-pair", "--no-animated"],
+      env: {},
+    });
+    expect(mapInputs(parsed)).toEqual({
+      output_action: CLI_OUTPUT_ACTION_DEFAULT,
+      output_pair: false,
+      animated: false,
+    });
+  });
+
   it("maps spotify and steam tokens without changing output_action", async () => {
     const parsed = await parseCli({
       args: [

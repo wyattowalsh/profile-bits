@@ -5,6 +5,7 @@ import {
   createDefaultRunLogSink,
   redactSecrets,
   THIN_ACTION_INPUT_NAMES,
+  TokenEnvSchema,
 } from "@profile-bits/core";
 import {
   createHttpClient,
@@ -23,6 +24,7 @@ import {
   loadConfig,
 } from "./load-config.js";
 import type { ActionRunOutputs, OutputPorts } from "./output.js";
+import { resolveProviderCredentials } from "./provider-credentials.js";
 import {
   type PublishingCredentials,
   selectPublishingCredentials,
@@ -41,9 +43,9 @@ export type ActionRunResult = EngineResult;
 export type RunMainOptions = {
   /** Thin Action inputs. When set, `INPUT_*` env is not read. */
   inputs?: Record<string, unknown>;
-  /** Env used for `INPUT_*`, `http_token_env` lookup, and `GITHUB_OUTPUT`. */
+  /** Environment for Action inputs, credentials, workflow logs and outputs. */
   env?: NodeJS.ProcessEnv;
-  /** Directory used to resolve a relative config path. */
+  /** Workspace for relative config and output paths. Defaults to GITHUB_WORKSPACE or cwd. */
   cwd?: string;
   /** Injectable filesystem forwarded to `loadConfig`. */
   fs?: ConfigFs;
@@ -53,6 +55,7 @@ export type RunMainOptions = {
   httpLookup?: HttpLookup;
   /** Test-only client constructors. Production uses package defaults. */
   clientFactories?: ActionClientFactories;
+  signal?: AbortSignal | undefined;
 };
 
 /**
@@ -63,21 +66,47 @@ export type RunMainOptions = {
 export async function runMain(
   options: RunMainOptions = {},
 ): Promise<ActionRunResult> {
+  const { signal } = options;
+  signal?.throwIfAborted();
   const env = options.env ?? process.env;
+  const workspace = env.GITHUB_WORKSPACE;
+  const cwd = resolve(
+    options.cwd ?? (workspace?.trim() ? workspace : process.cwd()),
+  );
   const raw = options.inputs ?? readInputsFromEnv(env);
-  const loaded = loadConfig(raw, { cwd: options.cwd, fs: options.fs });
+  const loaded = loadConfig(raw, { cwd, fs: options.fs });
   const token = httpTokenFromEnv(env, loaded.inputs.http_token_env);
-  const logger = createDefaultRunLogSink();
+  const providerCredentials = resolveProviderCredentials(
+    loaded.inputs,
+    loaded.config.plugins,
+    env,
+  );
+  const logger = createDefaultRunLogSink({
+    workflowCommands: env.GITHUB_ACTIONS === "true",
+    secrets: [
+      loaded.inputs.github_token,
+      loaded.inputs.committer_token,
+      loaded.inputs.wakatime_token,
+      env.GITHUB_TOKEN,
+      token,
+      providerCredentials.spotify?.token,
+      providerCredentials.spotify?.clientSecret,
+      providerCredentials.steam,
+    ],
+  });
   const client = createHttpClient({
     ...(token !== undefined ? { token } : {}),
     ...(options.httpFetch !== undefined ? { fetch: options.httpFetch } : {}),
     ...(options.httpLookup !== undefined ? { lookup: options.httpLookup } : {}),
     logger,
+    signal,
   });
-  const rssClient = createRssClient({ logger });
+  const rssClient = createRssClient({ logger, signal });
   const clients = createActionClients(loaded, {
     ...(options.clientFactories ?? {}),
     logger,
+    providerCredentials,
+    signal,
   });
   const github = clients.github;
   const publishing = selectPublishingCredentials(
@@ -90,13 +119,17 @@ export async function runMain(
     canContributions: false,
     canGist: publishing.canGist,
   };
-  const writeCwd = options.cwd ?? env.GITHUB_WORKSPACE ?? process.cwd();
-  const output = outputPortsFor(loaded, { cwd: writeCwd, env }, publishing);
+  const output = outputPortsFor(loaded, { cwd, env }, publishing);
   const engine = await runEngine(loaded, {
     renderWidget: composeRenderWidgets({
       json: createHttpRenderWidget({ client }),
       feed: createFeedRenderWidget({ client: rssClient }),
-      github: createRenderWidgetFromClients(clients),
+      github: createRenderWidgetFromClients(
+        clients,
+        options.clientFactories === undefined &&
+          options.httpFetch === undefined &&
+          options.httpLookup === undefined,
+      ),
     }),
     probeCapabilities: async () => {
       if (github === undefined) {
@@ -116,7 +149,9 @@ export async function runMain(
       }
     },
     tokenClass: publishing.tokenClass,
-    writeFiles: createWriteWidgetFiles({ cwd: writeCwd }),
+    providerCredentials,
+    signal,
+    writeFiles: createWriteWidgetFiles({ cwd }),
     ...(output === undefined ? {} : { output }),
   });
   const result = applyPublishGuards(loaded, engine);
@@ -154,10 +189,10 @@ function httpTokenFromEnv(
   env: NodeJS.ProcessEnv,
   envName: string | undefined,
 ): string | undefined {
-  if (envName == null || envName.trim() === "") {
+  if (envName === undefined) {
     return undefined;
   }
-  return env[envName] ?? "";
+  return Object.hasOwn(env, envName) ? (env[envName] ?? "") : "";
 }
 
 function readInputsFromEnv(env: NodeJS.ProcessEnv): Record<string, unknown> {
@@ -233,12 +268,16 @@ function isDirectRun(): boolean {
 function actionTokenSecrets(
   env: NodeJS.ProcessEnv,
 ): readonly (string | undefined)[] {
+  const httpEnvName = TokenEnvSchema.safeParse(env.INPUT_HTTP_TOKEN_ENV).data;
   return [
+    env.GITHUB_TOKEN,
     env.INPUT_GITHUB_TOKEN,
     env.INPUT_COMMITTER_TOKEN,
     env.INPUT_WAKATIME_TOKEN,
     env.INPUT_SPOTIFY_TOKEN,
     env.INPUT_STEAM_TOKEN,
+    env.SPOTIFY_CLIENT_SECRET,
+    httpTokenFromEnv(env, httpEnvName),
   ];
 }
 

@@ -21,8 +21,20 @@ export const npmPack: CatalogPackModule = {
   identity(config) {
     return config.plugins.npm?.package?.trim() ?? "";
   },
+  dataDemand: (widget) => widget,
   createClient() {
-    return createNpmClient();
+    const client = createNpmClient();
+    return {
+      fetchDump(identity, request) {
+        if (request?.widget === "npm-downloads") {
+          return client.fetchDownloads(identity, request.signal);
+        }
+        if (request?.widget === "npm-package") {
+          return client.fetchPackage(identity, request.signal);
+        }
+        return client.fetchDump(identity, request?.signal);
+      },
+    };
   },
   async buildCard(id, dump, theme) {
     if (id === "npm-downloads") {

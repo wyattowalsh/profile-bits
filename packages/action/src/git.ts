@@ -1,19 +1,22 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { redactSecrets } from "@profile-bits/core";
 import type {
   CommitWidgetsInput,
   CommitWidgetsResult,
   GistWidgetsResult,
   OutputPorts,
+  WidgetBlob,
 } from "./output.ts";
 import {
   assertSafeWriteTargets,
   underWidgetOutputDir,
   validateWidgetPaths,
   WriteFilesError,
+  withWidgetDeliveryLock,
+  writeStagedWidgetFiles,
 } from "./write-files.ts";
 
 const BOT_NAME = "github-actions[bot]";
@@ -30,7 +33,7 @@ export const PULL_REQUEST_PERMISSION_ERROR =
   "output_action: pull-request requires workflow permissions: pull-requests: write (and contents: write)";
 
 export class GitOutputError extends Error {
-  override readonly name = "GitOutputError";
+  override readonly name: string = "GitOutputError";
 }
 
 /**
@@ -60,8 +63,8 @@ type GitRunOptions = {
 export type GitHost = {
   run(argv: readonly string[], opts?: GitRunOptions): Promise<GitRunResult>;
   readFile(path: string): Promise<Uint8Array>;
-  writeFile(path: string, contents: Uint8Array): Promise<void>;
-  mkdir(path: string): Promise<void>;
+  publishFiles(files: readonly WidgetBlob[]): Promise<readonly string[]>;
+  withDeliveryLock: typeof withWidgetDeliveryLock;
   fetch(input: string | URL, init?: RequestInit): Promise<Response>;
   token?: string;
   /** Configured Git publishing credential. Omit to use checkout auth. */
@@ -74,6 +77,13 @@ type LocatedBlob = {
   relative: string;
   absolute: string;
   bytes: Uint8Array;
+};
+
+type GitObjectFormat = "sha1" | "sha256";
+
+type GitEntry = {
+  mode: string;
+  oid: string;
 };
 
 type Destination = {
@@ -112,6 +122,7 @@ async function commitWidgets(
   input: CommitWidgetsInput,
   host: GitHost,
 ): Promise<CommitWidgetsResult> {
+  input.signal?.throwIfAborted();
   if (input.dryRun) {
     return { didCommit: false, files: [] };
   }
@@ -121,14 +132,32 @@ async function commitWidgets(
   if (input.files.length === 0) {
     return { didCommit: false, files: [] };
   }
+  return host.withDeliveryLock(host.cwd, () => publishWidgets(input, host));
+}
 
+async function publishWidgets(
+  input: CommitWidgetsInput,
+  host: GitHost,
+): Promise<CommitWidgetsResult> {
   const located = locateBlobs(host.cwd, input);
   const paths = located.map((file) => file.relative);
   await verifyWriteTargets(host, paths);
   const remote = await publishingRemote(host);
+  input.signal?.throwIfAborted();
   const destination = await resolveDestination(input, host, remote);
+  if (
+    destination.remoteTip !== undefined &&
+    destination.localTip === undefined &&
+    !destination.explicit
+  ) {
+    throw new GitOutputError(
+      "could not verify the local widget destination tip",
+    );
+  }
   const tree = destination.remoteTip ?? destination.localTip ?? "HEAD";
-  const changed = await changedBlobs(host, tree, located);
+  const objectFormat = await gitObjectFormat(host);
+  const changed = await changedBlobs(host, tree, located, objectFormat);
+  input.signal?.throwIfAborted();
   if (changed.length === 0) {
     if (input.mode === "pull-request" && destination.remoteTip !== undefined) {
       // The caller can already be on the published branch. Compare with the
@@ -147,26 +176,53 @@ async function commitWidgets(
         throw gitFailure("git merge-base", merged, host);
       }
       if (merged.code === 1) {
+        input.signal?.throwIfAborted();
         await openPullRequest(input, host, destination.branch);
       }
     }
     return { didCommit: false, files: [] };
   }
 
+  if (
+    destination.remoteTip !== undefined &&
+    destination.localTip !== undefined &&
+    destination.localTip !== destination.remoteTip
+  ) {
+    if (
+      await isOwnedPendingCommit(
+        input,
+        host,
+        destination,
+        changed,
+        located,
+        objectFormat,
+      )
+    ) {
+      input.signal?.throwIfAborted();
+      await gitRemote(
+        host,
+        remote,
+        ["push"],
+        `${destination.localTip}:refs/heads/${destination.branch}`,
+      );
+      if (input.mode === "pull-request") {
+        await openPullRequest(input, host, destination.branch);
+      }
+      return { didCommit: false, files: [] };
+    }
+    throw new GitOutputError(
+      "local widget branch differs from its remote tip; reconcile it before publishing",
+    );
+  }
+
+  let filesToWrite = await planWorkingTreeWrites(host, changed, objectFormat);
+  input.signal?.throwIfAborted();
   if (destination.explicit) {
     await selectBranch(host, destination);
     await verifyWriteTargets(host, paths);
+    filesToWrite = await planWorkingTreeWrites(host, changed, objectFormat);
   }
-
-  const written: string[] = [];
-  for (const file of changed) {
-    if (await matchesWorkingFile(host, file)) {
-      continue;
-    }
-    await host.mkdir(dirname(file.absolute));
-    await host.writeFile(file.absolute, file.bytes);
-    written.push(file.relative);
-  }
+  const written = await host.publishFiles(filesToWrite);
 
   const gitOpts = { cwd: host.cwd };
   const changedPaths = changed.map((file) => file.relative);
@@ -201,11 +257,18 @@ async function commitWidgets(
     throw gitFailure("git commit", committed, host);
   }
 
+  const revision = (await gitRead(host, ["rev-parse", "HEAD"])).trim();
+  if (!isObjectId(revision)) {
+    throw new GitOutputError(
+      "could not identify the widget commit after creation",
+    );
+  }
+
   await gitRemote(
     host,
     remote,
     ["push"],
-    `HEAD:refs/heads/${destination.branch}`,
+    `${revision}:refs/heads/${destination.branch}`,
   );
 
   if (input.mode === "pull-request") {
@@ -213,6 +276,51 @@ async function commitWidgets(
   }
 
   return { didCommit: true, files: written };
+}
+
+async function isOwnedPendingCommit(
+  input: CommitWidgetsInput,
+  host: GitHost,
+  { localTip, remoteTip }: Destination,
+  changed: readonly LocatedBlob[],
+  files: readonly LocatedBlob[],
+  objectFormat: GitObjectFormat,
+): Promise<boolean> {
+  if (localTip === undefined || remoteTip === undefined) return false;
+  const metadata = await gitRead(host, [
+    "show",
+    "--no-patch",
+    "--format=%P%x00%an%x00%ae%x00%B",
+    localTip,
+  ]);
+  const [parent, name, email, message] = metadata.split("\0");
+  if (
+    parent !== remoteTip ||
+    name !== BOT_NAME ||
+    email !== BOT_EMAIL ||
+    message?.trim() !== input.message.trim()
+  ) {
+    return false;
+  }
+  const paths = (
+    await gitRead(host, [
+      "diff-tree",
+      "-r",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      remoteTip,
+      localTip,
+    ])
+  )
+    .split("\0")
+    .filter(Boolean);
+  const expected = new Set(changed.map(({ relative }) => relative));
+  return (
+    paths.length === expected.size &&
+    paths.every((path) => expected.has(path)) &&
+    (await changedBlobs(host, localTip, files, objectFormat)).length === 0
+  );
 }
 
 async function openPullRequest(
@@ -336,7 +444,23 @@ async function changedBlobs(
   host: GitHost,
   tree: string,
   files: readonly LocatedBlob[],
+  objectFormat: GitObjectFormat,
 ): Promise<LocatedBlob[]> {
+  const entries = await readTreeEntries(host, tree, files);
+  return files.filter((file) => {
+    const entry = entries.get(file.relative);
+    return (
+      !isRegularGitEntry(entry) ||
+      entry.oid !== gitBlobOid(file.bytes, objectFormat)
+    );
+  });
+}
+
+async function readTreeEntries(
+  host: GitHost,
+  tree: string,
+  files: readonly LocatedBlob[],
+): Promise<Map<string, GitEntry>> {
   const output = await gitRead(host, [
     "--literal-pathspecs",
     "ls-tree",
@@ -345,47 +469,104 @@ async function changedBlobs(
     "--",
     ...files.map((file) => file.relative),
   ]);
-  if (output === "") {
-    return [...files];
-  }
-  const blobs = new Map<string, string>();
+  const entries = new Map<string, GitEntry>();
   for (const record of output.split("\0")) {
     const tab = record.indexOf("\t");
     if (tab === -1) continue;
-    const [mode, kind, oid] = record.slice(0, tab).split(" ");
-    if (
-      kind === "blob" &&
-      oid !== undefined &&
-      (mode === "100644" || mode === "100755")
-    ) {
-      blobs.set(record.slice(tab + 1), oid);
+    const [mode, , oid] = record.slice(0, tab).split(" ");
+    if (mode !== undefined && oid !== undefined) {
+      entries.set(record.slice(tab + 1), { mode, oid });
     }
   }
+  return entries;
+}
+
+async function gitObjectFormat(host: GitHost): Promise<GitObjectFormat> {
   const objectFormat = (
     await gitRead(host, ["rev-parse", "--show-object-format"])
   ).trim();
   if (objectFormat !== "sha1" && objectFormat !== "sha256") {
     throw new GitOutputError("unsupported Git object format");
   }
-  return files.filter((file) => {
-    const oid = createHash(objectFormat)
-      .update(`blob ${file.bytes.length}\0`)
-      .update(file.bytes)
-      .digest("hex");
-    return blobs.get(file.relative) !== oid;
-  });
+  return objectFormat;
 }
 
-async function matchesWorkingFile(
+function gitBlobOid(bytes: Uint8Array, objectFormat: GitObjectFormat): string {
+  return createHash(objectFormat)
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest("hex");
+}
+
+function isRegularGitEntry(entry: GitEntry | undefined): entry is GitEntry {
+  return entry?.mode === "100644" || entry?.mode === "100755";
+}
+
+async function planWorkingTreeWrites(
   host: GitHost,
-  file: LocatedBlob,
-): Promise<boolean> {
+  changed: readonly LocatedBlob[],
+  objectFormat: GitObjectFormat,
+): Promise<WidgetBlob[]> {
+  const head = await readTreeEntries(host, "HEAD", changed);
+  const index = await gitRead(host, [
+    "--literal-pathspecs",
+    "ls-files",
+    "--stage",
+    "-z",
+    "--",
+    ...changed.map((file) => file.relative),
+  ]);
+  const entries = new Map<string, GitEntry>();
+  for (const record of index.split("\0")) {
+    const tab = record.indexOf("\t");
+    if (tab === -1) continue;
+    const [mode, oid, stage] = record.slice(0, tab).split(" ");
+    if (stage !== "0" || mode === undefined || oid === undefined) {
+      throw new GitOutputError("widget output has unresolved index entries");
+    }
+    entries.set(record.slice(tab + 1), { mode, oid });
+  }
+  const writes: WidgetBlob[] = [];
+  const emptyBlobOid = gitBlobOid(new Uint8Array(), objectFormat);
+  for (const file of changed) {
+    const original = head.get(file.relative);
+    const staged = entries.get(file.relative);
+    const intended = gitBlobOid(file.bytes, objectFormat);
+    if (
+      (original !== undefined && !isRegularGitEntry(original)) ||
+      (staged?.oid !== original?.oid && staged?.oid !== intended) ||
+      // An intent-to-add entry names the empty blob. A new empty staged file
+      // is likewise not enough evidence that this run owns the index entry.
+      (original === undefined && staged?.oid === emptyBlobOid) ||
+      (staged !== undefined && staged.mode !== (original?.mode ?? "100644"))
+    ) {
+      throw new GitOutputError(
+        `widget output has uncommitted index changes: ${file.relative}`,
+      );
+    }
+    const working = await readWorkingFile(host, file.absolute);
+    const workingOid =
+      working === undefined ? undefined : gitBlobOid(working, objectFormat);
+    if (workingOid === intended) continue;
+    if (workingOid !== original?.oid) {
+      throw new GitOutputError(
+        `widget output has uncommitted working tree changes: ${file.relative}`,
+      );
+    }
+    writes.push({ path: file.relative, contents: file.bytes });
+  }
+  return writes;
+}
+
+async function readWorkingFile(
+  host: GitHost,
+  path: string,
+): Promise<Uint8Array | undefined> {
   try {
-    const existing = await host.readFile(file.absolute);
-    return sameBytes(existing, file.bytes);
+    return await host.readFile(path);
   } catch (error) {
     if (isNotFound(error)) {
-      return false;
+      return undefined;
     }
     throw error;
   }
@@ -395,13 +576,6 @@ function blobBytes(contents: string | Uint8Array): Uint8Array {
   return typeof contents === "string"
     ? new TextEncoder().encode(contents)
     : contents;
-}
-
-function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.byteLength !== right.byteLength) {
-    return false;
-  }
-  return left.every((byte, index) => byte === right[index]);
 }
 
 async function resolveDestination(
@@ -424,7 +598,17 @@ async function resolveDestination(
         "detached HEAD requires a branch workflow ref or committer_branch",
       );
     }
-    return { branch: assertSafeRef(branch), explicit: false };
+    const localTip = (await gitRead(host, ["rev-parse", "HEAD"])).trim();
+    return resolveRemoteTip(
+      host,
+      remote,
+      {
+        branch: assertSafeRef(branch),
+        explicit: false,
+        ...(isObjectId(localTip) ? { localTip } : {}),
+      },
+      input.signal,
+    );
   }
   const branch = assertSafeRef(configured || DEFAULT_PR_HEAD);
   if (input.mode === "pull-request" && branch === pullRequestBase(host)) {
@@ -444,10 +628,20 @@ async function resolveDestination(
   if (isObjectId(localTip)) {
     destination.localTip = localTip;
   }
-  const ref = `refs/heads/${branch}`;
+  return resolveRemoteTip(host, remote, destination, input.signal);
+}
+
+async function resolveRemoteTip(
+  host: GitHost,
+  remote: PublishingRemote,
+  destination: Destination,
+  signal: AbortSignal | undefined,
+): Promise<Destination> {
+  const ref = `refs/heads/${destination.branch}`;
   const output = (
     await gitRemote(host, remote, ["ls-remote", "--heads"], ref)
   ).trim();
+  signal?.throwIfAborted();
   if (output === "") return destination;
   const [remoteTip, remoteRef] = output.split("\t");
   if (remoteTip === undefined || !isObjectId(remoteTip) || remoteRef !== ref) {
@@ -743,11 +937,9 @@ function resolveHost(options: Partial<GitHost>): GitHost {
       options.run ??
       ((argv, opts) => defaultGitRun(argv, opts, committerToken)),
     readFile: options.readFile ?? ((path) => readFile(path)),
-    writeFile:
-      options.writeFile ?? ((path, contents) => writeFile(path, contents)),
-    mkdir:
-      options.mkdir ??
-      ((path) => mkdir(path, { recursive: true }).then(() => undefined)),
+    withDeliveryLock: options.withDeliveryLock ?? withWidgetDeliveryLock,
+    publishFiles:
+      options.publishFiles ?? ((files) => writeStagedWidgetFiles(files, cwd)),
     fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
   };
 }

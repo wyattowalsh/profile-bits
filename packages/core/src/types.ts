@@ -725,6 +725,7 @@ export type ChipsOptions = z.infer<typeof ChipsOptionsSchema>;
 
 export const TopReposOptionsSchema = z.strictObject({
   filename: z.string().default(TOP_REPOS_FILENAME_DEFAULT),
+  source: z.enum(["stars", "pinned"]).default("stars"),
   limit: z
     .int()
     .min(TOP_REPOS_LIMIT_MIN)
@@ -949,7 +950,11 @@ export const ActionInputsSchema = z.strictObject({
   config: z.string().default(ACTION_CONFIG_PATH_DEFAULT),
   plugin_github: z.boolean().optional(),
   wakatime_token: OptionalActionTokenSchema,
-  http_token_env: z.string().optional(),
+  http_token_env: z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim() === "" ? undefined : value,
+    TokenEnvSchema.optional(),
+  ),
   spotify_token: OptionalActionTokenSchema,
   steam_token: OptionalActionTokenSchema,
   format: OutputFormatSchema.optional(),

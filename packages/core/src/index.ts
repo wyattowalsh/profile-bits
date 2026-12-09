@@ -51,6 +51,15 @@ export {
   discoverSource,
 } from "./discover-source.js";
 export * from "./md-action-policy.js";
+export {
+  applyPolarityFilename,
+  findWidgetOutputPathConflict,
+  type OutputFileExtension,
+  outputFileExtension,
+  planWidgetOutputFiles,
+  type WidgetOutputFile,
+  widgetOutputFile,
+} from "./output-plan.js";
 export * from "./parse-config.js";
 export * from "./redact.js";
 export * from "./run-log.js";

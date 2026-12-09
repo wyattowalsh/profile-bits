@@ -8,6 +8,7 @@ import type {
   WidgetRenderResult,
 } from "../engine.ts";
 import { mapRenderError } from "../map-render-error.ts";
+import type { createActionCardMedia } from "../prepare-media.ts";
 import { logWorkflowWarning } from "../workflow-log.ts";
 
 export class UnhandledSteamWidgetError extends Error {
@@ -24,6 +25,7 @@ export type SteamDumpClient = {
 
 export function createSteamRenderWidget(input: {
   client: SteamDumpClient;
+  prepareMedia?: ReturnType<typeof createActionCardMedia> | undefined;
 }): RenderWidget {
   const { client } = input;
   let pendingUser = "";
@@ -35,12 +37,14 @@ export function createSteamRenderWidget(input: {
     }
     return pending;
   };
-  return async (request) => renderSteamWidget(load, request);
+  return async (request) =>
+    renderSteamWidget(load, request, input.prepareMedia);
 }
 
 async function renderSteamWidget(
   load: (user: string) => Promise<unknown>,
   request: WidgetRenderRequest,
+  prepareMedia?: ReturnType<typeof createActionCardMedia>,
 ): Promise<WidgetRenderResult> {
   if (request.id !== "player" && request.id !== "recent") {
     throw new UnhandledSteamWidgetError(request.id);
@@ -73,7 +77,11 @@ async function renderSteamWidget(
     const { contents, extension } = await renderCard(
       node,
       request.config.format,
-      { animated },
+      {
+        animated,
+        images: await prepareMedia?.(node, request.signal),
+        signal: request.signal,
+      },
     );
     return {
       id: request.id,
@@ -81,6 +89,7 @@ async function renderSteamWidget(
       files: [{ path: `${options.filename}.${extension}`, contents }],
     };
   } catch (error: unknown) {
+    request.signal?.throwIfAborted();
     const mapped = mapRenderError(error);
     logWorkflowWarning({
       message: `steam ${request.id} fail_widget`,

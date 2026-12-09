@@ -1,5 +1,6 @@
 import type { NowPlayingOptions, TopOptions } from "@profile-bits/core";
 import { renderCard } from "@profile-bits/renderer";
+import type { SpotifyDumpRequest } from "../../../integrations/src/spotify/client.ts";
 import { buildNowPlayingCard } from "../../../plugins/src/spotify/widgets/now-playing/render.ts";
 import { buildTopCard } from "../../../plugins/src/spotify/widgets/top/render.ts";
 import type {
@@ -8,6 +9,7 @@ import type {
   WidgetRenderResult,
 } from "../engine.ts";
 import { mapRenderError } from "../map-render-error.ts";
+import type { createActionCardMedia } from "../prepare-media.ts";
 import { logWorkflowWarning } from "../workflow-log.ts";
 
 export class UnhandledSpotifyWidgetError extends Error {
@@ -19,28 +21,48 @@ export class UnhandledSpotifyWidgetError extends Error {
 }
 
 export type SpotifyDumpClient = {
-  fetchDump: () => Promise<unknown>;
+  fetchDump: (request?: SpotifyDumpRequest) => Promise<unknown>;
 };
+
+type SpotifyWidget = NonNullable<SpotifyDumpRequest["widget"]>;
 
 export function createSpotifyRenderWidget(input: {
   client: SpotifyDumpClient;
+  prepareMedia?: ReturnType<typeof createActionCardMedia>;
 }): RenderWidget {
-  const { client } = input;
-  let pending: Promise<unknown> | undefined;
-  const load = (): Promise<unknown> => {
-    pending ??= client.fetchDump();
-    return pending;
+  const pending = new Map<SpotifyWidget, Promise<unknown>>();
+  const load = (
+    widget: SpotifyWidget,
+    signal?: AbortSignal,
+  ): Promise<unknown> => {
+    let request = pending.get(widget);
+    if (request === undefined) {
+      request = input.client.fetchDump({
+        widget,
+        ...(signal === undefined ? {} : { signal }),
+      });
+      pending.set(widget, request);
+    }
+    return request;
   };
-  return async (request) => renderSpotifyWidget(load, request);
+  return async (request) =>
+    renderSpotifyWidget(load, request, input.prepareMedia);
 }
 
 async function renderSpotifyWidget(
-  load: () => Promise<unknown>,
+  load: (widget: SpotifyWidget, signal?: AbortSignal) => Promise<unknown>,
   request: WidgetRenderRequest,
+  prepareMedia?: ReturnType<typeof createActionCardMedia>,
 ): Promise<WidgetRenderResult> {
   const options = spotifyOptions(request);
+  const { signal } = request;
   try {
-    const payload = await load();
+    signal?.throwIfAborted();
+    const payload = await load(
+      request.id === "top" ? "top" : "now-playing",
+      signal,
+    );
+    signal?.throwIfAborted();
     const node =
       request.id === "top"
         ? await buildTopCard({
@@ -54,10 +76,15 @@ async function renderSpotifyWidget(
           });
     const animated =
       request.inputs.animated ?? (request.config.animated || options.animate);
+    const images = await prepareMedia?.(node, signal);
     const { contents, extension } = await renderCard(
       node,
       request.config.format,
-      { animated },
+      {
+        animated,
+        ...(images === undefined ? {} : { images }),
+        ...(signal === undefined ? {} : { signal }),
+      },
     );
     return {
       id: request.id,
@@ -65,6 +92,7 @@ async function renderSpotifyWidget(
       files: [{ path: `${options.filename}.${extension}`, contents }],
     };
   } catch (error: unknown) {
+    signal?.throwIfAborted();
     const mapped = mapRenderError(error);
     logWorkflowWarning({
       message: `spotify ${request.id} fail_widget`,

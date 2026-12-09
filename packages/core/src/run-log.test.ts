@@ -194,6 +194,27 @@ describe("createDefaultRunLogSink", () => {
     expect(stdio.stderr()).toContain("profile-bits {");
   });
 
+  it("honors injected workflow mode and redacts dynamic event text", () => {
+    vi.stubEnv("GITHUB_ACTIONS", "true");
+    const stdio = captureStdio();
+    const secret = "test-private-value";
+    createDefaultRunLogSink({ workflowCommands: false, secrets: [secret] })({
+      ...BASE_EVENT,
+      outcome: "fail_widget",
+      op: "getWidgetData",
+      path: `/test/${secret}`,
+      message: `failed for ${secret}`,
+    });
+    expect(stdio.stdout()).toBe("");
+    expect(parseStderrEvent(stdio.stderr())).toMatchObject({
+      outcome: "fail_widget",
+      op: "getWidgetData",
+      path: "/test/[redacted]",
+      message: "failed for [redacted]",
+    });
+    expect(stdio.stderr()).not.toContain(secret);
+  });
+
   it("does not log Bearer or token when the message is redacted", () => {
     vi.stubEnv("GITHUB_ACTIONS", "true");
     const stdio = captureStdio();

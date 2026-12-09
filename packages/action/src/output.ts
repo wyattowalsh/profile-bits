@@ -48,6 +48,7 @@ export type CommitWidgetsInput = {
   message: string;
   dataChanged: boolean;
   outputCondition?: OutputCondition;
+  signal?: AbortSignal | undefined;
 };
 
 export type CommitWidgetsResult = {
@@ -63,6 +64,7 @@ export type GistWidgetsInput = {
   format: OutputFormat;
   canGist: boolean;
   dryRun: boolean;
+  signal?: AbortSignal | undefined;
 };
 
 export type GistWidgetsResult = {

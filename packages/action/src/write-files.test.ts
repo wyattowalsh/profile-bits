@@ -1,21 +1,21 @@
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
+  rename,
   rm,
   stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createWriteWidgetFiles } from "./write-files.ts";
 
 const CWD = "/repo";
 const RELATIVE = "profile-bits/wakatime.svg";
-const ABSOLUTE = `${CWD}/${RELATIVE}`;
-const PARENT = `${CWD}/profile-bits`;
 const SVG = "<svg />";
 
 function bytes(contents: string): Uint8Array {
@@ -23,45 +23,128 @@ function bytes(contents: string): Uint8Array {
 }
 
 function createHarness() {
-  const written = new Map<string, Uint8Array>();
-  const directories = new Map<string, true>();
-  const writeFile = vi.fn(async (path: string, contents: Uint8Array) => {
-    written.set(path, contents);
-  });
-  const mkdir = vi.fn(async (path: string) => {
-    directories.set(path, true);
-  });
+  const writeFile = vi.fn(async () => {});
+  const mkdir = vi.fn(async () => {});
   const writeFiles = createWriteWidgetFiles({
     cwd: CWD,
     writeFile,
     mkdir,
   });
-  return { writeFiles, writeFile, mkdir, written, directories };
+  return { writeFiles, writeFile, mkdir };
+}
+
+async function inWorkspace(test: (cwd: string) => Promise<void>) {
+  const cwd = await mkdtemp(join(tmpdir(), "profile-bits-files-fixture-"));
+  try {
+    await test(cwd);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
 }
 
 describe("createWriteWidgetFiles", () => {
   it("writes svg bytes under a cwd-relative path and returns paths", async () => {
-    const { writeFiles, writeFile, mkdir, written, directories } =
-      createHarness();
-    const svg = bytes(SVG);
-
-    const paths = await writeFiles([{ path: RELATIVE, contents: svg }]);
-
-    expect(paths).toEqual([RELATIVE]);
-    expect(mkdir).toHaveBeenCalledWith(PARENT);
-    expect(writeFile).toHaveBeenCalledWith(ABSOLUTE, svg);
-    expect(writeFile).toHaveBeenCalledTimes(1);
-    expect(written.get(ABSOLUTE)).toEqual(svg);
-    expect(directories.has(PARENT)).toBe(true);
+    await inWorkspace(async (cwd) => {
+      const writeFiles = createWriteWidgetFiles({ cwd });
+      await expect(
+        writeFiles([{ path: RELATIVE, contents: bytes(SVG) }]),
+      ).resolves.toEqual([RELATIVE]);
+      await expect(readFile(join(cwd, RELATIVE), "utf8")).resolves.toBe(SVG);
+      await expect(readdir(join(cwd, dirname(RELATIVE)))).resolves.toEqual([
+        "wakatime.svg",
+      ]);
+    });
   });
 
   it("encodes string contents as utf8", async () => {
-    const { writeFiles, writeFile } = createHarness();
+    await inWorkspace(async (cwd) => {
+      const stage = vi.fn(async (path: string, contents: Uint8Array) =>
+        writeFile(path, contents),
+      );
+      const writeFiles = createWriteWidgetFiles({ cwd, writeFile: stage });
+      await writeFiles([{ path: RELATIVE, contents: SVG }]);
+      expect(stage).toHaveBeenCalledExactlyOnceWith(
+        expect.stringMatching(/\.profile-bits-stage-[^/]+\/next$/),
+        bytes(SVG),
+      );
+      await expect(readFile(join(cwd, RELATIVE), "utf8")).resolves.toBe(SVG);
+    });
+  });
 
-    const paths = await writeFiles([{ path: RELATIVE, contents: SVG }]);
+  it.each([false, true])(
+    "restores the light/dark set after the second publish fails (light existed: %s)",
+    async (hasLight) => {
+      await inWorkspace(async (cwd) => {
+        const paired = "profile-bits/wakatime-dark.svg";
+        const light = join(cwd, RELATIVE);
+        const dark = join(cwd, paired);
+        await mkdir(dirname(light));
+        if (hasLight) await writeFile(light, "old light", { mode: 0o640 });
+        await writeFile(dark, "old dark");
+        const replaceFile = vi
+          .fn<typeof rename>()
+          .mockImplementationOnce(rename)
+          .mockRejectedValueOnce(
+            new Error("fixture failed during dark rename"),
+          );
+        const publish = createWriteWidgetFiles({ cwd, replaceFile });
 
-    expect(paths).toEqual([RELATIVE]);
-    expect(writeFile).toHaveBeenCalledWith(ABSOLUTE, bytes(SVG));
+        await expect(
+          publish([
+            { path: RELATIVE, contents: "new light" },
+            { path: paired, contents: "new dark" },
+          ]),
+        ).rejects.toThrow("fixture failed during dark rename");
+        if (hasLight) {
+          await expect(readFile(light, "utf8")).resolves.toBe("old light");
+          expect((await stat(light)).mode & 0o777).toBe(0o640);
+        } else {
+          await expect(stat(light)).rejects.toMatchObject({ code: "ENOENT" });
+        }
+        await expect(readFile(dark, "utf8")).resolves.toBe("old dark");
+        await expect(readdir(dirname(light))).resolves.toEqual(
+          hasLight
+            ? ["wakatime-dark.svg", "wakatime.svg"]
+            : ["wakatime-dark.svg"],
+        );
+        await expect(readdir(cwd)).resolves.toEqual(["profile-bits"]);
+      });
+    },
+  );
+
+  it("rejects a competing delivery and can retry after the first completes", async () => {
+    await inWorkspace(async (cwd) => {
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const first = createWriteWidgetFiles({
+        cwd,
+        replaceFile: async (source, destination) => {
+          started.resolve();
+          await release.promise;
+          await rename(source, destination);
+        },
+      });
+      const second = createWriteWidgetFiles({ cwd });
+      const pending = first([{ path: RELATIVE, contents: "first" }]);
+      await started.promise;
+      try {
+        await expect(
+          second([{ path: RELATIVE, contents: "second" }]),
+        ).rejects.toThrow(/delivery lock exists/);
+      } finally {
+        release.resolve();
+        await pending;
+      }
+      await expect(readFile(join(cwd, RELATIVE), "utf8")).resolves.toBe(
+        "first",
+      );
+      await expect(
+        second([{ path: RELATIVE, contents: "second" }]),
+      ).resolves.toEqual([RELATIVE]);
+      await expect(readFile(join(cwd, RELATIVE), "utf8")).resolves.toBe(
+        "second",
+      );
+    });
   });
 
   it("rejects README.md without writing", async () => {

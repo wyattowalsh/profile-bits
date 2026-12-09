@@ -184,7 +184,7 @@ describe("runMain http json", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("looks up http_token_env from raw env, not INPUT_*", async () => {
+  it("uses the injected workspace and looks up a normalized HTTP env name", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const fetch = vi.fn<HttpFetch>(async (_url, init) => {
       expect(init?.headers?.Authorization).toBe(`Bearer ${SECRET}`);
@@ -196,11 +196,11 @@ describe("runMain http json", () => {
       env: {
         INPUT_GITHUB_TOKEN: TOKEN,
         INPUT_OUTPUT_ACTION: "none",
-        INPUT_HTTP_TOKEN_ENV: HTTP_TOKEN_ENV,
+        GITHUB_WORKSPACE: cwd,
+        INPUT_HTTP_TOKEN_ENV: `  ${HTTP_TOKEN_ENV}  `,
         [`INPUT_${HTTP_TOKEN_ENV}`]: "should-not-use",
         [HTTP_TOKEN_ENV]: SECRET,
       },
-      cwd,
       fs: createMemoryFs({
         [`${cwd}/${ACTION_CONFIG_PATH_DEFAULT}`]: HTTP_JSON_YAML,
       }),
@@ -209,8 +209,30 @@ describe("runMain http json", () => {
     });
 
     expect(result.files).toContain("profile-bits/json.svg");
+    assertBakedStillCardSvg(
+      await readFile(join(cwd, "profile-bits/json.svg"), "utf8"),
+    );
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects reserved HTTP env names before attempting a request", async () => {
+    const fetch = vi.fn<HttpFetch>();
+    await expect(
+      runMain({
+        inputs: {
+          github_token: TOKEN,
+          output_action: "none",
+          http_token_env: "INPUT_GITHUB_TOKEN",
+        },
+        env: { INPUT_GITHUB_TOKEN: TOKEN },
+        cwd: CWD,
+        fs: createMemoryFs({ [DEFAULT_CONFIG_PATH]: HTTP_JSON_YAML }),
+        httpFetch: fetch,
+        httpLookup: publicLookup(),
+      }),
+    ).rejects.toThrow("token_env must not be an INPUT_* name");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("fails the job when the named http token env is empty", async () => {
