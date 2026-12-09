@@ -1,6 +1,8 @@
-# Backlog (not first-class plans)
+# Historical e2e-refine backlog
 
-Nits and speculative extras that lost the elbow or are honest substitutes for shipped packs.
+This list records deferred ideas from the original e2e-refine planning snapshot. The [current registry](../../packages/core/src/types.ts) records which packs shipped since the snapshot. Active implementation work follows the current OpenSpec changes.
+
+The useful bit wave, covering Sparkline through Status, is complete. [Implementation checklist](../../openspec/changes/useful-bits/tasks.md)
 
 - Codeforces, AniList, Last.fm, YouTube, Stack Overflow, Strava, Bluesky, Twitch, Codewars, Mastodon as first-party packs
 - YouTube subscribers / Twitch live as extra `http` chips types

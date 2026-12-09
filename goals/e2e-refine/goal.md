@@ -1,14 +1,7 @@
-# Goal: e2e-refine
+# e2e-refine goal record
 
-Finish the in-flight docs playground and README closeout, widen the four shipped integrations into complete typed dumps, then OpenSpec-first bits plus elbow new sources (`spotify`, `leetcode`, `chess`, `steam`) so profile-bits is as complete as the locks allow.
+The original goal covered the docs playground and README closeout, wider typed dumps for the four existing integrations, shared bits, and the `spotify`, `leetcode`, `chess`, and `steam` packs.
 
-Shared understanding is [facts.md](facts.md). Execution order and workstreams are [plan.md](plan.md) plus [plans/](plans/). Grok Build runs [.grok/workflows/e2e-refine.rhai](../../.grok/workflows/e2e-refine.rhai) after this package is approved.
+Waves 1–3 landed. Wave 4 implementation and verification are complete in the [useful-bits checklist](../../openspec/changes/useful-bits/tasks.md). The old execution graph is superseded by the [current OpenSpec contracts](../../openspec/specs/) and the active change folders.
 
-## Done
-
-- Wave 1 can start: docs-full-catalog-playground, README stills/copy, Marketplace operator checklist, archive `add-github-repo-widget`.
-- Facts are accepted and testable.
-- Each first-class plan names files/systems and verification.
-- `plan.md` passed Plannotator `--gate` (hyperfine DAG). Execution is `/e2e-refine-complete`.
-- `/goal goals/e2e-refine/goal.md` is the launch command.
-- Workflow: `/e2e-refine` with `args.wave` = `1` | `2` | `3` | `all` and optional `args.rank` to rerun one barrier. One implementer per graph node; same-file writes stay sequential.
+The [facts](facts.md), [audited plan](plan.md), and [workstream plans](plans/) retain their original decisions and verification rationale. The [Marketplace checklist](../../openspec/changes/marketplace-release/tasks.md) tracks publication separately.
