@@ -100,7 +100,7 @@ describe("bit-samples", () => {
 
   it.each(PREVIEW_BIT_IDS)("builds a valid %s sample layout", async (bit) => {
     const element = bitSampleElement(bit);
-    assertTakumiTree(await fromJsx(element));
+    assertTakumiTree(await fromJsx(element as Parameters<typeof fromJsx>[0]));
     if (BIT_EXPORTS.indexOf(bit) >= 18) {
       const sample = onlyChild(onlyChild(element));
       expect(sample.type).not.toBe(Text);

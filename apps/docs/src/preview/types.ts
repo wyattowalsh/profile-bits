@@ -250,6 +250,7 @@ export type PreviewOptions = {
   stats?: PreviewStatsOptions;
   languages?: PreviewLanguagesOptions;
   repo?: PreviewRepoOptions;
+  "top-repos"?: { source?: "stars" | "pinned" };
   coding?: PreviewCodingOptions;
   feed?: PreviewFeedOptions;
   json?: PreviewJsonOptions;

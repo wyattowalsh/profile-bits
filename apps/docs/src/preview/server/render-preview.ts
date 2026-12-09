@@ -12,25 +12,25 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  CHIPS_FILENAME_DEFAULT,
+  applyPolarityFilename,
   CODING_API_DOMAIN_DEFAULT,
-  CODING_FILENAME_DEFAULT,
   CODING_INCLUDE_DEFAULT,
   CODING_LIMIT_DEFAULT,
   CODING_RANGE_DEFAULT,
   type CodingIncludeToken,
   type CodingRange,
   classifyGithubHttp,
-  FEED_FILENAME_DEFAULT,
   FEED_LIMIT_DEFAULT,
   HTTP_CHIP_PRESETS,
   HTTP_CHIP_TYPES,
   isMissingToken,
-  JSON_FILENAME_DEFAULT,
   JSON_JMESPATH_DEFAULT,
+  outputFileExtension,
+  STATS_INCLUDE_DEFAULT,
   type ThemeConfig,
   themeMembersFor,
   usesGithubIntegration,
+  widgetOutputFile,
 } from "@profile-bits/core";
 import {
   type CodingPayload,
@@ -46,8 +46,9 @@ import {
   type WakatimeStatsData,
   WakatimeStatsEnvelopeSchema,
 } from "@profile-bits/integrations";
+import { createCardMediaLoader } from "@profile-bits/integrations/card-media";
 import {
-  codingTemplate,
+  CodingWidget,
   type FeedItem,
   feedTemplate,
   githubPreviewNode,
@@ -58,6 +59,8 @@ import type { WidgetTheme } from "@profile-bits/renderer";
 import {
   assertTakumiTree,
   fromJsx,
+  MAX_RENDER_IMAGE_BYTES,
+  prepareRenderImages,
   renderCard,
   renderWasmLayout,
   resolveWidgetTheme,
@@ -93,6 +96,7 @@ import {
 } from "../types";
 import { catalogPackPreviewNode } from "./catalog-pack-preview";
 import { loadPreviewFixtures } from "./fixtures";
+import { fixtureCalendar, fixtureRepository } from "./github-fixtures";
 import { originalPackPreviewNode } from "./original-pack-preview";
 import { loadRssPreviewItems } from "./rss-fixtures";
 
@@ -148,6 +152,12 @@ type LoginCacheEntry = {
 };
 
 const loginCache = new Map<string, LoginCacheEntry>();
+const pendingLogins = new Map<string, Promise<unknown>>();
+const MAX_CACHED_LOGINS = 32;
+const MAX_PENDING_LOGINS = 8;
+const loadGithubMedia = createCardMediaLoader("github", {
+  maxBytes: MAX_RENDER_IMAGE_BYTES,
+});
 
 type PreviewGithubPayloadInput = {
   user: string;
@@ -156,6 +166,7 @@ type PreviewGithubPayloadInput = {
   includeForks: boolean;
   includeArchived: boolean;
   repo?: string;
+  resources?: readonly ("languages" | "contributions" | "pinnedItems")[];
 };
 
 export type PreviewGithubClient = {
@@ -164,6 +175,7 @@ export type PreviewGithubClient = {
 
 export type PreviewRenderInput = {
   id: string;
+  asOf?: string | undefined;
   widget?: PreviewWidgetId;
   bit?: PreviewBitName;
   format: PreviewOutputFormat;
@@ -179,6 +191,7 @@ export type PreviewWakatimeClient = {
     range: CodingRange;
     include: readonly CodingIncludeToken[];
     limit: number;
+    signal?: AbortSignal | undefined;
   }) => Promise<unknown>;
 };
 
@@ -199,6 +212,9 @@ export type PreviewHtmlScrapeClient = {
 };
 
 export type RenderPreviewHost = {
+  signal?: AbortSignal;
+  fixturesOnly?: boolean;
+  includeLayout?: boolean;
   now?: () => Date;
   readToken?: () => string | undefined | null;
   readWakatimeToken?: () => string | undefined | null;
@@ -234,16 +250,21 @@ export type RenderPreviewHost = {
 
 export function clearPreviewGithubCache(): void {
   loginCache.clear();
+  pendingLogins.clear();
 }
 
 export async function renderPreview(
   body: PreviewRequest,
   host: RenderPreviewHost = {},
 ): Promise<PreviewResponse> {
+  host.signal?.throwIfAborted();
   const generatedAt = isoNow(host);
   const widgets = requestedWidgets(body);
   if (body.scope === "plugin" && widgets.length === 0) {
     return { files: [], provenance: "fixture", generatedAt };
+  }
+  if (host.fixturesOnly === true) {
+    return fixtureResponse(body, host, generatedAt, "fixture");
   }
   const needsGithub = widgets.some(usesGithubIntegration);
 
@@ -263,6 +284,8 @@ export async function renderPreview(
           token,
           configuredUser: body.user,
           publicOnly: true,
+          // The loader may be shared by another admitted preview request.
+          timeoutMs: 20_000,
         });
     if (client == null) {
       return fixtureResponse(body, host, generatedAt, "fixture");
@@ -270,6 +293,7 @@ export async function renderPreview(
     const files = await renderWidgets(body, widgets, client, host, token);
     return { files, provenance: "live", generatedAt };
   } catch (error) {
+    host.signal?.throwIfAborted();
     if (isRateLimitedFailure(error)) {
       return fixtureResponse(body, host, generatedAt, "rate_limited");
     }
@@ -414,7 +438,7 @@ function createLiveClientHub(host: RenderPreviewHost): LiveClientHub {
         rss = (await host.createRssClient()) ?? null;
         return rss;
       }
-      rss = createRssClient();
+      rss = createRssClient({ signal: host.signal });
       return rss;
     },
     async http() {
@@ -425,7 +449,7 @@ function createLiveClientHub(host: RenderPreviewHost): LiveClientHub {
         http = (await host.createHttpClient()) ?? null;
         return http;
       }
-      http = createHttpClient();
+      http = createHttpClient({ signal: host.signal });
       return http;
     },
     async scrape() {
@@ -462,6 +486,7 @@ async function renderOptionalLivePreview(
     const fixturePayload = await loadFixturePayload(host);
 
     for (const widget of widgets) {
+      host.signal?.throwIfAborted();
       try {
         const loaded = await loadLiveWidgetPayload(widget, body, live, host);
         if (loaded != null) {
@@ -472,6 +497,7 @@ async function renderOptionalLivePreview(
           continue;
         }
       } catch (error) {
+        host.signal?.throwIfAborted();
         if (isRateLimitedFailure(error)) {
           throw error;
         }
@@ -493,6 +519,7 @@ async function renderOptionalLivePreview(
       generatedAt,
     };
   } catch (error) {
+    host.signal?.throwIfAborted();
     if (isRateLimitedFailure(error)) {
       return fixtureResponse(body, host, generatedAt, "rate_limited");
     }
@@ -515,6 +542,7 @@ async function loadLiveWidgetPayload(
       range: codingRange(body.options),
       include: codingInclude(body.options),
       limit: codingLimit(body.options),
+      ...(host.signal === undefined ? {} : { signal: host.signal }),
     });
   }
   if (widget === "feed") {
@@ -762,6 +790,7 @@ async function renderWidgets(
     : null;
 
   for (const widget of widgets) {
+    host.signal?.throwIfAborted();
     try {
       if (usesGithubIntegration(widget)) {
         const payload = await loadGithubPayload(body, widget, client, token);
@@ -811,23 +840,63 @@ async function loadGithubPayload(
     loadInput.repo = body.options.repo?.repo;
     return client.loadPayload(loadInput);
   }
-  const cacheKey = [
+  loadInput.resources =
+    widget === "languages"
+      ? ["languages"]
+      : widget === "contributions" ||
+          (widget === "stats" &&
+            (body.options.stats?.include ?? STATS_INCLUDE_DEFAULT).some(
+              (field) => field === "contributions",
+            ))
+        ? ["contributions"]
+        : widget === "top-repos" &&
+            body.options["top-repos"]?.source === "pinned"
+          ? ["pinnedItems"]
+          : [];
+  const cacheKey = JSON.stringify([
     tokenCacheIdentity(token),
     user.trim().toLowerCase(),
+    widget,
     includeForks,
     includeArchived,
-  ].join("|");
+    loadInput.resources,
+  ]);
   const now = Date.now();
   const hit = loginCache.get(cacheKey);
   if (hit != null && hit.expiresAt > now) {
+    loginCache.delete(cacheKey);
+    loginCache.set(cacheKey, hit);
     return hit.payload;
   }
-  const payload = await client.loadPayload(loadInput);
-  loginCache.set(cacheKey, {
-    payload,
-    expiresAt: now + GITHUB_PREVIEW_CACHE_TTL_MS,
-  });
-  return payload;
+  loginCache.delete(cacheKey);
+  const inFlight = pendingLogins.get(cacheKey);
+  if (inFlight !== undefined) {
+    return inFlight;
+  }
+  if (pendingLogins.size >= MAX_PENDING_LOGINS) {
+    throw new Error("Live GitHub preview is busy");
+  }
+  const pending: Promise<unknown> = Promise.resolve()
+    .then(() => client.loadPayload(loadInput))
+    .then((payload) => {
+      if (pendingLogins.get(cacheKey) === pending) {
+        if (loginCache.size >= MAX_CACHED_LOGINS) {
+          const first = loginCache.keys().next();
+          if (!first.done) loginCache.delete(first.value);
+        }
+        loginCache.set(cacheKey, {
+          payload,
+          expiresAt: Date.now() + GITHUB_PREVIEW_CACHE_TTL_MS,
+        });
+      }
+      return payload;
+    })
+    .finally(() => {
+      if (pendingLogins.get(cacheKey) === pending)
+        pendingLogins.delete(cacheKey);
+    });
+  pendingLogins.set(cacheKey, pending);
+  return pending;
 }
 
 async function renderFromPayload(
@@ -870,6 +939,7 @@ async function filesForTarget(
     theme: toThemeConfig(body.theme),
     output_pair: body.output_pair,
   })) {
+    host.signal?.throwIfAborted();
     const motion = isMotion(body.format, body.options, target.widget);
     const id = fileId(target, member.polarity, body.output_pair);
     const filename = fileName(body, target, member.polarity);
@@ -880,6 +950,7 @@ async function filesForTarget(
         : payload;
     const input: PreviewRenderInput = {
       id,
+      asOf: isoNow(host).slice(0, 10),
       format: body.format,
       theme: member.theme,
       motion,
@@ -893,7 +964,8 @@ async function filesForTarget(
     if (target.bit !== undefined) {
       input.bit = target.bit;
     }
-    const encoded = await encodePreviewCard(input, host);
+    const encoded = await encodePreviewCard(input, host, source);
+    host.signal?.throwIfAborted();
     if (encoded === null) {
       continue;
     }
@@ -914,6 +986,7 @@ async function filesForTarget(
 async function encodePreviewCard(
   input: PreviewRenderInput,
   host: RenderPreviewHost,
+  source: PreviewPayloadSource,
 ): Promise<{ baked: Uint8Array; layout: Uint8Array | null } | null> {
   const override = input.motion ? host.renderMotion : host.renderStill;
   if (override !== undefined) {
@@ -922,17 +995,31 @@ async function encodePreviewCard(
   }
   try {
     const node = await previewNode(input);
+    const images =
+      source === "live" &&
+      (input.widget === "repo" || input.widget === "stats") &&
+      host.createGithubClient === undefined
+        ? await prepareRenderImages(node, loadGithubMedia, host.signal)
+        : undefined;
     const { contents } = await renderCard(node, input.format, {
       animated: input.motion,
+      images,
+      signal: host.signal,
     });
     const baked = toUint8(contents);
     if (baked === null) {
       return null;
     }
     // Keep the baked output available if the optional layout backend fails.
-    const layout = await renderWasmLayout(node).catch(() => null);
+    const layout =
+      host.includeLayout === false
+        ? null
+        : await renderWasmLayout(node, { images, signal: host.signal }).catch(
+            () => null,
+          );
     return { baked, layout };
   } catch (error) {
+    host.signal?.throwIfAborted();
     if (input.motion) {
       return null;
     }
@@ -951,13 +1038,15 @@ async function previewNode(input: PreviewRenderInput) {
   const widget = input.widget;
   const palette = resolveWidgetTheme(input.theme);
   if (widget === "coding") {
-    const node = codingTemplate(
-      toCodingViewModel(
-        input.payload as CodingPayload,
-        codingInclude(input.options),
-        codingLimit(input.options),
-      ),
-      palette,
+    const node = await fromJsx(
+      createElement(CodingWidget, {
+        model: toCodingViewModel(
+          input.payload as CodingPayload,
+          codingInclude(input.options),
+          codingLimit(input.options),
+        ),
+        theme: input.theme,
+      }),
     );
     assertTakumiTree(node);
     return node;
@@ -1008,6 +1097,7 @@ async function previewNode(input: PreviewRenderInput) {
     theme: input.theme,
     payload: input.payload,
     options: input.options,
+    asOf: input.asOf,
   });
   assertTakumiTree(node);
   return node;
@@ -1073,7 +1163,51 @@ function payloadForWidget(
   if (widget === "repo" && source === "fixture") {
     return withFixtureRepository(payload);
   }
+  if (
+    widget === "contributions" &&
+    source === "fixture" &&
+    payload !== null &&
+    typeof payload === "object" &&
+    !("calendar" in payload)
+  ) {
+    return { ...payload, calendar: fixtureCalendar };
+  }
+  if (
+    widget === "top-repos" &&
+    source === "fixture" &&
+    options["top-repos"]?.source === "pinned"
+  ) {
+    return withFixturePins(payload);
+  }
   return payload;
+}
+
+function withFixturePins(payload: unknown): unknown {
+  if (
+    payload === null ||
+    typeof payload !== "object" ||
+    !("repos" in payload) ||
+    !Array.isArray(payload.repos)
+  ) {
+    return payload;
+  }
+  const pinnedItems = payload.repos
+    .filter(
+      (repo: unknown): repo is Record<string, unknown> =>
+        repo !== null && typeof repo === "object" && "name" in repo,
+    )
+    .slice(0, 3)
+    .map((repo) => ({
+      kind: "repository",
+      visibility: "PUBLIC",
+      isPrivate: false,
+      name: repo.name,
+      description: repo.description,
+      stargazerCount: repo.stargazersCount,
+      forkCount: repo.forksCount,
+      primaryLanguage: { name: repo.language },
+    }));
+  return { ...payload, pinnedItems };
 }
 
 /** Map static octocat `repos[0]` (Hello-World) when loadPayload omitted `repository`. */
@@ -1093,7 +1227,16 @@ function withFixtureRepository(payload: unknown): unknown {
   if (!Array.isArray(repos) || repos.length === 0) {
     return payload;
   }
-  return { ...rec, repository: repos[0] };
+  const first: unknown = repos[0];
+  const repository =
+    fixtureRepository !== null &&
+    first !== null &&
+    typeof first === "object" &&
+    "fullName" in first &&
+    first.fullName === fixtureRepository.fullName
+      ? fixtureRepository
+      : first;
+  return { ...rec, repository };
 }
 
 function includeForksFor(
@@ -1187,53 +1330,25 @@ function fileName(
   target: { widget?: PreviewWidgetId; bit?: PreviewBitName },
   polarity: "light" | "dark",
 ): string {
-  const stem = filenameStem(body, target);
-  const name = body.output_pair && polarity === "dark" ? `${stem}-dark` : stem;
-  return `${name}${extensionFor(body.format)}`;
-}
-
-function filenameStem(
-  body: PreviewRequest,
-  target: { widget?: PreviewWidgetId; bit?: PreviewBitName },
-): string {
-  if (target.widget === "stats") {
-    return body.options.stats?.filename ?? "stats";
+  if (target.widget !== undefined) {
+    const { stats, languages, repo, coding, feed, json, chips } = body.options;
+    const stems = { stats, languages, repo, coding, feed, json, chips };
+    const options = Object.hasOwn(stems, target.widget)
+      ? stems[target.widget as keyof typeof stems]
+      : undefined;
+    return widgetOutputFile({
+      widget: target.widget,
+      filename: options?.filename,
+      format: body.format,
+      outputPair: body.output_pair,
+      polarity,
+    }).filename;
   }
-  if (target.widget === "languages") {
-    return body.options.languages?.filename ?? "languages";
-  }
-  if (target.widget === "repo") {
-    return body.options.repo?.filename ?? "repo";
-  }
-  if (target.widget === "demo") {
-    return "demo";
-  }
-  if (target.widget === "coding") {
-    return body.options.coding?.filename ?? CODING_FILENAME_DEFAULT;
-  }
-  if (target.widget === "feed") {
-    return body.options.feed?.filename ?? FEED_FILENAME_DEFAULT;
-  }
-  if (target.widget === "json") {
-    return body.options.json?.filename ?? JSON_FILENAME_DEFAULT;
-  }
-  if (target.widget === "chips") {
-    return body.options.chips?.filename ?? CHIPS_FILENAME_DEFAULT;
-  }
-  if (target.bit !== undefined) {
-    return String(target.bit);
-  }
-  return "preview";
-}
-
-function extensionFor(format: PreviewOutputFormat): string {
-  if (format === "apng") {
-    return ".png";
-  }
-  if (format === "jpeg") {
-    return ".jpeg";
-  }
-  return `.${format}`;
+  return applyPolarityFilename(
+    `${target.bit ?? "preview"}.${outputFileExtension(body.format)}`,
+    polarity,
+    body.output_pair,
+  );
 }
 
 function mimeFor(format: PreviewOutputFormat): string {

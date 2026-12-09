@@ -98,6 +98,16 @@ describe("serialize/parse round-trip", () => {
     });
   });
 
+  it("preserves curated GitHub projects through a shareable preview", () => {
+    const state: PreviewRequest = {
+      ...PLUGIN_STATE,
+      scope: "widget",
+      widget: "top-repos",
+      options: { "top-repos": { source: "pinned" } },
+    };
+    expect(roundTrip(state)).toEqual(state);
+  });
+
   it("ignores invalid widget selections in both permalinks and cross-links", () => {
     const params = new URLSearchParams(
       "scope=plugin&plugin=github&enabled=%5B%22json%22%5D",

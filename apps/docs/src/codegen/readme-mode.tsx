@@ -3,6 +3,7 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import type { PreviewFile } from "@/src/preview/types";
+import type { ExportWorkflowResult } from "./export-workflow";
 
 /** Playground README-mode pane. Bytes come from PreviewFile props. */
 
@@ -16,6 +17,7 @@ const README_IMAGE_EXT = /\.(?:svg|png|jpe?g|gif|webp|ico)$/i;
 const TOKEN_LITERAL =
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+/;
 const REMOTE_URL = /https?:\/\//i;
+type WidgetOutputFile = ExportWorkflowResult["outputPlan"][number];
 
 export const README_MODE_CHECKLIST = [
   {
@@ -178,6 +180,15 @@ export function readmeEmbedMarkdown(
   outputDir = README_OUTPUT_DIR,
 ): string {
   const name = normalizeFilename(filename);
+  const path = readmeEmbedPath(name, outputDir);
+  if (path === "") return "";
+  const resolvedAlt = (alt ?? fileStem(name))
+    .replace(/[\r\n]/g, " ")
+    .replace(/[\\[\]]/g, "\\$&");
+  return `![${resolvedAlt}](${path})`;
+}
+
+function readmeEmbedPath(name: string, outputDir: string): string {
   const dir = outputDir.trim().replace(/^\.\//, "").replace(/\/+$/, "");
   const relative = name.startsWith(`${dir}/`) ? name : `${dir}/${name}`;
   const parts = relative.split("/");
@@ -192,10 +203,7 @@ export function readmeEmbedMarkdown(
       encodeURIComponent(part).replace(/\(/g, "%28").replace(/\)/g, "%29"),
     )
     .join("/");
-  const resolvedAlt = (alt ?? fileStem(name))
-    .replace(/[\r\n]/g, " ")
-    .replace(/[\\[\]]/g, "\\$&");
-  return `![${resolvedAlt}](./${encoded})`;
+  return `./${encoded}`;
 }
 
 function markdownForWidgetId(
@@ -246,6 +254,44 @@ export function exportReadmeMarkdown(
     }
   }
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
+}
+
+const CARD_ALTERNATIVES: Partial<Record<WidgetOutputFile["id"], string>> = {
+  repo: "Featured GitHub repository and selected project metrics",
+  "top-repos": "Top GitHub repositories by stars",
+  latest: "Latest article, source and date",
+  contributions: "GitHub contribution calendar and streaks",
+  coding: "WakaTime coding activity",
+  stats: "GitHub profile statistics",
+  languages: "Programming language breakdown",
+};
+
+export function exportWidgetReadme(
+  files: readonly WidgetOutputFile[],
+  outputDir: string,
+): string {
+  const lines: string[] = [];
+  const byWidget = Map.groupBy(files, ({ id }) => id);
+  for (const [id, variants] of byWidget) {
+    const light = variants.find(({ polarity }) => polarity === "light");
+    const dark = variants.find(({ polarity }) => polarity === "dark");
+    const alt =
+      CARD_ALTERNATIVES[id] ?? `${id.replaceAll("-", " ")} profile card`;
+    const lightPath = light && readmeEmbedPath(light.filename, outputDir);
+    const darkPath = dark && readmeEmbedPath(dark.filename, outputDir);
+    if (light && lightPath && darkPath) {
+      lines.push(
+        `<picture>\n  <source media="(prefers-color-scheme: dark)" srcset="${darkPath}">\n  <img src="${lightPath}" alt="${alt}" width="${light.width}">\n</picture>`,
+      );
+    } else {
+      const single = light ?? dark;
+      if (single) {
+        const line = readmeEmbedMarkdown(single.filename, alt, outputDir);
+        if (line) lines.push(line);
+      }
+    }
+  }
+  return lines.length === 0 ? "" : `${lines.join("\n\n")}\n`;
 }
 
 export type ReadmeModeProps = Omit<ComponentProps<"section">, "children"> & {

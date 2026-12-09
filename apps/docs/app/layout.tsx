@@ -1,3 +1,4 @@
+import { FIRST_PARTY_PLUGIN_IDS } from "@profile-bits/core";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
@@ -13,8 +14,7 @@ export const metadata: Metadata = {
     default: "profile-bits",
     template: "%s | profile-bits",
   },
-  description:
-    "GitHub profile widget generator. First-party packs: github, wakatime, rss, http.",
+  description: `GitHub profile widget generator with ${FIRST_PARTY_PLUGIN_IDS.length} first-party packs.`,
   applicationName: "profile-bits",
   keywords: ["github", "profile", "readme", "widgets", "takumi"],
 };

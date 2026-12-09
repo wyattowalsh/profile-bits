@@ -14,7 +14,7 @@ import { CodeRail } from "@/src/codegen/code-rail";
 import { PLAYGROUND_PLUGIN } from "@/src/codegen/constants";
 import { exportWorkflow } from "@/src/codegen/export-workflow";
 import { PackEmitter, packEmitterState } from "@/src/codegen/pack-emitter";
-import { exportReadmeMarkdown } from "@/src/codegen/readme-mode";
+import { exportWidgetReadme } from "@/src/codegen/readme-mode";
 import { SourceDrop } from "@/src/codegen/source-drop";
 import { CrossLink } from "@/src/preview/cross-link";
 import { FixturePill } from "@/src/preview/fixture-pill";
@@ -66,6 +66,7 @@ export function playgroundHref(
 const PLAYGROUND_SHELL_CSS = `
 [data-slot="playground-shell"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.75rem 1rem 1.5rem;
 }
@@ -93,12 +94,33 @@ const PLAYGROUND_SHELL_CSS = `
 [data-slot="playground-stage"],
 [data-slot="playground-emit"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
   border: 1px solid var(--color-fd-border);
   border-radius: 0.5rem;
   padding: 0.75rem;
   background: var(--color-fd-card);
+}
+[data-slot="playground-tuners"] > *,
+[data-slot="playground-stage"] > *,
+[data-slot="playground-emit"] > * {
+  min-width: 0;
+  max-width: 100%;
+}
+[data-slot="playground-emit"] pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+[data-slot="source-drop"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+[data-slot="source-drop"] > input,
+[data-slot="source-drop"] > textarea {
+  min-width: 0;
+  max-width: 100%;
 }
 [data-slot="playground-column-title"] {
   margin: 0;
@@ -154,7 +176,7 @@ const PLAYGROUND_SHELL_CSS = `
 }
 @media (max-width: 64rem) {
   [data-slot="playground-columns"] {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 `;
@@ -357,7 +379,7 @@ function ActivePlaygroundShell({
   );
   const emitted = useMemo(() => exportWorkflow(emitState), [emitState]);
   const readmeMarkdown = useMemo(
-    () => exportReadmeMarkdown(emitted.outputFiles, emitted.outputDir),
+    () => exportWidgetReadme(emitted.outputPlan, emitted.outputDir),
     [emitted],
   );
 
@@ -464,6 +486,27 @@ function ActivePlaygroundShell({
                 </label>
               ))}
             </fieldset>
+            {plugin === "github" && enabled.includes("top-repos") ? (
+              <label>
+                Project selection{" "}
+                <select
+                  value={request.options["top-repos"]?.source ?? "stars"}
+                  onChange={(event) => {
+                    const source =
+                      event.currentTarget.value === "pinned"
+                        ? "pinned"
+                        : "stars";
+                    replaceSettings({
+                      ...request,
+                      options: { ...request.options, "top-repos": { source } },
+                    });
+                  }}
+                >
+                  <option value="stars">Most stars</option>
+                  <option value="pinned">Pinned on GitHub</option>
+                </select>
+              </label>
+            ) : null}
             <SourceDrop />
             <SchemaForm
               plugin={plugin}

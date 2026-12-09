@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import * as runtimeBits from "../packages/bits/src/index.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CHANGE = join(
@@ -42,6 +43,17 @@ function readChange(relativePath: string): string {
   return readFileSync(absolutePath, "utf8");
 }
 
+it("renders the README coding card through the shared WakaTime widget", () => {
+  const assetGenerator = readFileSync(
+    join(ROOT, "scripts/render-readme-assets.ts"),
+    "utf8",
+  );
+  expect(assetGenerator).toContain("createElement(CodingWidget,");
+  expect(assetGenerator).toContain(
+    'toCodingViewModel(codingPayload, ["languages", "editors"], 8)',
+  );
+});
+
 describe("OpenSpec change readme-card-bits", () => {
   it("archives the change and publishes bits-contract", () => {
     expect(existsSync(join(CHANGE, ".openspec.yaml"))).toBe(true);
@@ -78,11 +90,10 @@ describe("OpenSpec change readme-card-bits", () => {
     expect(authorPlugin).toContain("templates/Bit.template");
   });
 
-  it("keeps Frozen 11 complete-existing and does not rewrite those sources", () => {
+  it("keeps Frozen 11 complete-existing and protects their sources", () => {
     const proposal = readChange("proposal.md");
     const bits = readChange("specs/bits-contract/spec.md");
     const authorPlugin = readChange("specs/author-plugin/spec.md");
-    const barrel = readFileSync(join(BITS_SRC, "index.ts"), "utf8");
 
     expect(proposal).toContain("Frozen 11");
     expect(bits).toContain("### Requirement: Frozen 11 stay complete-existing");
@@ -94,11 +105,8 @@ describe("OpenSpec change readme-card-bits", () => {
     for (const name of FROZEN_11) {
       expect(bits).toContain(`\`${name}\``);
       expect(existsSync(join(BITS_SRC, `${name}.tsx`))).toBe(true);
-      expect(barrel).toContain(`export { ${name}`);
-    }
-    expect(barrel).toContain("export const BIT_EXPORTS");
-    for (const name of FROZEN_11) {
-      expect(barrel).toContain(`"${name}"`);
+      expect(runtimeBits).toHaveProperty(name, expect.any(Function));
+      expect(runtimeBits.BIT_EXPORTS).toContain(name);
     }
   });
 
@@ -122,7 +130,6 @@ describe("OpenSpec change readme-card-bits", () => {
 
   it("lands the approved README-card sources and keeps Cover absent", () => {
     const bits = readChange("specs/bits-contract/spec.md");
-    const barrel = readFileSync(join(BITS_SRC, "index.ts"), "utf8");
 
     expect(bits).toContain(
       "### Requirement: Approved README-card sources are exported",
@@ -130,11 +137,12 @@ describe("OpenSpec change readme-card-bits", () => {
     expect(existsSync(join(BITS_SRC, "Cover.tsx"))).toBe(false);
     for (const name of APPROVED) {
       expect(existsSync(join(BITS_SRC, `${name}.tsx`))).toBe(true);
-      expect(barrel).toContain(`./${name}.js`);
-      expect(barrel).toContain(`"${name}"`);
+      expect(runtimeBits).toHaveProperty(name, expect.any(Function));
+      expect(runtimeBits.BIT_EXPORTS).toContain(name);
     }
-    for (const name of REFUSED) {
-      expect(barrel).not.toContain(`"${name}"`);
+    for (const name of ["Cover", ...REFUSED]) {
+      expect(runtimeBits).not.toHaveProperty(name);
+      expect(runtimeBits.BIT_EXPORTS).not.toContain(name);
     }
   });
 

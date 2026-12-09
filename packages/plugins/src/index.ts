@@ -48,7 +48,6 @@ export {
 } from "./rss/widgets/feed/index.js";
 export { WAKATIME_BITS_USED, wakatimePlugin } from "./wakatime/plugin.js";
 export { renderCodingSvg } from "./wakatime/widgets/coding/render.js";
-export { codingTemplate } from "./wakatime/widgets/coding/template.js";
 export {
   type CodingViewModel,
   toCodingViewModel,

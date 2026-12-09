@@ -145,6 +145,20 @@ describe("exportWorkflow", () => {
     expect(workflowYml).not.toContain("WAKATIME_TOKEN");
   });
 
+  it("exports curated projects and uses the configured widget over preview options", () => {
+    const { configYml, outputFiles } = exportWorkflow({
+      ...DEFAULT_STATE,
+      plugin: "github",
+      enabled: ["top-repos"],
+      options: { "top-repos": { source: "stars" } },
+      widgets: { "top-repos": { source: "pinned" } },
+    });
+    expect(parseConfig({ yaml: configYml }).plugins.github?.widgets).toEqual({
+      "top-repos": expect.objectContaining({ source: "pinned" }),
+    });
+    expect(outputFiles).toEqual(["top-repos.svg"]);
+  });
+
   it("emits the selected package as the registry identity", () => {
     const { configYml, outputFiles } = exportWorkflow({
       ...DEFAULT_STATE,

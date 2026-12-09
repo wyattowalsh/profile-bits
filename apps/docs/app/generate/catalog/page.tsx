@@ -24,6 +24,7 @@ export const RSS_HREF = `${GENERATE_PATH_PREFIX}/rss`;
 export const HTTP_HREF = `${GENERATE_PATH_PREFIX}/http`;
 export const WIDGETS_HREF = `${GENERATE_PATH_PREFIX}/widgets`;
 export const BITS_HREF = `${GENERATE_PATH_PREFIX}/bits`;
+export const SHOWCASE_HREF = `${GENERATE_PATH_PREFIX}/showcase`;
 
 export const CATALOG_INDEX_HREFS = [
   GITHUB_HREF,
@@ -173,6 +174,9 @@ export default function GenerateCatalogPage() {
         ))}
         ), not a plugin marketplace. Card size is 480×160.
       </p>
+      <a data-slot="generate-catalog-index" href={SHOWCASE_HREF}>
+        Profile card showcase
+      </a>
       <ul data-slot="generate-catalog-indexes">
         {CATALOG_INDEX_HREFS.map((href) => (
           <li key={href}>

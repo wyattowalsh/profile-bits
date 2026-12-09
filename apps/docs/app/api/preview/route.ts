@@ -8,7 +8,12 @@ import {
 } from "../../../src/preview/server/origin";
 import { renderPreview } from "../../../src/preview/server/render-preview";
 import {
+  encodePreviewJson,
+  readPreviewJson,
+} from "../../../src/preview/server/request-budget";
+import {
   type BitPreviewRequest,
+  DEFAULT_PREVIEW_REQUEST,
   isPreviewOutputFormat,
   isPreviewPluginId,
   isPreviewScope,
@@ -27,6 +32,9 @@ import {
 } from "../../../src/preview/types";
 
 export const runtime = "nodejs";
+const MAX_ACTIVE_PREVIEWS = 4;
+const RENDER_TIMEOUT_MS = 25_000;
+let activePreviews = 0;
 
 /** POST is layout preview for first-party packs. Not an embed API. */
 function parsePreviewPlugin(value: unknown): PreviewPluginId | undefined {
@@ -53,13 +61,11 @@ function parsePreviewRequest(value: unknown): PreviewRequest | undefined {
   if (value == null || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
   }
-  const rec: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    if (isTokenQueryKey(key) || key === "zip") {
-      continue;
-    }
-    rec[key] = val;
-  }
+  const rec: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value).filter(
+      ([key]) => !isTokenQueryKey(key) && key !== "zip",
+    ),
+  );
 
   const scope = rec.scope;
   if (typeof scope !== "string" || !isPreviewScope(scope)) {
@@ -74,7 +80,7 @@ function parsePreviewRequest(value: unknown): PreviewRequest | undefined {
     return undefined;
   }
   const user = rec.user;
-  if (typeof user !== "string" || user.trim() === "") {
+  if (typeof user !== "string") {
     return undefined;
   }
 
@@ -198,22 +204,69 @@ export async function POST(request: Request): Promise<Response> {
     throw error;
   }
 
-  let parsed: unknown;
-  try {
-    parsed = await request.json();
-  } catch {
-    return previewResponse({ error: "Invalid JSON" }, { status: 400 });
+  if (activePreviews >= MAX_ACTIVE_PREVIEWS) {
+    return Response.json(
+      { error: "Preview is busy. Try again shortly." },
+      {
+        status: 503,
+        headers: { ...PREVIEW_RESPONSE_HEADERS, "Retry-After": "1" },
+      },
+    );
+  }
+  activePreviews++;
+  return renderRequest(request).finally(() => {
+    activePreviews--;
+  });
+}
+
+async function renderRequest(request: Request): Promise<Response> {
+  const input = await readPreviewJson(request);
+  if ("error" in input) {
+    return previewResponse({ error: input.error }, { status: input.status });
   }
 
-  const body = parsePreviewRequest(parsed);
+  const body = parsePreviewRequest(input.value);
   if (body === undefined) {
     return previewResponse({ error: "Invalid preview body" }, { status: 400 });
   }
 
+  const signal = AbortSignal.any([
+    request.signal,
+    AbortSignal.timeout(RENDER_TIMEOUT_MS),
+  ]);
   try {
-    const preview = await renderPreview(body);
-    return previewResponse(preview);
+    signal.throwIfAborted();
+    const preview =
+      body.user.trim() === ""
+        ? await renderPreview(
+            { ...body, user: DEFAULT_PREVIEW_REQUEST.user },
+            { signal, fixturesOnly: true },
+          )
+        : await renderPreview(body, { signal });
+    signal.throwIfAborted();
+    const encoded = encodePreviewJson(preview);
+    if (encoded === undefined) {
+      return previewResponse(
+        {
+          error:
+            "Preview is too large. Select fewer widgets or use a smaller format.",
+        },
+        { status: 422 },
+      );
+    }
+    return new Response(encoded, {
+      headers: {
+        ...PREVIEW_RESPONSE_HEADERS,
+        "Content-Type": "application/json",
+      },
+    });
   } catch (error) {
+    if (signal.aborted) {
+      return previewResponse(
+        { error: "Preview render interrupted" },
+        { status: request.signal.aborted ? 408 : 504 },
+      );
+    }
     if (
       error instanceof TakumiRenderError ||
       error instanceof TakumiTreeError

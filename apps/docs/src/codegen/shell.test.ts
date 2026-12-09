@@ -193,7 +193,7 @@ describe("PlaygroundShell (client island)", () => {
     expect(source).toContain("CodeRail");
     expect(source).toContain("PackEmitter");
     expect(source).toContain("packEmitterState");
-    expect(source).toContain("exportReadmeMarkdown");
+    expect(source).toContain("exportWidgetReadme");
     expect(source).toContain("FixturePill");
     expect(source).toContain("CrossLink");
     expect(source).toContain("usePreview");

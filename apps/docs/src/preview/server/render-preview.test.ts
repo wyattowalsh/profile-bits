@@ -317,9 +317,20 @@ describe("renderPreview", () => {
       "stats",
       "languages",
     ]);
-    expect(loadPayload).toHaveBeenCalledOnce();
+    expect(loadPayload).toHaveBeenCalledTimes(2);
     expect(loadPayload).toHaveBeenCalledWith(
-      expect.objectContaining({ widget: "stats", includePrivate: false }),
+      expect.objectContaining({
+        widget: "stats",
+        includePrivate: false,
+        resources: [],
+      }),
+    );
+    expect(loadPayload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        widget: "languages",
+        includePrivate: false,
+        resources: ["languages"],
+      }),
     );
     assertNoUnauthGithub(fetchMock);
   });
@@ -633,6 +644,63 @@ describe("renderPreview", () => {
     expect(seen).toEqual([payloadA, payloadB]);
   });
 
+  it("shares equivalent in-flight GitHub loads and expires the retained payload", async () => {
+    const gate = Promise.withResolvers<unknown>();
+    const payload = { login: "octocat" };
+    const loadPayload = vi
+      .fn()
+      .mockReturnValueOnce(gate.promise)
+      .mockResolvedValue(payload);
+    const host = {
+      readToken: () => "fixture-token",
+      createGithubClient: () => publicClient({ loadPayload }),
+      renderStill: async () => STILL_BYTES,
+    };
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    try {
+      const requests = [
+        renderPreview(STATS_REQUEST, host),
+        renderPreview(STATS_REQUEST, host),
+      ];
+      await vi.waitFor(() => expect(loadPayload).toHaveBeenCalledOnce());
+      gate.resolve(payload);
+      const results = await Promise.all(requests);
+      expect(results.map(({ provenance }) => provenance)).toEqual([
+        "live",
+        "live",
+      ]);
+      await renderPreview(STATS_REQUEST, host);
+      expect(loadPayload).toHaveBeenCalledOnce();
+      now.mockReturnValue(62_000);
+      await renderPreview(STATS_REQUEST, host);
+      expect(loadPayload).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("uses distinct output names for every selected non-legacy widget and polarity", async () => {
+    const result = await renderPreview(
+      {
+        scope: "plugin",
+        plugin: "spotify",
+        enabled: ["now-playing", "top"],
+        options: {},
+        format: "svg",
+        theme: "dark",
+        output_pair: true,
+        user: "octocat",
+      },
+      { renderStill: async () => STILL_BYTES },
+    );
+    expect(result.files.map(({ filename }) => filename)).toEqual([
+      "now-playing.svg",
+      "now-playing-dark.svg",
+      "top.svg",
+      "top-dark.svg",
+    ]);
+  });
+
   it("fixture demo without a host renderer returns Takumi files", async () => {
     fixtures.loadPreviewFixtures.mockResolvedValue({
       demo: { text: "profile-bits", animate: true },
@@ -749,7 +817,7 @@ describe("renderPreview", () => {
     expect(source).toContain("classifyGithubHttp");
     expect(source).toContain("usesGithubIntegration");
     expect(source).toContain("githubPreviewNode");
-    expect(source).toContain("codingTemplate");
+    expect(source).toContain("createElement(CodingWidget,");
     expect(source).toContain("feedTemplate");
     expect(source).toContain("jsonTemplate");
     expect(source).toContain("chipFixture");
@@ -872,7 +940,7 @@ describe("renderPreview", () => {
     ]);
   });
 
-  it("maps fixture repos[0] Hello-World onto payload.repository", async () => {
+  it("enriches the selected Hello-World fixture with public card metadata", async () => {
     fixtures.loadPreviewFixtures.mockResolvedValue({
       repos: [HELLO_WORLD_REPO, { name: "Spoon-Knife" }],
     });
@@ -890,7 +958,11 @@ describe("renderPreview", () => {
     expect(seen).toEqual([
       {
         repos: [HELLO_WORLD_REPO, { name: "Spoon-Knife" }],
-        repository: HELLO_WORLD_REPO,
+        repository: expect.objectContaining({
+          ...HELLO_WORLD_REPO,
+          description: "My first repository on GitHub!",
+          topics: ["octocat", "atom", "electron"],
+        }),
       },
     ]);
     expect(fixtures.loadPreviewFixtures).toHaveBeenCalledOnce();

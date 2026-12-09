@@ -45,7 +45,7 @@ export type PreviewControllerHost = {
 export type PreviewControllerListener = {
   onLoading?: (loading: boolean) => void;
   onResult?: (result: PreviewResponse, request: PreviewRequest) => void;
-  onError?: (error: Error) => void;
+  onError?: (error: Error, body: PreviewRequest) => void;
 };
 
 export type PreviewController = {
@@ -232,6 +232,12 @@ export async function postPreview(
     signal: init.signal,
   });
   if (!response.ok) {
+    if (response.status === 503) {
+      throw new Error("Preview is busy. Try again shortly.");
+    }
+    if (response.status === 408 || response.status === 504) {
+      throw new Error("Preview timed out. Try again or select fewer widgets.");
+    }
     throw new Error(`Preview request failed (${response.status})`);
   }
   return (await response.json()) as PreviewResponse;
@@ -287,15 +293,13 @@ export function createPreviewController(
         reducedMotion,
         signal: controller.signal,
       });
-      if (id !== generation || controller.signal.aborted) {
-        return;
+      if (
+        id === generation &&
+        !controller.signal.aborted &&
+        result !== undefined
+      ) {
+        listener.onResult?.(result, body);
       }
-      if (result === undefined) {
-        listener.onLoading?.(false);
-        return;
-      }
-      listener.onResult?.(result, body);
-      listener.onLoading?.(false);
     } catch (cause) {
       if (
         id !== generation ||
@@ -306,14 +310,22 @@ export function createPreviewController(
       }
       listener.onError?.(
         cause instanceof Error ? cause : new Error(String(cause)),
+        body,
       );
-      listener.onLoading?.(false);
+    } finally {
+      if (abort === controller) {
+        abort = undefined;
+        listener.onLoading?.(false);
+      }
     }
   }
 
   function observe(request: PreviewRequest): void {
     cancelTimer();
-    cancelInFlight();
+    if (abort !== undefined) {
+      cancelInFlight();
+      listener.onLoading?.(false);
+    }
     if (!isAutoPreviewScope(request)) {
       return;
     }
@@ -353,7 +365,7 @@ export function usePreview(
   const [generatedAt, setGeneratedAt] = useState<string | undefined>();
   const [resultRequest, setResultRequest] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<Error | undefined>();
+  const [failure, setFailure] = useState<{ error: Error; request: string }>();
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -373,15 +385,18 @@ export function usePreview(
         reducedMotion: () => reducedMotionRef.current,
       },
       {
-        onLoading: setLoading,
+        onLoading: (loading) => {
+          if (loading) setFailure(undefined);
+          setLoading(loading);
+        },
         onResult: (result, body) => {
           setResultRequest(JSON.stringify(body));
           setFiles(result.files);
           setProvenance(result.provenance);
           setGeneratedAt(result.generatedAt);
-          setError(undefined);
         },
-        onError: setError,
+        onError: (error, body) =>
+          setFailure({ error, request: JSON.stringify(body) }),
       },
     );
     sessionRef.current = session;
@@ -402,9 +417,9 @@ export function usePreview(
     void sessionRef.current?.generate(requestRef.current);
   }, []);
 
+  const requestKey = JSON.stringify(toPreviewBody(request, reducedMotion));
   const matchesRequest =
-    resultRequest !== undefined &&
-    resultRequest === JSON.stringify(toPreviewBody(request, reducedMotion));
+    resultRequest !== undefined && resultRequest === requestKey;
   return {
     request,
     setRequest,
@@ -412,7 +427,7 @@ export function usePreview(
     provenance: matchesRequest ? provenance : undefined,
     generatedAt: matchesRequest ? generatedAt : undefined,
     loading,
-    error,
+    error: failure?.request === requestKey ? failure?.error : undefined,
     generate,
     reducedMotion,
   };

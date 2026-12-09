@@ -91,11 +91,29 @@ describe("POST /api/preview", () => {
     expect(mocks.assertPreviewOrigin).toHaveBeenCalledOnce();
     expect(mocks.assertPreviewOrigin).toHaveBeenCalledWith(request);
     expect(mocks.renderPreview).toHaveBeenCalledOnce();
-    expect(mocks.renderPreview).toHaveBeenCalledWith(PREVIEW_BODY);
+    expect(mocks.renderPreview).toHaveBeenCalledWith(PREVIEW_BODY, {
+      signal: expect.any(AbortSignal),
+    });
     expect(mocks.assertPreviewOrigin.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.renderPreview.mock.invocationCallOrder[0],
     );
   });
+
+  it.each(["", "   "])(
+    "renders a fixture for an unconfigured user (%j)",
+    async (user) => {
+      const response = await POST(postRequest({ ...PREVIEW_BODY, user }));
+
+      expect(response.status).toBe(200);
+      expect(mocks.renderPreview).toHaveBeenCalledExactlyOnceWith(
+        PREVIEW_BODY,
+        {
+          fixturesOnly: true,
+          signal: expect.any(AbortSignal),
+        },
+      );
+    },
+  );
 
   it.each([
     { input: ["repo", "stats", "stats"], selected: ["stats", "repo"] },
@@ -107,10 +125,10 @@ describe("POST /api/preview", () => {
         postRequest({ ...PREVIEW_BODY, enabled: input }),
       );
       expect(response.status).toBe(200);
-      expect(mocks.renderPreview).toHaveBeenCalledExactlyOnceWith({
-        ...PREVIEW_BODY,
-        enabled: selected,
-      });
+      expect(mocks.renderPreview).toHaveBeenCalledExactlyOnceWith(
+        { ...PREVIEW_BODY, enabled: selected },
+        { signal: expect.any(AbortSignal) },
+      );
     },
   );
 
@@ -138,6 +156,101 @@ describe("POST /api/preview", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("X-Robots-Tag")).toBe(PREVIEW_ROBOTS_TAG);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+  });
+
+  it("rejects unsupported content types before rendering", async () => {
+    const response = await POST(
+      new Request("https://docs.local/api/preview", {
+        method: "POST",
+        body: JSON.stringify(PREVIEW_BODY),
+      }),
+    );
+    expect(response.status).toBe(415);
+    expect(mocks.renderPreview).not.toHaveBeenCalled();
+  });
+
+  it.each([null, "1", "65537"])(
+    "limits bytes even with missing or misleading Content-Length (%s)",
+    async (length) => {
+      const headers = new Headers({
+        "content-type": "application/json; charset=UTF-8",
+      });
+      if (length !== null) {
+        headers.set("content-length", length);
+      }
+      const response = await POST(
+        new Request("https://docs.local/api/preview", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ ...PREVIEW_BODY, pad: "é".repeat(34_000) }),
+        }),
+      );
+      expect(response.status).toBe(413);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(mocks.renderPreview).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a body that inherits required fields via __proto__", async () => {
+    const response = await POST(
+      new Request("https://docs.local/api/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: `{"__proto__":${JSON.stringify(PREVIEW_BODY)}}`,
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.renderPreview).not.toHaveBeenCalled();
+  });
+
+  it("rejects excess concurrent requests and admits new work after completion", async () => {
+    const gate = Promise.withResolvers<PreviewResponse>();
+    mocks.renderPreview.mockReturnValue(gate.promise);
+    const pending = Array.from({ length: 4 }, () =>
+      POST(postRequest(PREVIEW_BODY)),
+    );
+    try {
+      const busy = await POST(postRequest(PREVIEW_BODY));
+      expect(busy.status).toBe(503);
+      expect(busy.headers.get("Retry-After")).toBe("1");
+      expect(busy.headers.get("Cache-Control")).toBe("no-store");
+    } finally {
+      gate.resolve(PREVIEW_RESULT);
+      await Promise.all(pending);
+    }
+    expect((await POST(postRequest(PREVIEW_BODY))).status).toBe(200);
+  });
+
+  it("cancels a streaming body when the request is interrupted", async () => {
+    const controller = new AbortController();
+    const canceled = vi.fn();
+    const init: RequestInit & { duplex: "half" } = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: controller.signal,
+      duplex: "half",
+      body: new ReadableStream({ cancel: canceled }),
+    };
+    const pending = POST(new Request("https://docs.local/api/preview", init));
+    controller.abort();
+    expect((await pending).status).toBe(408);
+    expect(canceled).toHaveBeenCalledOnce();
+    expect(mocks.renderPreview).not.toHaveBeenCalled();
+  });
+
+  it("returns only an error when the encoded preview exceeds the response budget", async () => {
+    mocks.renderPreview.mockResolvedValue({
+      ...PREVIEW_RESULT,
+      files: [
+        {
+          ...PREVIEW_RESULT.files[0],
+          bytesBase64: "A".repeat(8 * 1024 * 1024 + 4),
+        },
+      ],
+    });
+    const response = await POST(postRequest(PREVIEW_BODY));
+    expect(response.status).toBe(422);
+    expect(await response.json()).not.toHaveProperty("files");
   });
 
   it("accepts a custom theme object with no token fields", async () => {
@@ -241,6 +354,7 @@ describe("POST /api/preview", () => {
           }),
         }),
       }),
+      { signal: expect.any(AbortSignal) },
     );
   });
 
@@ -417,6 +531,7 @@ describe("POST /api/preview", () => {
       expect(response.status).toBe(200);
       expect(mocks.renderPreview).toHaveBeenCalledWith(
         expect.objectContaining({ scope: "plugin", plugin }),
+        { signal: expect.any(AbortSignal) },
       );
     }
   });

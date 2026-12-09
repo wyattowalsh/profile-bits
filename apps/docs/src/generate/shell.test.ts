@@ -15,8 +15,6 @@ import {
   GLOBAL_BAR_MODULE,
   generateLocationHref,
   generatePath,
-  importGlobalBar,
-  importPackStage,
   isBitIsolatorPath,
   PACK_STAGE_MODULE,
   requestFromPathname,
@@ -341,11 +339,6 @@ describe("optional sibling chrome", () => {
     expect(html).toContain("Using fixtures");
     expect(html).toContain('data-slot="cross-link"');
     expect(html).toContain("Open in Playground");
-  });
-
-  it("loads pack-stage and global-bar specifiers without throwing", async () => {
-    await expect(importPackStage()).resolves.toBeDefined();
-    await expect(importGlobalBar()).resolves.toBeDefined();
   });
 });
 

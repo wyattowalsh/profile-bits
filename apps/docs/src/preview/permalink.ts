@@ -352,6 +352,10 @@ export function pickOptions(value: unknown): PreviewOptions {
   if ("repo" in rec) {
     out.repo = pickRepo(rec.repo);
   }
+  const projectSource = asRecord(rec["top-repos"])?.source;
+  if (projectSource === "stars" || projectSource === "pinned") {
+    out["top-repos"] = { source: projectSource };
+  }
   if ("coding" in rec) {
     out.coding = pickCoding(rec.coding);
   }

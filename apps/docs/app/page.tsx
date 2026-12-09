@@ -1,3 +1,4 @@
+import { FIRST_PARTY_PLUGIN_IDS } from "@profile-bits/core";
 import { HomeLayout } from "fumadocs-ui/layouts/home";
 import { baseOptions } from "@/lib/layout.shared";
 
@@ -8,11 +9,8 @@ export default function HomePage() {
         <h1>profile-bits</h1>
         <p>
           GitHub profile widget generator. A plugin is a pack of widgets plus
-          declared integrations. First-party packs: <code>github</code> (
-          <code>demo</code>, <code>stats</code>, <code>languages</code>),{" "}
-          <code>wakatime</code> (<code>coding</code>), <code>rss</code> (
-          <code>feed</code>), <code>http</code> (<code>json</code>,{" "}
-          <code>chips</code>).
+          declared integrations. Explore all {FIRST_PARTY_PLUGIN_IDS.length}{" "}
+          first-party packs in the <a href="/generate/catalog">catalog</a>.
         </p>
         <p>
           README delivery is the Action (commit widget files).{" "}

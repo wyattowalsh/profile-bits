@@ -360,6 +360,23 @@ describe("createPreviewController debounce", () => {
     controller.dispose();
   });
 
+  it("clears loading and discards a manual response superseded by new settings", async () => {
+    const gate = Promise.withResolvers<Response>();
+    const onLoading = vi.fn();
+    const onResult = vi.fn();
+    const controller = createPreviewController(
+      { fetch: () => gate.promise, reducedMotion: () => false },
+      { onLoading, onResult },
+    );
+    const pending = controller.generate(STATS);
+    controller.observe({ ...STATS, theme: "light" });
+    gate.resolve(Response.json(PREVIEW_RESULT));
+    await pending;
+    expect(onLoading.mock.calls).toEqual([[true], [false]]);
+    expect(onResult).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
   it("does not auto POST incomplete custom demo", async () => {
     const controller = createPreviewController({
       fetch: fetchFn,

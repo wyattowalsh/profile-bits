@@ -292,6 +292,11 @@ function ColorRefField({
     () => (open ? familyRefsFor(query, value) : []),
     [open, query, value],
   );
+  const [active, setActive] = useState<string>();
+  const choices = filtered.flatMap((family) =>
+    family.options.map(({ ref }) => ref),
+  );
+  const optionId = (option: string) => `${listId}-${option}`;
 
   return (
     <div data-slot="theme-role" data-role={role}>
@@ -304,6 +309,11 @@ function ColorRefField({
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={listId}
+          aria-activedescendant={
+            open && active !== undefined && choices.includes(active)
+              ? optionId(active)
+              : undefined
+          }
           aria-haspopup="listbox"
           data-slot="theme-mixer-combobox"
           value={open ? query : value}
@@ -312,19 +322,58 @@ function ColorRefField({
           autoCorrect="off"
           spellCheck={false}
           onFocus={() => {
+            setActive(undefined);
             onOpen();
           }}
           onChange={(event) => {
+            setActive(undefined);
             onQuery(event.target.value);
+          }}
+          onBlur={() => {
+            setActive(undefined);
+            onClose();
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
+              setActive(undefined);
               onClose();
-            }
-            if (event.key === "ArrowDown" && !open) {
+            } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
-              onOpen();
+              const available = open
+                ? choices
+                : familyRefsFor(value, value).flatMap((family) =>
+                    family.options.map(({ ref }) => ref),
+                  );
+              if (!open) onOpen();
+              const offset = event.key === "ArrowDown" ? 1 : -1;
+              const index =
+                active === undefined ? -1 : available.indexOf(active);
+              const next =
+                available[
+                  index < 0
+                    ? offset > 0
+                      ? 0
+                      : available.length - 1
+                    : Math.max(
+                        0,
+                        Math.min(available.length - 1, index + offset),
+                      )
+                ];
+              setActive(next);
+              if (next !== undefined)
+                event.currentTarget.ownerDocument
+                  .getElementById(optionId(next))
+                  ?.scrollIntoView({ block: "nearest" });
+            } else if (
+              event.key === "Enter" &&
+              open &&
+              active !== undefined &&
+              choices.includes(active)
+            ) {
+              event.preventDefault();
+              setActive(undefined);
+              onSelect(active);
             }
           }}
         />
@@ -347,12 +396,16 @@ function ColorRefField({
                   key={option.ref}
                   type="button"
                   role="option"
+                  id={optionId(option.ref)}
+                  tabIndex={-1}
+                  data-active={active === option.ref}
                   data-slot="theme-mixer-option"
                   data-value={option.ref}
                   data-family={family.id}
                   aria-selected={value === option.ref}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setActive(undefined);
                     onSelect(option.ref);
                   }}
                 >

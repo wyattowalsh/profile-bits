@@ -16,6 +16,8 @@ import {
   PluginIdSchema,
   parseConfig,
   type WidgetId,
+  type WidgetOutputFile,
+  widgetOutputFile,
 } from "@profile-bits/core";
 import { registeredWidgetsForPack } from "../preview/preview-registry";
 import {
@@ -76,7 +78,7 @@ const GITHUB_PACK_DEFAULT_WIDGETS = [
   "languages",
 ] as const satisfies readonly WidgetId[];
 
-const CUSTOM_WIDGET_IDS = new Set<WidgetId>([
+const CUSTOM_WIDGETS = [
   "demo",
   "stats",
   "languages",
@@ -85,7 +87,8 @@ const CUSTOM_WIDGET_IDS = new Set<WidgetId>([
   "feed",
   "json",
   "chips",
-]);
+] as const satisfies readonly WidgetId[];
+const CUSTOM_WIDGET_IDS = new Set<WidgetId>(CUSTOM_WIDGETS);
 
 const PACKAGE_EXAMPLES = {
   crates: "serde",
@@ -189,6 +192,7 @@ export type ExportWorkflowWidgets = {
   stats?: PreviewStatsOptions;
   languages?: PreviewLanguagesOptions;
   repo?: PreviewRepoOptions;
+  "top-repos"?: NonNullable<PreviewOptions["top-repos"]>;
   coding?: PreviewCodingOptions;
   feed?: PreviewFeedOptions;
   json?: PreviewJsonOptions;
@@ -224,6 +228,7 @@ export type ExportWorkflowResult = {
   configYml: string;
   outputDir: string;
   outputFiles: string[];
+  outputPlan: WidgetOutputFile[];
 };
 
 export function exportWorkflow(
@@ -239,14 +244,21 @@ export function exportWorkflow(
   const additional = selection.filter((id) => !isCustomWidget(id));
   const widgetLines = [
     ...renderWidgetBlocks(plugin, widgets, basic),
-    ...additional.map((id) =>
-      id === "latest"
-        ? `      latest: { url: ${yamlScalar(EXPORT_FEED_SAMPLE_URL)} }`
-        : `      ${id}: {}`,
-    ),
+    ...additional.map((id) => {
+      if (id === "latest") {
+        return `      latest: { url: ${yamlScalar(EXPORT_FEED_SAMPLE_URL)} }`;
+      }
+      if (
+        id === "top-repos" &&
+        (state.widgets?.[id]?.source ?? state.options?.[id]?.source) ===
+          "pinned"
+      ) {
+        return "      top-repos: { source: pinned }";
+      }
+      return `      ${id}: {}`;
+    }),
   ];
   const outputDir = state.output_dir?.trim() || CONFIG_OUTPUT_DIR_DEFAULT;
-  const extension = state.format === "apng" ? "png" : state.format;
   const packLines =
     widgetLines.length === 0
       ? ["plugins: {}"]
@@ -269,16 +281,19 @@ export function exportWorkflow(
       value && typeof value.filename === "string" ? value.filename : id,
     ]),
   );
-  const outputFiles = [...basic, ...additional].flatMap((id) => {
+  const outputPlan = [...basic, ...additional].flatMap((id) => {
     const widget = isCustomWidget(id) ? widgets[id] : undefined;
-    const basename =
-      widget && "filename" in widget
-        ? widget.filename?.trim() || id
-        : extraNames.get(id) || id;
-    const lightOrSingle = `${basename}.${extension}`;
-    return state.output_pair
-      ? [lightOrSingle, `${basename}-dark.${extension}`]
-      : [lightOrSingle];
+    const filename =
+      widget && "filename" in widget ? widget.filename : extraNames.get(id);
+    const file = (polarity: "light" | "dark") =>
+      widgetOutputFile({
+        widget: id,
+        filename,
+        format: state.format,
+        outputPair: state.output_pair,
+        polarity,
+      });
+    return state.output_pair ? [file("light"), file("dark")] : [file("light")];
   });
   return {
     workflowYml: renderWorkflowYml(
@@ -287,7 +302,8 @@ export function exportWorkflow(
     ),
     configYml: renderConfigYml(state, outputDir, packLines),
     outputDir,
-    outputFiles,
+    outputFiles: outputPlan.map(({ filename }) => filename),
+    outputPlan,
   };
 }
 
@@ -467,7 +483,7 @@ function resolvePlugin(plugin: PluginId | undefined): PluginId {
   return result.success ? result.data : "github";
 }
 
-function isCustomWidget(id: WidgetId): id is keyof ExportWorkflowWidgets {
+function isCustomWidget(id: WidgetId): id is (typeof CUSTOM_WIDGETS)[number] {
   return CUSTOM_WIDGET_IDS.has(id);
 }
 
@@ -535,7 +551,7 @@ function resolveSelection(
   const allowed = registeredWidgetsForPack(plugin);
   const present = allowed.filter(
     (id) =>
-      isCustomWidget(id) &&
+      (isCustomWidget(id) || id === "top-repos") &&
       (state.widgets?.[id] !== undefined || state.options?.[id] !== undefined),
   );
   const requested =

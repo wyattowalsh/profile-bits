@@ -1,3 +1,4 @@
+import { FIRST_PARTY_PLUGIN_IDS } from "@profile-bits/core";
 import {
   DocsBody,
   DocsDescription,
@@ -5,11 +6,13 @@ import {
   DocsTitle,
 } from "fumadocs-ui/page";
 import type { Metadata } from "next";
+import { PREVIEW_WIDGETS_BY_PLUGIN } from "@/src/preview/types";
+
+const githubWidgets = PREVIEW_WIDGETS_BY_PLUGIN.github.join(", ");
 
 export const metadata: Metadata = {
   title: "GitHub pack",
-  description:
-    "Github pack usage: widgets demo, stats, and languages. Cards are 480×160. Other first-party packs: wakatime, rss, http.",
+  description: `Configure the GitHub widgets ${githubWidgets}. Cards are 480×160.`,
 };
 
 export default function GitHubPackDocsPage() {
@@ -17,9 +20,8 @@ export default function GitHubPackDocsPage() {
     <DocsPage toc={[]}>
       <DocsTitle>GitHub pack</DocsTitle>
       <DocsDescription>
-        Github pack widgets: demo, stats, and languages. Other first-party packs
-        are wakatime (<code>coding</code>), rss (<code>feed</code>), and http (
-        <code>json</code>, <code>chips</code>).
+        The GitHub pack includes {githubWidgets}. The catalog lists all{" "}
+        {FIRST_PARTY_PLUGIN_IDS.length} first-party packs.
       </DocsDescription>
       <DocsBody>
         <p>

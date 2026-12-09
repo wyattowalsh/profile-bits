@@ -6,6 +6,7 @@ import type { PreviewFile } from "@/src/preview/types";
 import { exportWorkflow } from "./export-workflow";
 import ReadmeModeDefault, {
   exportReadmeMarkdown,
+  exportWidgetReadme,
   previewFileToDataUrl,
   README_APNG_MIME,
   README_CARD_HEIGHT,
@@ -121,6 +122,27 @@ describe("readmeEmbedMarkdown", () => {
 });
 
 describe("exportReadmeMarkdown", () => {
+  it("emits one accessible picture per actual output pair with a fallback", () => {
+    const { outputDir, outputPlan } = exportWorkflow({
+      user: "octocat",
+      format: "svg",
+      theme: "dark",
+      output_dir: "assets/profile cards",
+      output_pair: true,
+      enabled: ["stats"],
+      widgets: { stats: { filename: "daily-dark" } },
+    });
+    const markdown = exportWidgetReadme(outputPlan, outputDir);
+    expect(markdown).toBe(
+      [
+        "<picture>",
+        '  <source media="(prefers-color-scheme: dark)" srcset="./assets/profile%20cards/daily-dark-dark.svg">',
+        '  <img src="./assets/profile%20cards/daily-dark.svg" alt="GitHub profile statistics" width="480">',
+        "</picture>",
+        "",
+      ].join("\n"),
+    );
+  });
   it("uses the emitted config's filenames, pair, output directory, and APNG extension", () => {
     const { outputDir, outputFiles } = exportWorkflow({
       user: "octocat",

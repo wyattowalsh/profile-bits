@@ -145,6 +145,9 @@ function widgetOptions(options: PreviewOptions): ExportWorkflowWidgets {
   if (options.repo !== undefined) {
     out.repo = options.repo;
   }
+  if (options["top-repos"] !== undefined) {
+    out["top-repos"] = options["top-repos"];
+  }
   if (options.coding !== undefined) {
     out.coding = options.coding;
   }
@@ -166,6 +169,7 @@ function hasWidgetOptions(options: ExportWorkflowWidgets): boolean {
     options.stats !== undefined ||
     options.languages !== undefined ||
     options.repo !== undefined ||
+    options["top-repos"] !== undefined ||
     options.coding !== undefined ||
     options.feed !== undefined ||
     options.json !== undefined ||

@@ -79,6 +79,7 @@ const GENERATE_SHELL_CSS = `
   gap: 1rem;
   box-sizing: border-box;
   width: min(64rem, 100%);
+  grid-template-columns: minmax(0, 1fr);
   margin-inline: auto;
   padding: 1.5rem 1rem 3rem;
 }
@@ -225,59 +226,12 @@ export type GenerateShellProps = {
   loading?: boolean;
   origin?: string;
   className?: string;
-  /** Inject T315p; omit to load `PACK_STAGE_MODULE` when importable. */
+  /** Override the default pack stage. */
   PackStage?: PackStageComponent | null;
-  /** Inject T311n; omit to load `GLOBAL_BAR_MODULE` when importable. */
+  /** Override the default global bar. */
   GlobalBar?: GlobalBarComponent | null;
   onRequestChange?: (request: PreviewRequest) => void;
 };
-
-function pickComponent<T>(
-  mod: Record<string, unknown>,
-  names: readonly string[],
-): T | null {
-  for (const name of names) {
-    const value = mod[name];
-    if (typeof value === "function") {
-      return value as T;
-    }
-  }
-  return null;
-}
-
-/**
- * Optional T315p import. Specifier is a `string` so tsc does not require
- * `pack-stage.tsx` to exist while that task is still in flight.
- */
-export async function importPackStage(): Promise<PackStageComponent | null> {
-  const specifier: string = PACK_STAGE_MODULE;
-  try {
-    const mod = (await import(/* @vite-ignore */ specifier)) as Record<
-      string,
-      unknown
-    >;
-    return pickComponent<PackStageComponent>(mod, ["PackStage", "default"]);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Optional T311n import. Specifier is a `string` so tsc does not require
- * `global-bar.tsx` to exist while that task is still in flight.
- */
-export async function importGlobalBar(): Promise<GlobalBarComponent | null> {
-  const specifier: string = GLOBAL_BAR_MODULE;
-  try {
-    const mod = (await import(/* @vite-ignore */ specifier)) as Record<
-      string,
-      unknown
-    >;
-    return pickComponent<GlobalBarComponent>(mod, ["GlobalBar", "default"]);
-  } catch {
-    return null;
-  }
-}
 
 export function generatePath(request: PreviewRequest): string {
   if (request.scope === "bit") {
@@ -470,7 +424,19 @@ function HeroFallback({
 }
 
 /** Visual generator chrome for `/generate/*`. No yaml rail. No source-drop. */
-export function GenerateShell({
+export function GenerateShell(props: GenerateShellProps) {
+  const pathname = usePathname();
+  if (pathname === "/generate/showcase") {
+    return (
+      <main className="mx-auto w-full min-w-0 max-w-5xl px-4 py-6">
+        {props.children}
+      </main>
+    );
+  }
+  return <ActiveGenerateShell {...props} />;
+}
+
+function ActiveGenerateShell({
   children,
   files: filesProp,
   request: requestProp,
@@ -641,17 +607,19 @@ export function GenerateShell({
           }}
         />
       ) : null}
-      {autoPreview ? null : (
+      {autoPreview && !preview.error ? null : (
         <button
           type="button"
           data-slot="generate-preview"
+          disabled={loading}
           onClick={() => {
             preview.generate();
           }}
         >
-          {GENERATE_BUTTON_LABEL}
+          {preview.error ? "Retry preview" : GENERATE_BUTTON_LABEL}
         </button>
       )}
+      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
       {showPackHero ? (
         <div data-slot="generate-hero">
           {PackStage !== null && PackStage !== undefined ? (

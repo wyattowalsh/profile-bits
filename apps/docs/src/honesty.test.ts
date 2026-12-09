@@ -1,28 +1,23 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  FIRST_PARTY_PLUGIN_IDS,
+  FIRST_PARTY_WIDGET_IDS,
+} from "@profile-bits/core";
 import { describe, expect, it } from "vitest";
+import { catalogEntries } from "@/app/generate/catalog/page";
+import { validateEnabledWidgets } from "@/src/preview/preview-registry";
 import {
   PREVIEW_GITHUB_WIDGET_IDS,
   PREVIEW_PLUGIN_IDS,
   PREVIEW_WIDGET_IDS,
+  PREVIEW_WIDGETS_BY_PLUGIN,
 } from "@/src/preview/types";
 
 const SRC_DIR = dirname(fileURLToPath(import.meta.url));
 const DESIGN_MD = join(SRC_DIR, "../../../DESIGN.md");
 const DOCS_AGENTS_MD = join(SRC_DIR, "../AGENTS.md");
-
-const FOUR_PACKS = ["github", "wakatime", "rss", "http"] as const;
-const EIGHT_WIDGETS = [
-  "demo",
-  "stats",
-  "languages",
-  "repo",
-  "coding",
-  "feed",
-  "json",
-  "chips",
-] as const;
 
 const EMBED_CLAIM_RE =
   /POST \/api\/preview is (?:a |an )?(?:stable |public )?embed/i;
@@ -35,57 +30,42 @@ function loadHonestyDocs(): { design: string; agents: string } {
 }
 
 describe("docs honesty (DESIGN.md + apps/docs/AGENTS.md)", () => {
-  it("lists all four packs and eight widgets on playground and catalog", () => {
-    const { design, agents } = loadHonestyDocs();
+  it("uses the registered catalog for playground and gallery links", () => {
+    expect(PREVIEW_PLUGIN_IDS).toEqual(FIRST_PARTY_PLUGIN_IDS);
+    expect(PREVIEW_WIDGET_IDS).toEqual(FIRST_PARTY_WIDGET_IDS);
+    expect(Object.keys(PREVIEW_WIDGETS_BY_PLUGIN)).toEqual(
+      FIRST_PARTY_PLUGIN_IDS,
+    );
 
-    expect([...PREVIEW_PLUGIN_IDS]).toEqual([...FOUR_PACKS]);
-    expect([...PREVIEW_WIDGET_IDS]).toEqual([...EIGHT_WIDGETS]);
-    expect([...PREVIEW_GITHUB_WIDGET_IDS]).toEqual([
-      "demo",
-      "stats",
-      "languages",
-      "repo",
-    ]);
-
-    for (const source of [design, agents]) {
-      expect(source).toContain("four packs");
-      expect(source).toContain("eight widgets");
-      expect(source).toContain("/playground/{github,wakatime,rss,http}");
-      expect(source).toContain("/generate/catalog");
-      expect(source).toContain("/generate/{github,wakatime,rss,http}");
-      for (const plugin of FOUR_PACKS) {
-        expect(source).toContain(`\`${plugin}\``);
-      }
-      for (const widget of EIGHT_WIDGETS) {
-        expect(source).toContain(`\`${widget}\``);
-      }
-    }
-
-    expect(design).toContain("/playground/github");
-    expect(agents).toContain("/playground/github");
-    expect(agents).toContain("/playground/wakatime");
-    expect(agents).toContain("/playground/rss");
-    expect(agents).toContain("/playground/http");
+    const entries = catalogEntries();
+    const packs = entries.filter(({ kind }) => kind === "plugin");
+    const widgets = entries.filter(({ kind }) => kind === "widget");
+    expect(packs.map(({ href }) => href)).toEqual(
+      FIRST_PARTY_PLUGIN_IDS.map((id) => `/generate/${id}`),
+    );
+    expect(widgets.map(({ id }) => id).sort()).toEqual(
+      [...FIRST_PARTY_WIDGET_IDS].sort(),
+    );
+    expect(widgets.map(({ href }) => href)).toEqual(
+      FIRST_PARTY_PLUGIN_IDS.flatMap((id) =>
+        PREVIEW_WIDGETS_BY_PLUGIN[id].map(
+          (widget) => `/generate/${id}/${widget}`,
+        ),
+      ),
+    );
   });
 
-  it("keeps github widget ids per pack and does not dump the union onto github", () => {
-    const { design, agents } = loadHonestyDocs();
-
-    for (const source of [design, agents]) {
-      expect(source).toContain("PREVIEW_GITHUB_WIDGET_IDS");
-      expect(source).toContain("PREVIEW_WIDGET_IDS");
-      expect(source.toLowerCase()).toContain("do not add `coding`");
-      expect(source).toContain("`json`");
-      expect(source).toContain("`chips`");
-    }
-
-    expect(agents).not.toMatch(/PREVIEW_PLUGIN_IDS` is `github` then `http`/);
-    expect(design).toContain(
-      "Github playground and generate routes use `PREVIEW_GITHUB_WIDGET_IDS` only",
-    );
-    expect(agents).toContain(
-      "Github routes use `PREVIEW_GITHUB_WIDGET_IDS`: `demo` / `stats` / `languages` / `repo`",
-    );
+  it("accepts only GitHub widgets in the GitHub pack", () => {
+    expect(PREVIEW_WIDGETS_BY_PLUGIN.github).toEqual(PREVIEW_GITHUB_WIDGET_IDS);
+    expect(
+      validateEnabledWidgets(PREVIEW_GITHUB_WIDGET_IDS, [
+        "repo",
+        "contributions",
+      ]),
+    ).toEqual(["repo", "contributions"]);
+    expect(
+      validateEnabledWidgets(PREVIEW_GITHUB_WIDGET_IDS, ["stats", "coding"]),
+    ).toBeUndefined();
   });
 
   it("states preview is not an embed API and GET stays 405", () => {

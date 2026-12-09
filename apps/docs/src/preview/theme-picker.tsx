@@ -26,7 +26,7 @@ const FAMILIES = listFamilies(THEME_REGISTRY);
 const THEME_PICKER_CSS = `
 [data-slot="theme-picker"] {
   position: relative;
-  min-inline-size: 14rem;
+  min-inline-size: min(100%, 14rem);
 }
 [data-slot="theme-picker"] [data-slot="theme-combobox"] {
   display: flex;
@@ -39,7 +39,7 @@ const THEME_PICKER_CSS = `
   padding: 0.375rem 0.5rem;
   font-size: 0.875rem;
   line-height: 1.25rem;
-  min-inline-size: 14rem;
+  min-inline-size: 0;
   width: 100%;
 }
 [data-slot="theme-picker"] [data-slot="theme-combobox"]:focus-visible {
@@ -89,6 +89,7 @@ const THEME_PICKER_CSS = `
   cursor: pointer;
 }
 [data-slot="theme-option"][aria-selected="true"],
+[data-slot="theme-option"][data-active="true"],
 [data-slot="theme-option"]:hover,
 [data-slot="theme-option"]:focus-visible {
   background: var(--color-fd-muted);
@@ -157,6 +158,7 @@ export function ThemePicker({ id, value, onChange }: ThemePickerProps) {
   const selected = previewThemeParam(value);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState<string>();
   const filtered = useMemo(
     () =>
       FAMILIES.map((family) => ({
@@ -171,12 +173,20 @@ export function ThemePicker({ id, value, onChange }: ThemePickerProps) {
     query === "" ||
     THEME_CUSTOM_LABEL.toLowerCase().includes(query.toLowerCase()) ||
     THEME_CUSTOM_VALUE.includes(query.toLowerCase());
+  const options = filtered.flatMap((family) =>
+    family.flavors.map(({ id }) => id),
+  );
+  const choices: string[] = customVisible
+    ? [...options, THEME_CUSTOM_VALUE]
+    : options;
+  const optionId = (option: string) => `${listboxId}-${option}`;
 
   function selectNamed(next: string) {
     if (isPreviewNamedTheme(next)) {
       onChange?.(next);
       setOpen(false);
       setQuery("");
+      setActive(undefined);
     }
   }
 
@@ -186,6 +196,7 @@ export function ThemePicker({ id, value, onChange }: ThemePickerProps) {
     onChange?.({ custom: seed });
     setOpen(false);
     setQuery("");
+    setActive(undefined);
   }
 
   return (
@@ -206,6 +217,11 @@ export function ThemePicker({ id, value, onChange }: ThemePickerProps) {
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={listboxId}
+          aria-activedescendant={
+            open && active !== undefined && choices.includes(active)
+              ? optionId(active)
+              : undefined
+          }
           data-slot="theme-combobox"
           value={open ? query : selectedLabel(value)}
           placeholder={THEME_PICKER_LABEL}
@@ -219,11 +235,46 @@ export function ThemePicker({ id, value, onChange }: ThemePickerProps) {
           onChange={(event) => {
             setOpen(true);
             setQuery(event.target.value);
+            setActive(undefined);
+          }}
+          onBlur={() => {
+            setOpen(false);
+            setQuery("");
+            setActive(undefined);
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
+              event.preventDefault();
               setOpen(false);
               setQuery("");
+              setActive(undefined);
+            } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setOpen(true);
+              const offset = event.key === "ArrowDown" ? 1 : -1;
+              const index = active === undefined ? -1 : choices.indexOf(active);
+              const next =
+                choices[
+                  index < 0
+                    ? offset > 0
+                      ? 0
+                      : choices.length - 1
+                    : Math.max(0, Math.min(choices.length - 1, index + offset))
+                ];
+              setActive(next);
+              if (next !== undefined)
+                event.currentTarget.ownerDocument
+                  .getElementById(optionId(next))
+                  ?.scrollIntoView({ block: "nearest" });
+            } else if (
+              event.key === "Enter" &&
+              open &&
+              active !== undefined &&
+              choices.includes(active)
+            ) {
+              event.preventDefault();
+              if (active === THEME_CUSTOM_VALUE) selectCustom();
+              else selectNamed(active);
             }
           }}
         />
@@ -246,14 +297,15 @@ export function ThemePicker({ id, value, onChange }: ThemePickerProps) {
                   key={flavor.id}
                   type="button"
                   role="option"
+                  id={optionId(flavor.id)}
+                  tabIndex={-1}
+                  data-active={active === flavor.id}
                   data-slot="theme-option"
                   data-value={flavor.id}
                   data-family={family.id}
                   aria-selected={selected === flavor.id}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    selectNamed(flavor.id);
-                  }}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => selectNamed(flavor.id)}
                 >
                   <span>{flavor.label}</span>
                   <span data-slot="theme-swatches">
@@ -276,13 +328,14 @@ export function ThemePicker({ id, value, onChange }: ThemePickerProps) {
             <button
               type="button"
               role="option"
+              id={optionId(THEME_CUSTOM_VALUE)}
+              tabIndex={-1}
+              data-active={active === THEME_CUSTOM_VALUE}
               data-slot="theme-option"
               data-value={THEME_CUSTOM_VALUE}
               aria-selected={selected === THEME_CUSTOM_VALUE}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                selectCustom();
-              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={selectCustom}
             >
               {THEME_CUSTOM_LABEL}
             </button>

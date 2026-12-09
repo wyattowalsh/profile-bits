@@ -36,8 +36,15 @@ const VALUE_KEY: Record<CodeRailTargetId, keyof CodeRailValues> = {
 const CODE_RAIL_CSS = `
 [data-slot="code-rail"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
+}
+[data-slot="code-rail"] [data-slot="tabs-list"] {
+  display: flex;
+  flex-wrap: wrap;
+  height: auto;
+  max-width: 100%;
 }
 [data-slot="code-rail-toolbar"] {
   display: flex;
@@ -55,7 +62,7 @@ const CODE_RAIL_CSS = `
   font-size: 0.8125rem;
   line-height: 1.4;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 `;
 
