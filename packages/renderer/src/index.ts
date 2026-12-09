@@ -32,6 +32,13 @@ export {
   type CardRenderOptions,
   renderCard,
 } from "./render-card.js";
+export {
+  MAX_RENDER_IMAGE_BYTES,
+  type PreparedRenderImage,
+  prepareRenderImages,
+  type RenderAssetOptions,
+  type RenderImageLoader,
+} from "./render-images.js";
 export { renderSvg } from "./render-svg.js";
 export {
   COMPILED_CSS_FIXTURE,

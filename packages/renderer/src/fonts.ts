@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { URL as NodeUrl } from "node:url";
 import type { Renderer as NativeRenderer } from "@takumi-rs/core";
 import type { Renderer as WasmRenderer } from "@takumi-rs/wasm/node";
 
@@ -7,22 +8,34 @@ export const CARD_WIDTH = 480;
 export const CARD_HEIGHT = 160;
 
 const GEIST_FACES = [
-  { file: new URL("../fonts/Geist-Light.woff2", import.meta.url), weight: 300 },
+  {
+    file: new URL("../fonts/Geist-Light.woff2", import.meta.url),
+    stem: "Geist-Light",
+    weight: 300,
+  },
   {
     file: new URL("../fonts/Geist-Regular.woff2", import.meta.url),
+    stem: "Geist-Regular",
     weight: 400,
   },
   {
     file: new URL("../fonts/Geist-Medium.woff2", import.meta.url),
+    stem: "Geist-Medium",
     weight: 500,
   },
   {
     file: new URL("../fonts/Geist-SemiBold.woff2", import.meta.url),
+    stem: "Geist-SemiBold",
     weight: 600,
   },
-  { file: new URL("../fonts/Geist-Bold.woff2", import.meta.url), weight: 700 },
+  {
+    file: new URL("../fonts/Geist-Bold.woff2", import.meta.url),
+    stem: "Geist-Bold",
+    weight: 700,
+  },
   {
     file: new URL("../fonts/Geist-ExtraBold.woff2", import.meta.url),
+    stem: "Geist-ExtraBold",
     weight: 800,
   },
 ] as const;
@@ -66,7 +79,13 @@ async function registerFonts<Renderer extends SharedRenderer["renderer"]>(
   renderer: Renderer,
 ): Promise<Renderer> {
   for (const face of GEIST_FACES) {
-    const data = await readFile(/* turbopackIgnore: true */ face.file);
+    // The Server Component build can turn a literal asset URL into a browser
+    // path. Resolve the same vendored bytes with a real Node file URL in that case.
+    const file =
+      face.file.protocol === "file:"
+        ? face.file
+        : new NodeUrl(`../fonts/${face.stem}.woff2`, import.meta.url);
+    const data = await readFile(/* turbopackIgnore: true */ file);
     await renderer.registerFont({
       name: "Geist",
       data,

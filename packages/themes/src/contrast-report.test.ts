@@ -39,6 +39,27 @@ describe("paletteContrastReport", () => {
     expect(blackOnAccent?.aa).toBe(true);
   });
 
+  it("uses the underlying palette surface and reports the lowest contrast on transparent roots", () => {
+    const dark = resolveTheme("dark", THEME_REGISTRY);
+    const palette = {
+      ...dark,
+      bg: "#000000",
+      card: "#ffffff00",
+      text: "#ffffff",
+    };
+    expect(paletteContrastReport(palette)[3]?.ratio).toBe(21);
+    expect(
+      paletteContrastReport({ ...palette, bg: "#00000000" })[3]?.ratio,
+    ).toBe(1);
+  });
+
+  it("composites alpha before calculating luminance", () => {
+    expect(contrastRatio("#ffffff00", "#000000")).toBe(1);
+    expect(contrastRatio("#ffffff80", "#000000")).toBe(
+      contrastRatio("#808080", "#000000"),
+    );
+  });
+
   it("never throws when official muted fails AA vs bg", () => {
     const storm = resolveTheme("tokyo-night-storm", THEME_REGISTRY);
     const report = paletteContrastReport(storm);

@@ -27,7 +27,7 @@ export async function renderCard(
 ) {
   if (format === "svg") {
     return {
-      contents: await renderSvg(node),
+      contents: await renderSvg(node, options),
       extension: "svg" as const,
       mime: "image/svg+xml" as const,
     };
@@ -44,7 +44,7 @@ export async function renderCard(
     };
   }
   return {
-    contents: await render(node, format),
+    contents: await render(node, format, options),
     extension: format,
     mime: STILL_MIME[format],
   };

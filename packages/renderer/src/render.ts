@@ -6,6 +6,10 @@ import {
   getRenderer,
   getWasmRenderer,
 } from "./fonts.js";
+import {
+  type RenderAssetOptions,
+  takumiRenderAssets,
+} from "./render-images.js";
 import { withTakumi } from "./takumi-wrap.js";
 
 export { CARD_HEIGHT, CARD_WIDTH };
@@ -23,24 +27,29 @@ export function isStillFormat(format: string): format is StillFormat {
 export async function render(
   node: Node,
   format: StillFormat,
+  options: RenderAssetOptions = {},
 ): Promise<Uint8Array> {
   if (!isStillFormat(format)) {
     throw new TypeError(
       `unsupported still format: ${format} (expected ${STILL_FORMATS.join(" | ")})`,
     );
   }
-  return renderStill(node, format, getRenderer);
+  return renderStill(node, format, getRenderer, options);
 }
 
 /** Render a 480×160 layout preview using the shipped WASM renderer. */
-export function renderWasmLayout(node: Node): Promise<Uint8Array> {
-  return renderStill(node, "png", getWasmRenderer);
+export function renderWasmLayout(
+  node: Node,
+  options: RenderAssetOptions = {},
+): Promise<Uint8Array> {
+  return renderStill(node, "png", getWasmRenderer, options);
 }
 
 function renderStill(
   node: Node,
   format: StillFormat,
   loadRenderer: typeof getRenderer,
+  options: RenderAssetOptions,
 ): Promise<Uint8Array> {
   return withTakumi(async () => {
     assertTakumiTree(node);
@@ -51,6 +60,7 @@ function renderStill(
       width: format === "ico" ? 240 : CARD_WIDTH,
       height: format === "ico" ? 80 : CARD_HEIGHT,
       format,
+      ...takumiRenderAssets(options),
     });
 
     return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);

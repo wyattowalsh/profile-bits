@@ -10,8 +10,15 @@ export type PaletteContrastRow = {
 
 const AA_MIN_RATIO = 4.5;
 
-function row(fg: string, bg: string): PaletteContrastRow {
-  const ratio = contrastRatio(fg, bg);
+function row(
+  fg: string,
+  bg: string,
+  ...underlays: string[]
+): PaletteContrastRow {
+  const ratio = Math.min(
+    contrastRatio(fg, bg, ...underlays, "#ffffff"),
+    contrastRatio(fg, bg, ...underlays, "#000000"),
+  );
   return {
     fg,
     bg,
@@ -27,10 +34,10 @@ export function paletteContrastReport(
     row(palette.text, palette.bg),
     row(palette.muted, palette.bg),
     row(palette.accent, palette.bg),
-    row(palette.text, palette.card),
-    row(palette.muted, palette.card),
-    row(palette.accent, palette.card),
-    row("#ffffff", palette.accent),
-    row("#000000", palette.accent),
+    row(palette.text, palette.card, palette.bg),
+    row(palette.muted, palette.card, palette.bg),
+    row(palette.accent, palette.card, palette.bg),
+    row("#ffffff", palette.accent, palette.card, palette.bg),
+    row("#000000", palette.accent, palette.card, palette.bg),
   ];
 }

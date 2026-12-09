@@ -1,6 +1,10 @@
 import type { Keyframes } from "@takumi-rs/core";
 import type { Node } from "@takumi-rs/helpers";
 import { CARD_HEIGHT, CARD_WIDTH, getRenderer } from "./fonts.js";
+import {
+  type RenderAssetOptions,
+  takumiRenderAssets,
+} from "./render-images.js";
 import { withTakumi } from "./takumi-wrap.js";
 
 export const ANIMATION_FORMATS = ["gif", "apng", "webp"] as const;
@@ -10,7 +14,7 @@ export type AnimationFormat = (typeof ANIMATION_FORMATS)[number];
 export const ANIMATION_FPS_DEFAULT = 5;
 export const ANIMATION_DURATION_MS_DEFAULT = 400;
 
-export type AnimationOptions = {
+export type AnimationOptions = RenderAssetOptions & {
   fps?: number;
   durationMs?: number;
   stylesheets?: readonly string[];
@@ -66,7 +70,7 @@ export async function renderAnimation(
       fps,
       format,
       scenes: [{ node, durationMs }],
-      images: [],
+      ...takumiRenderAssets(options),
       stylesheets: options.stylesheets && [...options.stylesheets],
       keyframes: options.keyframes,
     });
