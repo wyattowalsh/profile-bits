@@ -1,0 +1,7 @@
+version: 1
+plugins:
+  lastfm:
+    user: rj
+    token_env: LASTFM_API_KEY
+    widgets:
+      lastfm-scrobbles: {}

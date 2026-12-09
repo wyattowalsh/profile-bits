@@ -1,0 +1,7 @@
+# Default widget is hex-package. hex-downloads is opt-in.
+version: 1
+plugins:
+  hexpm:
+    package: "phoenix"
+    widgets:
+      hex-package: {}

@@ -1,0 +1,7 @@
+# Default widget is nuget-package. nuget-downloads is opt-in.
+version: 1
+plugins:
+  nuget:
+    package: "Newtonsoft.Json"
+    widgets:
+      nuget-package: {}

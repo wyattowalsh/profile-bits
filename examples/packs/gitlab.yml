@@ -1,0 +1,7 @@
+version: 1
+plugins:
+  gitlab:
+    user: gitlab-org
+    host: gitlab.com
+    widgets:
+      gitlab-projects: {}

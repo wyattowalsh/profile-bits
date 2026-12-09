@@ -1,0 +1,7 @@
+# Default widget is cran-package. cran-downloads is opt-in.
+version: 1
+plugins:
+  cran:
+    package: "ggplot2"
+    widgets:
+      cran-package: {}

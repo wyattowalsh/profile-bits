@@ -1,0 +1,6 @@
+version: 1
+plugins:
+  opendota:
+    id: "1"
+    widgets:
+      opendota-player: {}

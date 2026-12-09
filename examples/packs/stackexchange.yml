@@ -1,0 +1,7 @@
+version: 1
+plugins:
+  stackexchange:
+    id: '1'
+    token_env: STACKEXCHANGE_KEY
+    widgets:
+      stack-reputation: {}

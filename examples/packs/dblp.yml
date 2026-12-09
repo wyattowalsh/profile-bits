@@ -1,0 +1,9 @@
+version: 1
+plugins:
+  dblp:
+    id: "h/Hopcroft:John_E"
+    widgets:
+      dblp-author:
+        filename: dblp-author
+        animate: false
+      # dblp-pubs is opt-in

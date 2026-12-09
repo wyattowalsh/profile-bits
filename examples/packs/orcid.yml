@@ -1,0 +1,9 @@
+version: 1
+plugins:
+  orcid:
+    id: "0000-0002-1825-0097"
+    widgets:
+      orcid-person:
+        filename: orcid-person
+        animate: false
+      # orcid-works is opt-in

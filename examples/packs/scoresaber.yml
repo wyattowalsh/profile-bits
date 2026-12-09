@@ -1,0 +1,6 @@
+version: 1
+plugins:
+  scoresaber:
+    id: "1"
+    widgets:
+      scoresaber-player: {}

@@ -1,0 +1,6 @@
+version: 1
+plugins:
+  strava:
+    token_env: STRAVA_REFRESH_TOKEN
+    widgets:
+      strava-activities: {}

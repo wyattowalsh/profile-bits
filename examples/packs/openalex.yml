@@ -1,0 +1,6 @@
+version: 1
+plugins:
+  openalex:
+    id: A5023888391
+    widgets:
+      openalex-works: {}

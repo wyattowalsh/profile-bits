@@ -1,0 +1,6 @@
+version: 1
+plugins:
+  ctftime:
+    id: '1'
+    widgets:
+      ctftime-user: {}

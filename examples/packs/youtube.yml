@@ -1,0 +1,7 @@
+version: 1
+plugins:
+  youtube:
+    channel: UCprofilebitschannel01
+    token_env: YOUTUBE_API_KEY
+    widgets:
+      youtube-channel: {}

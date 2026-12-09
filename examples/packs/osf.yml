@@ -1,0 +1,9 @@
+version: 1
+plugins:
+  osf:
+    id: abcde
+    widgets:
+      osf-user:
+        filename: osf-user
+        animate: false
+      # osf-nodes is opt-in

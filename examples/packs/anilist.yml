@@ -1,0 +1,10 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  anilist:
+    user: anilist
+    widgets:
+      anilist-overview:
+        filename: anilist-overview
+        animate: false

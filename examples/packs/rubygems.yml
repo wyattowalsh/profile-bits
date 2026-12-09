@@ -1,0 +1,7 @@
+# Default widget is rubygems-gem. rubygems-downloads is opt-in.
+version: 1
+plugins:
+  rubygems:
+    package: "rails"
+    widgets:
+      rubygems-gem: {}

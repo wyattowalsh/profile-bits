@@ -1,0 +1,13 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  kitsu:
+    user: josh
+    widgets:
+      kitsu-user:
+        filename: kitsu-user
+        animate: false
+      kitsu-library:
+        filename: kitsu-library
+        animate: false

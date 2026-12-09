@@ -1,0 +1,13 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  exercism:
+    user: iHiD
+    widgets:
+      exercism-profile:
+        filename: exercism-profile
+        animate: false
+      exercism-tracks:
+        filename: exercism-tracks
+        animate: false

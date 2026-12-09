@@ -1,0 +1,13 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  musicbrainz:
+    id: "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+    widgets:
+      musicbrainz-artist:
+        filename: musicbrainz-artist
+        animate: false
+      musicbrainz-releases:
+        filename: musicbrainz-releases
+        animate: false

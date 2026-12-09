@@ -1,0 +1,13 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  monkeytype:
+    user: typer
+    widgets:
+      monkeytype-profile:
+        filename: monkeytype-profile
+        animate: false
+      monkeytype-pbs:
+        filename: monkeytype-pbs
+        animate: false

@@ -1,0 +1,7 @@
+# Default widget is modrinth-project. modrinth-versions is opt-in.
+version: 1
+plugins:
+  modrinth:
+    package: "sodium"
+    widgets:
+      modrinth-project: {}

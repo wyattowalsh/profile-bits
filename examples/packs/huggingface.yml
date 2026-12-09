@@ -1,0 +1,10 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  huggingface:
+    author: huggingface
+    widgets:
+      hf-models:
+        filename: hf-models
+        animate: false

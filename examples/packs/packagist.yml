@@ -1,0 +1,7 @@
+# Default widget is packagist-package. packagist-downloads is opt-in.
+version: 1
+plugins:
+  packagist:
+    package: "monolog/monolog"
+    widgets:
+      packagist-package: {}

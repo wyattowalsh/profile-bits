@@ -1,0 +1,9 @@
+version: 1
+plugins:
+  launchpad:
+    user: sabdfl
+    widgets:
+      launchpad-user:
+        filename: launchpad-user
+        animate: false
+      # launchpad-ppas is opt-in

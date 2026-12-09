@@ -1,0 +1,9 @@
+version: 1
+plugins:
+  sourcehut:
+    user: sircmpwn
+    widgets:
+      sourcehut-user:
+        filename: sourcehut-user
+        animate: false
+      # sourcehut-repos is opt-in

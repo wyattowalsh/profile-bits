@@ -1,0 +1,10 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  hashnode:
+    user: hashnode
+    widgets:
+      hashnode-posts:
+        filename: hashnode-posts
+        animate: false

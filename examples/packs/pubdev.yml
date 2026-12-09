@@ -1,0 +1,7 @@
+# Default widget is pub-package. pub-score is opt-in.
+version: 1
+plugins:
+  pubdev:
+    package: "http"
+    widgets:
+      pub-package: {}

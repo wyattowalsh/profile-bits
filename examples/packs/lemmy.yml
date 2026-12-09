@@ -1,0 +1,11 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  lemmy:
+    user: dessalines
+    host: lemmy.ml
+    widgets:
+      lemmy-profile:
+        filename: lemmy-profile
+        animate: false

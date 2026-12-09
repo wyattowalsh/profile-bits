@@ -1,0 +1,11 @@
+version: 1
+format: svg
+theme: dark
+plugins:
+  codeberg:
+    user: codeberg
+    token_env: CODEBERG_TOKEN
+    widgets:
+      codeberg-repos:
+        filename: codeberg-repos
+        animate: false

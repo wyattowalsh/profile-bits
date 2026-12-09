@@ -1,0 +1,9 @@
+version: 1
+plugins:
+  semanticscholar:
+    id: "1741101"
+    widgets:
+      s2-author:
+        filename: s2-author
+        animate: false
+      # s2-papers is opt-in
