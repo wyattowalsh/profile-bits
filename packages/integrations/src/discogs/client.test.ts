@@ -105,9 +105,16 @@ describe("discogs client (mocked HTTP)", () => {
   it("shares one client and sends the token as a query parameter", async () => {
     const run = {};
     const fetchMock = router();
-    const first = getSharedDiscogsClient(run, { token: TOKEN, fetch: fetchMock });
-    expect(getSharedDiscogsClient(run, { token: TOKEN, fetch: vi.fn() })).toBe(first);
-    expect(createDiscogsClient({ token: TOKEN, fetch: fetchMock })).not.toBe(first);
+    const first = getSharedDiscogsClient(run, {
+      token: TOKEN,
+      fetch: fetchMock,
+    });
+    expect(getSharedDiscogsClient(run, { token: TOKEN, fetch: vi.fn() })).toBe(
+      first,
+    );
+    expect(createDiscogsClient({ token: TOKEN, fetch: fetchMock })).not.toBe(
+      first,
+    );
     const client = new DiscogsClient({ token: TOKEN, fetch: fetchMock });
     const dump = await client.fetchDump(" collector ");
     expect(dump.profile).toEqual({
@@ -119,7 +126,9 @@ describe("discogs client (mocked HTTP)", () => {
     expect(dump.releases).toEqual([
       { title: "Album", year: 1999, artist: "Artist" },
     ]);
-    const urls = fetchMock.mock.calls.map((call) => new URL(requestUrl(call[0])));
+    const urls = fetchMock.mock.calls.map(
+      (call) => new URL(requestUrl(call[0])),
+    );
     expect(urls[0]?.origin + (urls[0]?.pathname ?? "")).toBe(
       "https://api.discogs.com/users/collector",
     );
@@ -155,24 +164,31 @@ describe("discogs client (mocked HTTP)", () => {
       outcome: "fail_widget",
       message: "discogs empty id — fail_widget",
     });
-    await expect(client.fetchDump("https://evil.example")).rejects.toMatchObject({
+    await expect(
+      client.fetchDump("https://evil.example"),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
       message: "discogs invalid id — fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyDiscogsHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({}, status));
-    await expect(
-      new DiscogsClient({ token: TOKEN, fetch: fetchMock }).fetchDump("collector"),
-    ).rejects.toMatchObject({ outcome: "fail_widget", status });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyDiscogsHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        new DiscogsClient({ token: TOKEN, fetch: fetchMock }).fetchDump(
+          "collector",
+        ),
+      ).rejects.toMatchObject({ outcome: "fail_widget", status });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("maps an empty profile, a failed collection, oversize, and a redacted redirect", async () => {
     await expect(
@@ -197,8 +213,12 @@ describe("discogs client (mocked HTTP)", () => {
       return jsonResponse(PROFILE);
     });
     await expect(
-      new DiscogsClient({ token: TOKEN, fetch: fetchMock }).fetchDump("collector"),
-    ).rejects.toMatchObject({ message: "discogs collection failed — fail_widget" });
+      new DiscogsClient({ token: TOKEN, fetch: fetchMock }).fetchDump(
+        "collector",
+      ),
+    ).rejects.toMatchObject({
+      message: "discogs collection failed — fail_widget",
+    });
     await expect(
       new DiscogsClient({
         token: TOKEN,
@@ -213,13 +233,17 @@ describe("discogs client (mocked HTTP)", () => {
       throw new TypeError(`unexpected redirect ${requestUrl(input)}`);
     });
     await expect(
-      new DiscogsClient({ token: TOKEN, fetch: redirected }).fetchDump("collector"),
+      new DiscogsClient({ token: TOKEN, fetch: redirected }).fetchDump(
+        "collector",
+      ),
     ).rejects.toMatchObject({
       outcome: "fail_widget",
       message: expect.stringContaining("[redacted]") as unknown,
     });
     await expect(
-      new DiscogsClient({ token: TOKEN, fetch: redirected }).fetchDump("collector"),
+      new DiscogsClient({ token: TOKEN, fetch: redirected }).fetchDump(
+        "collector",
+      ),
     ).rejects.toThrow(/\[redacted\]/);
     const error = await new DiscogsClient({
       token: TOKEN,
@@ -234,11 +258,12 @@ describe("discogs client (mocked HTTP)", () => {
       );
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).not.toContain(TOKEN);
-    const moved = vi.fn(async () =>
-      new Response(null, {
-        status: 302,
-        headers: { location: `https://evil.example/?token=${TOKEN}` },
-      }),
+    const moved = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: `https://evil.example/?token=${TOKEN}` },
+        }),
     );
     await expect(
       new DiscogsClient({ token: TOKEN, fetch: moved }).fetchDump("collector"),
@@ -259,7 +284,9 @@ describe("discogs client (mocked HTTP)", () => {
       ),
     ).toThrow(/send time/);
     expect(() =>
-      assertNotRestLanguages("https://api.github.com/repos/octocat/hello/languages"),
+      assertNotRestLanguages(
+        "https://api.github.com/repos/octocat/hello/languages",
+      ),
     ).toThrow(/REST \/languages/);
   });
 });

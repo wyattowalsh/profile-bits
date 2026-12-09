@@ -31,10 +31,10 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "http",
-  "version": "1.2.0",
-  "description": "HTTP client",
-  "score": 80
+  name: "http",
+  version: "1.2.0",
+  description: "HTTP client",
+  score: 80,
 };
 
 describe("pub-score render", () => {
@@ -46,11 +46,7 @@ describe("pub-score render", () => {
       createElement(Card, viewModel(DUMP)),
     )) as TakumiNode;
     expect(collectTexts(node)).toEqual(
-      expect.arrayContaining([
-  "http",
-  "Pub points",
-  "80%"
-]),
+      expect.arrayContaining(["http", "Pub points", "80%"]),
     );
     const svg = await renderCardSvg({ payload: DUMP, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);

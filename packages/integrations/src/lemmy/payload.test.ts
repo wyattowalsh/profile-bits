@@ -26,8 +26,8 @@ describe("lemmy payload", () => {
   it("treats a missing person as an empty identity", () => {
     expect(parseLemmyUser({ posts: [] })).toBeNull();
     expect(lemmyProfile({})).toBeNull();
-    expect(lemmyPosts({ profile: { name: "Dess", handle: "dessalines" } })).toEqual(
-      [],
-    );
+    expect(
+      lemmyPosts({ profile: { name: "Dess", handle: "dessalines" } }),
+    ).toEqual([]);
   });
 });

@@ -4,7 +4,12 @@ export const NO_WORKS = "No works data";
 
 export type WorksViewModel =
   | { empty: true; title: string }
-  | { empty: false; title: string; headers: readonly string[]; rows: readonly (readonly string[])[] };
+  | {
+      empty: false;
+      title: string;
+      headers: readonly string[];
+      rows: readonly (readonly string[])[];
+    };
 
 export function worksViewModel(payload: unknown): WorksViewModel {
   const author = openalexAuthor(payload);

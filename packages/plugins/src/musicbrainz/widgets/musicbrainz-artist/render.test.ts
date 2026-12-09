@@ -10,7 +10,12 @@ import { ArtistWidget } from "./widget.js";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const MBID = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
-type TakumiNode = { type: string; text?: string; src?: string; children?: TakumiNode[] };
+type TakumiNode = {
+  type: string;
+  text?: string;
+  src?: string;
+  children?: TakumiNode[];
+};
 
 function collectTexts(node: TakumiNode): string[] {
   const texts: string[] = [];
@@ -34,7 +39,9 @@ describe("musicbrainz-artist render", () => {
     const node = (await fromJsx(
       createElement(ArtistWidget, artistViewModel(payload)),
     )) as TakumiNode;
-    expect(collectTexts(node)).toEqual(expect.arrayContaining(["Nirvana", "Group"]));
+    expect(collectTexts(node)).toEqual(
+      expect.arrayContaining(["Nirvana", "Group"]),
+    );
     const svg = await renderMusicbrainzArtistSvg({ payload, theme: "dark" });
     expect(svg).toMatch(/width="480"/);
     expect(svg).toMatch(/height="160"/);

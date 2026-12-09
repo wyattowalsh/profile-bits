@@ -38,10 +38,7 @@ describe("stackexchange payload", () => {
           { answer_id: 3, title: "   ", score: 4 },
         ],
       }),
-    ).toEqual([
-      { title: "How", score: 0 },
-      { title: "Why" },
-    ]);
+    ).toEqual([{ title: "How", score: 0 }, { title: "Why" }]);
     expect(parseStackAnswers({ items: [] })).toEqual([]);
   });
 

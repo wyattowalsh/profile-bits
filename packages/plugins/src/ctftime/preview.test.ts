@@ -19,7 +19,10 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const DUMP = { user: { id: 1, nickname: "team", rating: 0 }, events: [{ label: "Finals", time: "2026" }] };
+const DUMP = {
+  user: { id: 1, nickname: "team", rating: 0 },
+  events: [{ label: "Finals", time: "2026" }],
+};
 
 describe("ctftime preview", () => {
   it("previews both widgets without fetching", async () => {
@@ -27,12 +30,16 @@ describe("ctftime preview", () => {
     const primary = (await fromJsx(
       ctftimePreviewElement({ payload: DUMP, theme: "dark" }),
     )) as TakumiNode;
-    expect(collectTexts(primary)).toEqual(expect.arrayContaining(["Rating", "0"]));
+    expect(collectTexts(primary)).toEqual(
+      expect.arrayContaining(["Rating", "0"]),
+    );
     const extra = (await ctftimePreviewNode({
       widget: "ctftime-events",
       payload: DUMP,
     })) as TakumiNode;
-    expect(collectTexts(extra)).toEqual(expect.arrayContaining(["Finals", "2026"]));
+    expect(collectTexts(extra)).toEqual(
+      expect.arrayContaining(["Finals", "2026"]),
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

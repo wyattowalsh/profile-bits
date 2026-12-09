@@ -19,7 +19,11 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const DUMP = { user: "rj", scrobbleValues: [0, 2], artists: [{ name: "Radiohead", playcount: 0 }] };
+const DUMP = {
+  user: "rj",
+  scrobbleValues: [0, 2],
+  artists: [{ name: "Radiohead", playcount: 0 }],
+};
 
 describe("lastfm preview", () => {
   it("previews both widgets without fetching", async () => {
@@ -32,7 +36,9 @@ describe("lastfm preview", () => {
       widget: "lastfm-artists",
       payload: DUMP,
     })) as TakumiNode;
-    expect(collectTexts(extra)).toEqual(expect.arrayContaining(["Radiohead", "0"]));
+    expect(collectTexts(extra)).toEqual(
+      expect.arrayContaining(["Radiohead", "0"]),
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

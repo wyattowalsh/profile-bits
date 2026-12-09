@@ -12,9 +12,7 @@ export type GitlabPreviewTarget = {
   payload?: unknown;
 };
 
-export function gitlabPreviewElement(
-  input: GitlabPreviewTarget,
-): ReactElement {
+export function gitlabPreviewElement(input: GitlabPreviewTarget): ReactElement {
   const theme = input.theme === undefined ? {} : { theme: input.theme };
   if (input.widget === "gitlab-activity") {
     return createElement(ActivityWidget, {

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { hashnodeFollowers, hashnodePosts, parseHashnodeData } from "./payload.js";
+import {
+  hashnodeFollowers,
+  hashnodePosts,
+  parseHashnodeData,
+} from "./payload.js";
 
 describe("hashnode payload", () => {
   it("keeps zero followers and omits a missing reaction count", () => {
@@ -10,7 +14,11 @@ describe("hashnode payload", () => {
           followersCount: 0,
           posts: {
             nodes: [
-              { title: " Hello ", publishedAt: "2026-03-01", reactionCount: null },
+              {
+                title: " Hello ",
+                publishedAt: "2026-03-01",
+                reactionCount: null,
+              },
               { title: "Noted", reactionCount: 0 },
               { title: "   " },
             ],
@@ -27,7 +35,9 @@ describe("hashnode payload", () => {
     });
     expect(hashnodeFollowers({ followersCount: 0 })).toBe(0);
     expect(hashnodeFollowers({ username: "ada" })).toBeUndefined();
-    expect(hashnodePosts({ posts: [{ title: "Hello" }] })).toEqual([{ title: "Hello" }]);
+    expect(hashnodePosts({ posts: [{ title: "Hello" }] })).toEqual([
+      { title: "Hello" },
+    ]);
   });
 
   it("treats a null user as an empty identity", () => {

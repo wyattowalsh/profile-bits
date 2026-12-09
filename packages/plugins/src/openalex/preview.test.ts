@@ -19,7 +19,9 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const DUMP = { author: { id: "A1", displayName: "Ada", worksCount: 0, citedByCount: 4 } };
+const DUMP = {
+  author: { id: "A1", displayName: "Ada", worksCount: 0, citedByCount: 4 },
+};
 
 describe("openalex preview", () => {
   it("previews both widgets without fetching", async () => {
@@ -27,7 +29,9 @@ describe("openalex preview", () => {
     const primary = (await fromJsx(
       openalexPreviewElement({ payload: DUMP, theme: "dark" }),
     )) as TakumiNode;
-    expect(collectTexts(primary)).toEqual(expect.arrayContaining(["Works", "0"]));
+    expect(collectTexts(primary)).toEqual(
+      expect.arrayContaining(["Works", "0"]),
+    );
     const extra = (await openalexPreviewNode({
       widget: "openalex-citations",
       payload: DUMP,

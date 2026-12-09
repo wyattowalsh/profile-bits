@@ -10,8 +10,13 @@ export function normalizeGitlabUser(user: string): string | undefined {
   return trimmed;
 }
 
-export function normalizeGitlabHost(host: string | undefined): string | undefined {
-  const trimmed = (host ?? "gitlab.com").trim().replace(/\.$/, "").toLowerCase();
+export function normalizeGitlabHost(
+  host: string | undefined,
+): string | undefined {
+  const trimmed = (host ?? "gitlab.com")
+    .trim()
+    .replace(/\.$/, "")
+    .toLowerCase();
   if (
     trimmed.length < 1 ||
     trimmed.includes("://") ||

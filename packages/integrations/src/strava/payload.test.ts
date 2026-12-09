@@ -33,9 +33,7 @@ describe("strava payload", () => {
     ]);
     expect(activities?.[1]?.distance).toBeUndefined();
     expect(stravaTotalDistance(activities ?? [])).toBe(0);
-    expect(
-      stravaTotalDistance([{ id: 2, name: "Walk" }]),
-    ).toBeUndefined();
+    expect(stravaTotalDistance([{ id: 2, name: "Walk" }])).toBeUndefined();
   });
 
   it("selects distances from a dump", () => {

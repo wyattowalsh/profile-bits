@@ -20,11 +20,9 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "package": "ggplot2",
-  "downloads": 12,
-  "series": [
-    12
-  ]
+  package: "ggplot2",
+  downloads: 12,
+  series: [12],
 };
 
 describe("cran preview", () => {
@@ -34,22 +32,14 @@ describe("cran preview", () => {
       cranPreviewElement({ payload: DUMP, theme: "dark" }),
     )) as TakumiNode;
     expect(collectTexts(primary)).toEqual(
-      expect.arrayContaining([
-  "ggplot2",
-  "Downloads",
-  "12"
-]),
+      expect.arrayContaining(["ggplot2", "Downloads", "12"]),
     );
     const secondary = (await cranPreviewNode({
       widget: "cran-downloads",
       payload: DUMP,
     })) as TakumiNode;
     expect(collectTexts(secondary)).toEqual(
-      expect.arrayContaining([
-  "ggplot2",
-  "Downloads",
-  "12"
-]),
+      expect.arrayContaining(["ggplot2", "Downloads", "12"]),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

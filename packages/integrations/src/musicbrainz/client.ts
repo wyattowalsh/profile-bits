@@ -24,7 +24,11 @@ import {
 import { type MusicbrainzDump, parseMusicbrainzArtist } from "./payload.js";
 import { MUSICBRAINZ_ID, normalizeMusicbrainzId } from "./user.js";
 
-export { MUSICBRAINZ_MAX_BYTES, MUSICBRAINZ_TIMEOUT_MS, MUSICBRAINZ_USER_AGENT };
+export {
+  MUSICBRAINZ_MAX_BYTES,
+  MUSICBRAINZ_TIMEOUT_MS,
+  MUSICBRAINZ_USER_AGENT,
+};
 
 const REST_LANGUAGES = /\/repos\/[^/]+\/[^/]+\/languages(?:\?|$)/i;
 const PINNED_HOST = new URL(MUSICBRAINZ_ORIGIN).hostname;

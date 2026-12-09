@@ -20,17 +20,17 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "title": "Sodium",
-  "description": "Renderer",
-  "downloads": 9,
-  "followers": 4,
-  "projectType": "mod",
-  "versions": [
+  title: "Sodium",
+  description: "Renderer",
+  downloads: 9,
+  followers: 4,
+  projectType: "mod",
+  versions: [
     {
-      "title": "0.5.0",
-      "meta": "3"
-    }
-  ]
+      title: "0.5.0",
+      meta: "3",
+    },
+  ],
 };
 
 describe("modrinth preview", () => {
@@ -41,26 +41,22 @@ describe("modrinth preview", () => {
     )) as TakumiNode;
     expect(collectTexts(primary)).toEqual(
       expect.arrayContaining([
-  "Sodium",
-  "Renderer",
-  "Downloads",
-  "9",
-  "Followers",
-  "4",
-  "Type",
-  "mod"
-]),
+        "Sodium",
+        "Renderer",
+        "Downloads",
+        "9",
+        "Followers",
+        "4",
+        "Type",
+        "mod",
+      ]),
     );
     const secondary = (await modrinthPreviewNode({
       widget: "modrinth-versions",
       payload: DUMP,
     })) as TakumiNode;
     expect(collectTexts(secondary)).toEqual(
-      expect.arrayContaining([
-  "Sodium",
-  "0.5.0",
-  "3"
-]),
+      expect.arrayContaining(["Sodium", "0.5.0", "3"]),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

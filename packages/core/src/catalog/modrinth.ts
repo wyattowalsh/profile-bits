@@ -40,7 +40,9 @@ export const ModrinthProjectOptionsSchema = z.strictObject({
   filename: z.string().default(MODRINTH_PROJECT_FILENAME_DEFAULT),
   animate: z.boolean().default(MODRINTH_ANIMATE_DEFAULT),
 });
-export type ModrinthProjectOptions = z.infer<typeof ModrinthProjectOptionsSchema>;
+export type ModrinthProjectOptions = z.infer<
+  typeof ModrinthProjectOptionsSchema
+>;
 
 export const ModrinthVersionsOptionsSchema = z.strictObject({
   filename: z.string().default(MODRINTH_VERSIONS_FILENAME_DEFAULT),
@@ -54,9 +56,7 @@ export const ModrinthWidgetsConfigSchema = z.strictObject({
   "modrinth-project": ModrinthProjectOptionsSchema.optional(),
   "modrinth-versions": ModrinthVersionsOptionsSchema.optional(),
 });
-export type ModrinthWidgetsConfig = z.infer<
-  typeof ModrinthWidgetsConfigSchema
->;
+export type ModrinthWidgetsConfig = z.infer<typeof ModrinthWidgetsConfigSchema>;
 
 /** Yaml `plugins.modrinth`. Identity key is `package`. */
 export const ModrinthPluginConfigSchema = z.strictObject({
@@ -68,6 +68,4 @@ export const ModrinthPluginConfigSchema = z.strictObject({
     }),
   widgets: ModrinthWidgetsConfigSchema.optional(),
 });
-export type ModrinthPluginConfig = z.infer<
-  typeof ModrinthPluginConfigSchema
->;
+export type ModrinthPluginConfig = z.infer<typeof ModrinthPluginConfigSchema>;

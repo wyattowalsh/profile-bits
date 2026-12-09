@@ -43,14 +43,20 @@ function clean(value: string | null | undefined): string | undefined {
   return trimmed;
 }
 
-export function httpsAvatar(value: string | null | undefined): string | undefined {
+export function httpsAvatar(
+  value: string | null | undefined,
+): string | undefined {
   const trimmed = clean(value);
   if (trimmed === undefined) {
     return undefined;
   }
   try {
     const url = new URL(trimmed);
-    if (url.protocol !== "https:" || url.username !== "" || url.password !== "") {
+    if (
+      url.protocol !== "https:" ||
+      url.username !== "" ||
+      url.password !== ""
+    ) {
       return undefined;
     }
     return url.href;
@@ -123,7 +129,9 @@ export function parseLemmyUser(raw: unknown): LemmyDump | null {
 
 export function lemmyProfile(payload: unknown): LemmyProfile | null {
   const profile = asRecord(asRecord(payload)?.profile);
-  const name = clean(typeof profile?.name === "string" ? profile.name : undefined);
+  const name = clean(
+    typeof profile?.name === "string" ? profile.name : undefined,
+  );
   const handle = clean(
     typeof profile?.handle === "string" ? profile.handle : undefined,
   );
@@ -148,12 +156,16 @@ export function lemmyPosts(payload: unknown): LemmyPost[] {
   const rows: LemmyPost[] = [];
   for (const item of posts) {
     const record = asRecord(item);
-    const label = clean(typeof record?.label === "string" ? record.label : undefined);
+    const label = clean(
+      typeof record?.label === "string" ? record.label : undefined,
+    );
     if (label === undefined) {
       continue;
     }
     const post: LemmyPost = { label };
-    const time = clean(typeof record?.time === "string" ? record.time : undefined);
+    const time = clean(
+      typeof record?.time === "string" ? record.time : undefined,
+    );
     if (time !== undefined) {
       post.time = time;
     }

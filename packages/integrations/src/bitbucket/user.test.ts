@@ -3,9 +3,7 @@ import { normalizeBitbucketUser } from "./user.js";
 
 describe("bitbucket user", () => {
   it("trims a valid identity", () => {
-    expect(normalizeBitbucketUser(" atlassian ")).toBe(
-      "atlassian",
-    );
+    expect(normalizeBitbucketUser(" atlassian ")).toBe("atlassian");
   });
 
   it("rejects an empty identity, a URL, and a path", () => {

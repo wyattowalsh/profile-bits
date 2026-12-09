@@ -30,7 +30,9 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { author: { id: "A1", displayName: "Ada", worksCount: 0, citedByCount: 4 } };
+const PAYLOAD = {
+  author: { id: "A1", displayName: "Ada", worksCount: 0, citedByCount: 4 },
+};
 
 describe("openalex-works render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -51,10 +53,10 @@ describe("openalex-works render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const node = (await fromJsx(
-      createElement(WorksWidget, worksViewModel({ author: { id: 'A1' } })),
+      createElement(WorksWidget, worksViewModel({ author: { id: "A1" } })),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_WORKS);
-    const svg = await renderWorksSvg({ payload: { author: { id: 'A1' } } });
+    const svg = await renderWorksSvg({ payload: { author: { id: "A1" } } });
     expect(svg).toMatch(/height="160"/);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

@@ -11,7 +11,10 @@ export type ScoresViewModel =
   | { empty: true; title: string }
   | { empty: false; title: string; items: readonly ScoreItem[] };
 
-function metaFor(pp: number | undefined, rank: number | undefined): string | undefined {
+function metaFor(
+  pp: number | undefined,
+  rank: number | undefined,
+): string | undefined {
   const parts: string[] = [];
   if (pp !== undefined) {
     parts.push(`${String(pp)} pp`);

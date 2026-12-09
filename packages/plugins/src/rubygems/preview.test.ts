@@ -20,12 +20,12 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "rails",
-  "info": "Ruby on Rails",
-  "version": "7.1.0",
-  "license": "MIT",
-  "downloads": 100,
-  "versionDownloads": 5
+  name: "rails",
+  info: "Ruby on Rails",
+  version: "7.1.0",
+  license: "MIT",
+  downloads: 100,
+  versionDownloads: 5,
 };
 
 describe("rubygems preview", () => {
@@ -36,26 +36,22 @@ describe("rubygems preview", () => {
     )) as TakumiNode;
     expect(collectTexts(primary)).toEqual(
       expect.arrayContaining([
-  "rails",
-  "Ruby on Rails",
-  "Version",
-  "7.1.0",
-  "Downloads",
-  "100",
-  "License",
-  "MIT"
-]),
+        "rails",
+        "Ruby on Rails",
+        "Version",
+        "7.1.0",
+        "Downloads",
+        "100",
+        "License",
+        "MIT",
+      ]),
     );
     const secondary = (await rubygemsPreviewNode({
       widget: "rubygems-downloads",
       payload: DUMP,
     })) as TakumiNode;
     expect(collectTexts(secondary)).toEqual(
-      expect.arrayContaining([
-  "rails",
-  "Downloads",
-  "100"
-]),
+      expect.arrayContaining(["rails", "Downloads", "100"]),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

@@ -8,7 +8,6 @@ import { renderSparkSvg } from "./render.js";
 import { EMPTY_TITLE, sparkViewModel } from "./view-model.js";
 import { SparkWidget } from "./widget.js";
 
-
 type TakumiNode = { text?: string; children?: TakumiNode[] };
 
 function collectTexts(node: TakumiNode): string[] {
@@ -37,7 +36,9 @@ describe("SparkWidget render", () => {
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
     expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
-    const node = await fromJsx(createElement(SparkWidget, sparkViewModel(payload)));
+    const node = await fromJsx(
+      createElement(SparkWidget, sparkViewModel(payload)),
+    );
     expect(node).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
@@ -46,7 +47,10 @@ describe("SparkWidget render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const payload = {};
-    expect(sparkViewModel(payload)).toEqual({ empty: true, title: EMPTY_TITLE });
+    expect(sparkViewModel(payload)).toEqual({
+      empty: true,
+      title: EMPTY_TITLE,
+    });
     const node = (await fromJsx(
       createElement(SparkWidget, sparkViewModel(payload)),
     )) as TakumiNode;

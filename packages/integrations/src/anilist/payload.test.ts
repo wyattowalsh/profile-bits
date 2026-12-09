@@ -43,9 +43,9 @@ describe("anilist payload", () => {
       }),
     ).toEqual([{ at: 10, label: "Show · watched" }]);
     expect(anilistParts({ name: "Ada" })).toBeUndefined();
-    expect(anilistParts({ parts: [{ label: "Anime Completed · 0", value: 0 }] })).toEqual([
-      { label: "Anime Completed · 0", value: 0 },
-    ]);
+    expect(
+      anilistParts({ parts: [{ label: "Anime Completed · 0", value: 0 }] }),
+    ).toEqual([{ label: "Anime Completed · 0", value: 0 }]);
     expect(anilistActivity({ activity: [] })).toEqual([]);
   });
 

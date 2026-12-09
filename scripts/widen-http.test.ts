@@ -4,10 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CHANGE = join(
-  ROOT,
-  "openspec/changes/archive/2026-11-16-widen-http",
-);
+const CHANGE = join(ROOT, "openspec/changes/archive/2026-11-16-widen-http");
 const SHIELDCN_NPM = join(
   ROOT,
   "packages/integrations/src/http/fixtures/chips/shieldcn/npm.json",

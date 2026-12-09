@@ -12,9 +12,7 @@ export type HexpmPreviewTarget = {
   payload?: unknown;
 };
 
-export function hexpmPreviewElement(
-  input: HexpmPreviewTarget,
-): ReactElement {
+export function hexpmPreviewElement(input: HexpmPreviewTarget): ReactElement {
   const theme = input.theme === undefined ? {} : { theme: input.theme };
   if (input.widget === "hex-downloads") {
     return createElement(SecondCard, {

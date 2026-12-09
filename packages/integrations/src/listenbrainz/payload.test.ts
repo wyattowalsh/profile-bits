@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { listenCount, listenTracks, parseListenCount, parseListenTracks } from "./payload.js";
+import {
+  listenCount,
+  listenTracks,
+  parseListenCount,
+  parseListenTracks,
+} from "./payload.js";
 
 describe("listenbrainz payload", () => {
   it("keeps a zero listen count and omits a missing artist", () => {
@@ -19,7 +24,9 @@ describe("listenbrainz payload", () => {
     ).toEqual([{ title: "Song", meta: "Ada" }, { title: "Quiet" }]);
     expect(listenCount({ listenCount: 0 })).toBe(0);
     expect(listenCount({})).toBeUndefined();
-    expect(listenTracks({ tracks: [{ title: "Song" }] })).toEqual([{ title: "Song" }]);
+    expect(listenTracks({ tracks: [{ title: "Song" }] })).toEqual([
+      { title: "Song" },
+    ]);
   });
 
   it("treats a missing count as an empty identity", () => {

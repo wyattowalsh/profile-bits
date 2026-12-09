@@ -14,10 +14,7 @@ describe("discogs collectionViewModel", () => {
     ).toEqual({
       empty: false,
       title: "",
-      items: [
-        { title: "Album", meta: "0 · Artist" },
-        { title: "Bare" },
-      ],
+      items: [{ title: "Album", meta: "0 · Artist" }, { title: "Bare" }],
     });
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

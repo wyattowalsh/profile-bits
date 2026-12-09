@@ -88,7 +88,9 @@ export function readYoutubeCount(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-function readThumbnail(item: z.infer<typeof ChannelItemSchema>): string | undefined {
+function readThumbnail(
+  item: z.infer<typeof ChannelItemSchema>,
+): string | undefined {
   const thumbnails = item.snippet?.thumbnails;
   const candidates = [
     thumbnails?.default?.url,

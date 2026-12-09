@@ -32,11 +32,7 @@ export class HexpmClientError extends Error {
   readonly outcome = "fail_widget" as const;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    status?: number,
-    options?: { cause?: unknown },
-  ) {
+  constructor(message: string, status?: number, options?: { cause?: unknown }) {
     super(message, options);
     if (status !== undefined) {
       this.status = status;
@@ -86,16 +82,17 @@ export function assertPinnedHexpmUrl(urlString: string): URL {
   if (parsed.hash !== "") {
     throw new HexpmClientError("hexpm pinned url — fail_widget");
   }
-  if (parsed.search !== "" || !/^\/api\/packages\/[^/]+$/.test(parsed.pathname)) {
+  if (
+    parsed.search !== "" ||
+    !/^\/api\/packages\/[^/]+$/.test(parsed.pathname)
+  ) {
     throw new HexpmClientError("hexpm pinned path — fail_widget");
   }
   return parsed;
 }
 
 /** Non-2xx fails the widget, including 401, 403, 404, and 429. */
-export function classifyHexpmHttp(
-  status: number,
-): "render" | "fail_widget" {
+export function classifyHexpmHttp(status: number): "render" | "fail_widget" {
   if (status >= 200 && status < 300) {
     return "render";
   }
@@ -115,9 +112,7 @@ export function getSharedHexpmClient(
   return created;
 }
 
-export function createHexpmClient(
-  context: HexpmRunContext = {},
-): HexpmClient {
+export function createHexpmClient(context: HexpmRunContext = {}): HexpmClient {
   return new HexpmClient(context);
 }
 
@@ -220,9 +215,13 @@ export class HexpmClient {
           cause,
         });
       }
-      throw new HexpmClientError("hexpm request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new HexpmClientError(
+        "hexpm request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyHexpmHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -235,9 +234,13 @@ export class HexpmClient {
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
-      throw new HexpmClientError("hexpm invalid json — fail_widget", response.status, {
-        cause,
-      });
+      throw new HexpmClientError(
+        "hexpm invalid json — fail_widget",
+        response.status,
+        {
+          cause,
+        },
+      );
     }
   }
 }

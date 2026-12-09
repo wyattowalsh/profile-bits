@@ -16,9 +16,9 @@ describe("exercism profileViewModel", () => {
   });
 
   it("does not invent a percent when total is omitted or zero", () => {
-    expect(profileViewModel({ profile: { handle: "iHiD", completed: 1 } })).toEqual(
-      { empty: true, title: NO_PROFILE },
-    );
+    expect(
+      profileViewModel({ profile: { handle: "iHiD", completed: 1 } }),
+    ).toEqual({ empty: true, title: NO_PROFILE });
     expect(
       profileViewModel({ profile: { handle: "iHiD", completed: 0, total: 0 } }),
     ).toEqual({ empty: true, title: NO_PROFILE });

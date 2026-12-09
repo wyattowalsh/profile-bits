@@ -30,7 +30,11 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { athlete: { id: 9 }, activities: [{ id: 1, name: "Run", distance: 0 }], totalDistance: 0 };
+const PAYLOAD = {
+  athlete: { id: 9 },
+  activities: [{ id: 1, name: "Run", distance: 0 }],
+  totalDistance: 0,
+};
 
 describe("strava-totals render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -40,7 +44,9 @@ describe("strava-totals render", () => {
     const node = (await fromJsx(
       createElement(TotalsWidget, totalsViewModel(PAYLOAD)),
     )) as TakumiNode;
-    expect(collectTexts(node)).toEqual(expect.arrayContaining(["Distance", "0"]));
+    expect(collectTexts(node)).toEqual(
+      expect.arrayContaining(["Distance", "0"]),
+    );
     const svg = await renderTotalsSvg({ payload: PAYLOAD, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);

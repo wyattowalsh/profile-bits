@@ -20,15 +20,12 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "id": "Newtonsoft.Json",
-  "version": "13.0.3",
-  "description": "JSON",
-  "totalDownloads": 1000,
-  "authors": "James",
-  "series": [
-    2,
-    0
-  ]
+  id: "Newtonsoft.Json",
+  version: "13.0.3",
+  description: "JSON",
+  totalDownloads: 1000,
+  authors: "James",
+  series: [2, 0],
 };
 
 describe("nuget preview", () => {
@@ -39,26 +36,22 @@ describe("nuget preview", () => {
     )) as TakumiNode;
     expect(collectTexts(primary)).toEqual(
       expect.arrayContaining([
-  "Newtonsoft.Json",
-  "JSON",
-  "Version",
-  "13.0.3",
-  "Downloads",
-  "1000",
-  "Authors",
-  "James"
-]),
+        "Newtonsoft.Json",
+        "JSON",
+        "Version",
+        "13.0.3",
+        "Downloads",
+        "1000",
+        "Authors",
+        "James",
+      ]),
     );
     const secondary = (await nugetPreviewNode({
       widget: "nuget-downloads",
       payload: DUMP,
     })) as TakumiNode;
     expect(collectTexts(secondary)).toEqual(
-      expect.arrayContaining([
-  "Newtonsoft.Json",
-  "Downloads",
-  "0"
-]),
+      expect.arrayContaining(["Newtonsoft.Json", "Downloads", "0"]),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

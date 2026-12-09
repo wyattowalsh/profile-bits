@@ -54,9 +54,7 @@ export const RubygemsWidgetsConfigSchema = z.strictObject({
   "rubygems-gem": RubygemsGemOptionsSchema.optional(),
   "rubygems-downloads": RubygemsDownloadsOptionsSchema.optional(),
 });
-export type RubygemsWidgetsConfig = z.infer<
-  typeof RubygemsWidgetsConfigSchema
->;
+export type RubygemsWidgetsConfig = z.infer<typeof RubygemsWidgetsConfigSchema>;
 
 /** Yaml `plugins.rubygems`. Identity key is `package`. */
 export const RubygemsPluginConfigSchema = z.strictObject({
@@ -68,6 +66,4 @@ export const RubygemsPluginConfigSchema = z.strictObject({
     }),
   widgets: RubygemsWidgetsConfigSchema.optional(),
 });
-export type RubygemsPluginConfig = z.infer<
-  typeof RubygemsPluginConfigSchema
->;
+export type RubygemsPluginConfig = z.infer<typeof RubygemsPluginConfigSchema>;

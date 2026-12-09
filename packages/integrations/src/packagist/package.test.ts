@@ -12,7 +12,9 @@ describe("packagist package", () => {
     expect(normalizePackagistPackage("")).toBeUndefined();
     expect(normalizePackagistPackage("   ")).toBeUndefined();
     expect(normalizePackagistPackage("monolog")).toBeUndefined();
-    expect(normalizePackagistPackage("https://evil.example/pwn")).toBeUndefined();
+    expect(
+      normalizePackagistPackage("https://evil.example/pwn"),
+    ).toBeUndefined();
     expect(normalizePackagistPackage("../admin")).toBeUndefined();
     expect(normalizePackagistPackage("has space")).toBeUndefined();
   });

@@ -12,9 +12,7 @@ export type CranPreviewTarget = {
   payload?: unknown;
 };
 
-export function cranPreviewElement(
-  input: CranPreviewTarget,
-): ReactElement {
+export function cranPreviewElement(input: CranPreviewTarget): ReactElement {
   const theme = input.theme === undefined ? {} : { theme: input.theme };
   if (input.widget === "cran-downloads") {
     return createElement(SecondCard, {
@@ -28,8 +26,6 @@ export function cranPreviewElement(
   });
 }
 
-export async function cranPreviewNode(
-  input: CranPreviewTarget,
-): Promise<Node> {
+export async function cranPreviewNode(input: CranPreviewTarget): Promise<Node> {
   return fromJsx(cranPreviewElement(input));
 }

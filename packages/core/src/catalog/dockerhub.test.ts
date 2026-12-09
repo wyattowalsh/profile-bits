@@ -33,7 +33,9 @@ describe("dockerhub catalog", () => {
     expect(DOCKERHUB_WIDGET_IDS).toEqual(["docker-pulls", "docker-repo"]);
     expect(DOCKERHUB_DEFAULT_WIDGET_IDS).toEqual(["docker-pulls"]);
     expect(DOCKERHUB_DEFAULT_WIDGET_IDS).not.toContain("docker-repo");
-    expect(DOCKERHUB_WIDGET_INTEGRATIONS["docker-pulls"]).toEqual(["dockerhub"]);
+    expect(DOCKERHUB_WIDGET_INTEGRATIONS["docker-pulls"]).toEqual([
+      "dockerhub",
+    ]);
     expect(DOCKERHUB_WIDGET_INTEGRATIONS["docker-repo"]).toEqual(["dockerhub"]);
     expect(DOCKERHUB_MISSING_TOKEN_OUTCOME).toBe("render");
     expect(DOCKERHUB_ORIGIN).toBe("https://hub.docker.com");

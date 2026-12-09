@@ -77,9 +77,9 @@ describe("gitlab catalog", () => {
       "widgets",
     ]);
     expect(GitlabPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      GitlabPluginConfigSchema.safeParse({ user: "" }).success,
-    ).toBe(false);
+    expect(GitlabPluginConfigSchema.safeParse({ user: "" }).success).toBe(
+      false,
+    );
     expect(
       GitlabPluginConfigSchema.safeParse({
         user: "gitlab-org",

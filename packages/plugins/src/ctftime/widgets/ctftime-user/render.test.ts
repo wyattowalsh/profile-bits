@@ -30,7 +30,10 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { user: { id: 1, nickname: "team", rating: 0 }, events: [{ label: "Finals", time: "2026" }] };
+const PAYLOAD = {
+  user: { id: 1, nickname: "team", rating: 0 },
+  events: [{ label: "Finals", time: "2026" }],
+};
 
 describe("ctftime-user render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {

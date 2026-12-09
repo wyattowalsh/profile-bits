@@ -2,7 +2,9 @@ import { Frame, Table, Text, Theme } from "@profile-bits/bits";
 import type { WidgetTheme } from "@profile-bits/renderer";
 import type { AnswersViewModel } from "./view-model.js";
 
-export function AnswersWidget(props: AnswersViewModel & { theme?: WidgetTheme }) {
+export function AnswersWidget(
+  props: AnswersViewModel & { theme?: WidgetTheme },
+) {
   const theme = props.theme ?? "dark";
   return (
     <Theme theme={theme}>

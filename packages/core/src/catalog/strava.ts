@@ -12,7 +12,10 @@ import * as z from "zod";
 export const STRAVA_PLUGIN_ID = "strava" as const;
 export const STRAVA_INTEGRATION_ID = "strava" as const;
 export const STRAVA_AUTH = "required" as const;
-export const STRAVA_WIDGET_IDS = ["strava-activities", "strava-totals"] as const;
+export const STRAVA_WIDGET_IDS = [
+  "strava-activities",
+  "strava-totals",
+] as const;
 export const STRAVA_DEFAULT_WIDGET_IDS = ["strava-activities"] as const;
 export const STRAVA_MISSING_TOKEN_OUTCOME = "fail_job" as const;
 

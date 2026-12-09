@@ -30,7 +30,10 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { user: "tourist", history: [{ contestName: "ABC", newRating: 0 }, { newRating: 2 }] };
+const PAYLOAD = {
+  user: "tourist",
+  history: [{ contestName: "ABC", newRating: 0 }, { newRating: 2 }],
+};
 
 describe("atcoder-rating render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -51,10 +54,15 @@ describe("atcoder-rating render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const node = (await fromJsx(
-      createElement(RatingWidget, ratingViewModel({ history: [{ contestName: 'ABC' }] })),
+      createElement(
+        RatingWidget,
+        ratingViewModel({ history: [{ contestName: "ABC" }] }),
+      ),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_RATING);
-    const svg = await renderRatingSvg({ payload: { history: [{ contestName: 'ABC' }] } });
+    const svg = await renderRatingSvg({
+      payload: { history: [{ contestName: "ABC" }] },
+    });
     expect(svg).toMatch(/height="160"/);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

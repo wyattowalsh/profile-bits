@@ -38,7 +38,9 @@ describe("musicbrainz catalog", () => {
     ]);
     expect(MUSICBRAINZ_WIDGET_IDS).toHaveLength(2);
     expect(MUSICBRAINZ_DEFAULT_WIDGET_IDS).toEqual(["musicbrainz-artist"]);
-    expect(MUSICBRAINZ_DEFAULT_WIDGET_IDS).not.toContain("musicbrainz-releases");
+    expect(MUSICBRAINZ_DEFAULT_WIDGET_IDS).not.toContain(
+      "musicbrainz-releases",
+    );
     expect(MUSICBRAINZ_WIDGET_INTEGRATIONS["musicbrainz-artist"]).toEqual([
       "musicbrainz",
     ]);

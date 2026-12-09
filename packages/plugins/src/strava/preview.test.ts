@@ -19,7 +19,11 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const DUMP = { athlete: { id: 9 }, activities: [{ id: 1, name: "Run", distance: 0 }], totalDistance: 0 };
+const DUMP = {
+  athlete: { id: 9 },
+  activities: [{ id: 1, name: "Run", distance: 0 }],
+  totalDistance: 0,
+};
 
 describe("strava preview", () => {
   it("previews both widgets without fetching", async () => {
@@ -32,7 +36,9 @@ describe("strava preview", () => {
       widget: "strava-totals",
       payload: DUMP,
     })) as TakumiNode;
-    expect(collectTexts(extra)).toEqual(expect.arrayContaining(["Distance", "0"]));
+    expect(collectTexts(extra)).toEqual(
+      expect.arrayContaining(["Distance", "0"]),
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

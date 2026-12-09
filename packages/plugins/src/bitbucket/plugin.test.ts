@@ -79,10 +79,16 @@ describe("bitbucketPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/bitbucket-user/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/bitbucket-user/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/bitbucket-repos/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/bitbucket-repos/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Image")).toBe(true);

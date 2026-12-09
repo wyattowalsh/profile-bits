@@ -34,9 +34,9 @@ describe("atcoder payload", () => {
     };
     expect(atcoderRating(dump)).toBe(1500);
     expect(atcoderHistory(dump)).toEqual([0, 1500]);
-    expect(atcoderRating({ user: "tourist", history: [{ contestName: "ARC" }] })).toBe(
-      undefined,
-    );
+    expect(
+      atcoderRating({ user: "tourist", history: [{ contestName: "ARC" }] }),
+    ).toBe(undefined);
     expect(
       atcoderHistory({ user: "newbie", history: [{ newRating: 0 }] }),
     ).toEqual([0]);

@@ -48,9 +48,9 @@ describe("huggingface catalog", () => {
   });
 
   it("parses author and applies widget defaults", () => {
-    expect(HuggingfacePluginConfigSchema.parse({ author: "meta-llama" })).toEqual(
-      { author: "meta-llama" },
-    );
+    expect(
+      HuggingfacePluginConfigSchema.parse({ author: "meta-llama" }),
+    ).toEqual({ author: "meta-llama" });
     const parsed = HuggingfacePluginConfigSchema.parse({
       author: " meta-llama ",
       widgets: {
@@ -75,9 +75,9 @@ describe("huggingface catalog", () => {
       "widgets",
     ]);
     expect(HuggingfacePluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(HuggingfacePluginConfigSchema.safeParse({ author: "" }).success).toBe(
-      false,
-    );
+    expect(
+      HuggingfacePluginConfigSchema.safeParse({ author: "" }).success,
+    ).toBe(false);
     expect(
       HuggingfacePluginConfigSchema.safeParse({ author: "org/model" }).success,
     ).toBe(false);
@@ -90,9 +90,9 @@ describe("huggingface catalog", () => {
         widgets: ["hf-models"],
       }).success,
     ).toBe(false);
-    expect(HuggingfaceWidgetsConfigSchema.safeParse(["hf-models"]).success).toBe(
-      false,
-    );
+    expect(
+      HuggingfaceWidgetsConfigSchema.safeParse(["hf-models"]).success,
+    ).toBe(false);
     expect(
       HuggingfacePluginConfigSchema.safeParse({
         author: "huggingface",

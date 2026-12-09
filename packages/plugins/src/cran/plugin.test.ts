@@ -53,10 +53,7 @@ describe("cranPlugin pack registry", () => {
     expect(cranPlugin.id).toBe("cran");
     expect(cranPlugin.title).toBe("CRAN");
     expect(cranPlugin.docsPath).toBe("cran");
-    expect(cranPlugin.widgets).toEqual([
-      "cran-package",
-      "cran-downloads",
-    ]);
+    expect(cranPlugin.widgets).toEqual(["cran-package", "cran-downloads"]);
     expect(cranPlugin.defaults.widgets).toEqual(["cran-package"]);
     expect([...cranPlugin.defaults.widgets]).toEqual([
       ...CRAN_DEFAULT_WIDGET_IDS,
@@ -64,25 +61,23 @@ describe("cranPlugin pack registry", () => {
     expect(cranPlugin.defaults.widgets).not.toContain("cran-downloads");
     expect(cranPlugin.integrations).toEqual(["cran"]);
     expect(cranPlugin.integrations).toEqual(
-      deriveIntegrationUnion(
-        CRAN_WIDGET_INTEGRATIONS,
-        cranPlugin.widgets,
-      ),
+      deriveIntegrationUnion(CRAN_WIDGET_INTEGRATIONS, cranPlugin.widgets),
     );
   });
 
   it("starts bitsUsed with the layout bits and unions imported bits", () => {
     expect(cranPlugin.bitsUsed).toEqual(CRAN_BITS_USED);
-    expect([...cranPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(
-      STARTER,
-    );
+    expect([...cranPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(STARTER);
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
         readFileSync(join(PACK_DIR, "widgets/cran-package/widget.tsx"), "utf8"),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/cran-downloads/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/cran-downloads/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Stat")).toBe(true);

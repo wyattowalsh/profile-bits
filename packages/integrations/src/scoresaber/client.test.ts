@@ -89,7 +89,9 @@ describe("scoresaber client (mocked HTTP)", () => {
     expect(scoresaberAuthorizationHeader()).toEqual({});
     expect(() => assertScoresaberActionToken(undefined)).not.toThrow();
     expect(() => assertScoresaberActionToken("")).not.toThrow();
-    expect(() => new ScoresaberClient({ token: "", fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new ScoresaberClient({ token: "", fetch: vi.fn() }),
+    ).not.toThrow();
     expect(CLIENT_SOURCE).toContain('redirect: "error"');
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).not.toContain('"fail_job"');
@@ -120,7 +122,10 @@ describe("scoresaber client (mocked HTTP)", () => {
       { song: "Song", author: "Artist", pp: 0, rank: 2 },
     ]);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([scoresaberPlayerUrl("123"), scoresaberScoresUrl("123")]);
+    expect(urls).toEqual([
+      scoresaberPlayerUrl("123"),
+      scoresaberScoresUrl("123"),
+    ]);
     expect(urls[0]).toBe("https://scoresaber.com/api/player/123/full");
     expect(urls[1]).toBe(
       "https://scoresaber.com/api/player/123/scores?sort=top&limit=8",
@@ -141,7 +146,9 @@ describe("scoresaber client (mocked HTTP)", () => {
 
   it("keeps a player when the score list is empty", async () => {
     const fetchMock = router({ id: "4", name: "solo" }, { playerScores: [] });
-    const dump = await new ScoresaberClient({ fetch: fetchMock }).fetchDump("4");
+    const dump = await new ScoresaberClient({ fetch: fetchMock }).fetchDump(
+      "4",
+    );
     expect(dump).toEqual({ player: { id: "4", name: "solo" }, scores: [] });
     expect(dump.player.rank).toBeUndefined();
   });
@@ -153,30 +160,35 @@ describe("scoresaber client (mocked HTTP)", () => {
       outcome: "fail_widget",
       message: "scoresaber empty id — fail_widget",
     });
-    await expect(client.fetchDump("https://evil.example")).rejects.toMatchObject({
+    await expect(
+      client.fetchDump("https://evil.example"),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
       message: "scoresaber invalid id — fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyScoresaberHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({}, status));
-    await expect(
-      new ScoresaberClient({ fetch: fetchMock }).fetchDump("123"),
-    ).rejects.toMatchObject({ outcome: "fail_widget", status });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyScoresaberHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        new ScoresaberClient({ fetch: fetchMock }).fetchDump("123"),
+      ).rejects.toMatchObject({ outcome: "fail_widget", status });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("maps an empty player, invalid json, and a failed scores body to fail_widget", async () => {
     await expect(
-      new ScoresaberClient({ fetch: vi.fn(async () => jsonResponse({})) }).fetchDump(
-        "123",
-      ),
+      new ScoresaberClient({
+        fetch: vi.fn(async () => jsonResponse({})),
+      }).fetchDump("123"),
     ).rejects.toMatchObject({ message: "scoresaber empty id — fail_widget" });
     await expect(
       new ScoresaberClient({
@@ -191,7 +203,9 @@ describe("scoresaber client (mocked HTTP)", () => {
     });
     await expect(
       new ScoresaberClient({ fetch: fetchMock }).fetchDump("123"),
-    ).rejects.toMatchObject({ message: "scoresaber scores failed — fail_widget" });
+    ).rejects.toMatchObject({
+      message: "scoresaber scores failed — fail_widget",
+    });
   });
 
   it("rejects a body over 1 MiB, a redirect, and a 302", async () => {
@@ -211,11 +225,12 @@ describe("scoresaber client (mocked HTTP)", () => {
         }),
       }).fetchDump("123"),
     ).rejects.toMatchObject({ message: "scoresaber redirect — fail_widget" });
-    const fetchMock = vi.fn(async () =>
-      new Response(null, {
-        status: 302,
-        headers: { location: "https://evil.example/api/player/1/full" },
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example/api/player/1/full" },
+        }),
     );
     await expect(
       new ScoresaberClient({ fetch: fetchMock }).fetchDump("123"),

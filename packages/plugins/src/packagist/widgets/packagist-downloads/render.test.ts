@@ -31,15 +31,12 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "monolog/monolog",
-  "description": "Logs",
-  "version": "3.0.0",
-  "type": "library",
-  "license": "MIT",
-  "downloads": [
-    4,
-    10
-  ]
+  name: "monolog/monolog",
+  description: "Logs",
+  version: "3.0.0",
+  type: "library",
+  license: "MIT",
+  downloads: [4, 10],
 };
 
 describe("packagist-downloads render", () => {
@@ -51,11 +48,7 @@ describe("packagist-downloads render", () => {
       createElement(Card, viewModel(DUMP)),
     )) as TakumiNode;
     expect(collectTexts(node)).toEqual(
-      expect.arrayContaining([
-  "monolog/monolog",
-  "Downloads",
-  "10"
-]),
+      expect.arrayContaining(["monolog/monolog", "Downloads", "10"]),
     );
     const svg = await renderCardSvg({ payload: DUMP, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);

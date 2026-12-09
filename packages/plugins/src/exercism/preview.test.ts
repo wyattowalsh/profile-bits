@@ -26,12 +26,16 @@ describe("exercism preview", () => {
     const profile = (await fromJsx(
       exercismPreviewElement({ payload: DUMP, theme: "dark" }),
     )) as TakumiNode;
-    expect(collectTexts(profile)).toEqual(expect.arrayContaining(["25%", "iHiD"]));
+    expect(collectTexts(profile)).toEqual(
+      expect.arrayContaining(["25%", "iHiD"]),
+    );
     const tracks = (await exercismPreviewNode({
       widget: "exercism-tracks",
       payload: DUMP,
     })) as TakumiNode;
-    expect(collectTexts(tracks)).toEqual(expect.arrayContaining(["Rust", "0/90"]));
+    expect(collectTexts(tracks)).toEqual(
+      expect.arrayContaining(["Rust", "0/90"]),
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

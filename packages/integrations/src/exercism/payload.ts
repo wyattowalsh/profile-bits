@@ -87,7 +87,9 @@ function readTracks(raw: unknown): ExercismTrack[] {
   return rows;
 }
 
-function readApiProfile(record: Record<string, unknown>): ExercismProfile | null {
+function readApiProfile(
+  record: Record<string, unknown>,
+): ExercismProfile | null {
   const handle = cleanText(record.handle);
   if (handle === undefined) {
     return null;

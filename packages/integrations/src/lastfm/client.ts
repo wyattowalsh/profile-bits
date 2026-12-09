@@ -98,10 +98,16 @@ export function assertPinnedLastfmUrl(urlString: string): URL {
     );
   }
   if (parsed.protocol !== "https:" || parsed.hostname !== LASTFM_HOST) {
-    throw new LastfmClientError("fail_widget", "lastfm pinned host — fail_widget");
+    throw new LastfmClientError(
+      "fail_widget",
+      "lastfm pinned host — fail_widget",
+    );
   }
   if (parsed.pathname !== LASTFM_PATH || parsed.hash !== "") {
-    throw new LastfmClientError("fail_widget", "lastfm pinned path — fail_widget");
+    throw new LastfmClientError(
+      "fail_widget",
+      "lastfm pinned path — fail_widget",
+    );
   }
   if (parsed.searchParams.has("api_key")) {
     throw new LastfmClientError(
@@ -133,7 +139,9 @@ export function getSharedLastfmClient(
   return created;
 }
 
-export function createLastfmClient(context: LastfmRunContext = {}): LastfmClient {
+export function createLastfmClient(
+  context: LastfmRunContext = {},
+): LastfmClient {
   return new LastfmClient(context);
 }
 
@@ -150,7 +158,9 @@ export class LastfmClient {
     } catch (cause: unknown) {
       throw new LastfmClientError(
         "fail_job",
-        cause instanceof Error ? cause.message : "lastfm missing token — fail_job",
+        cause instanceof Error
+          ? cause.message
+          : "lastfm missing token — fail_job",
         undefined,
         { cause },
       );
@@ -189,7 +199,10 @@ export class LastfmClient {
     );
     const scrobbleValues = parseLastfmRecent(recent);
     if (scrobbleValues == null) {
-      throw new LastfmClientError("fail_widget", "lastfm empty user — fail_widget");
+      throw new LastfmClientError(
+        "fail_widget",
+        "lastfm empty user — fail_widget",
+      );
     }
     const artistsRaw = await this.requestJson(
       lastfmMethodUrl(LASTFM_ARTISTS_METHOD, user),
@@ -291,7 +304,8 @@ export class LastfmClient {
 }
 
 function publicError(cause: unknown, token: string): string {
-  const message = cause instanceof Error ? cause.message : "lastfm request failed";
+  const message =
+    cause instanceof Error ? cause.message : "lastfm request failed";
   return message.split(token).join("[redacted]");
 }
 

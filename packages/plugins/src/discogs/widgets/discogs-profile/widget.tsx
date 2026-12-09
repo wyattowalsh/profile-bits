@@ -22,11 +22,18 @@ export function ProfileWidget(
         ) : (
           <Row gap={12}>
             {props.image === undefined ? null : (
-              <Image src={props.image} alt={props.name} width={64} height={64} />
+              <Image
+                src={props.image}
+                alt={props.name}
+                width={64}
+                height={64}
+              />
             )}
             <Stack gap={4}>
               <Text size={16}>{props.name}</Text>
-              {props.detail === undefined ? null : <Muted>{props.detail}</Muted>}
+              {props.detail === undefined ? null : (
+                <Muted>{props.detail}</Muted>
+              )}
             </Stack>
           </Row>
         )}

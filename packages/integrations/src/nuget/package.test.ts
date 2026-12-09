@@ -3,9 +3,7 @@ import { normalizeNugetPackage } from "./package.js";
 
 describe("nuget package", () => {
   it("trims a valid identity", () => {
-    expect(normalizeNugetPackage(" Newtonsoft.Json ")).toBe(
-      "Newtonsoft.Json",
-    );
+    expect(normalizeNugetPackage(" Newtonsoft.Json ")).toBe("Newtonsoft.Json");
   });
 
   it("rejects an empty identity, a URL, and a path", () => {

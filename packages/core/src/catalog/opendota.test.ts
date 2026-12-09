@@ -116,10 +116,7 @@ describe("opendota catalog", () => {
   });
 
   it("keeps the catalog module free of types.ts", () => {
-    const catalogSource = readFileSync(
-      join(catalogDir, "opendota.ts"),
-      "utf8",
-    );
+    const catalogSource = readFileSync(join(catalogDir, "opendota.ts"), "utf8");
     expect(catalogSource).not.toMatch(/from ["']\.\.\/types(?:\.ts)?["']/);
     expect(catalogSource).not.toMatch(/@profile-bits\/core/);
     expect(catalogSource).not.toMatch(/widgets:\s*z\.array/);

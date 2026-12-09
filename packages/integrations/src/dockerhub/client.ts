@@ -81,9 +81,13 @@ export function assertPinnedDockerhubUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new DockerhubClientError("dockerhub invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new DockerhubClientError(
+      "dockerhub invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new DockerhubClientError("dockerhub https only — fail_widget");
@@ -109,7 +113,10 @@ export function assertPinnedDockerhubUrl(urlString: string): URL {
   return parsed;
 }
 
-export function dockerhubRepositoryUrl(namespace: string, name: string): string {
+export function dockerhubRepositoryUrl(
+  namespace: string,
+  name: string,
+): string {
   const url = new URL(
     `${DOCKERHUB_REPOSITORIES_PATH}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
     DOCKERHUB_ORIGIN,
@@ -118,7 +125,9 @@ export function dockerhubRepositoryUrl(namespace: string, name: string): string 
   return url.href;
 }
 
-export function classifyDockerhubHttp(status: number): "render" | "fail_widget" {
+export function classifyDockerhubHttp(
+  status: number,
+): "render" | "fail_widget" {
   if (status >= 200 && status < 300) {
     return "render";
   }
@@ -188,10 +197,14 @@ export class DockerhubClient {
     namespace: string,
     name: string,
   ): Promise<DockerhubDump> {
-    const body = await this.requestJson(dockerhubRepositoryUrl(namespace, name));
+    const body = await this.requestJson(
+      dockerhubRepositoryUrl(namespace, name),
+    );
     const dump = parseDockerhubRepo(body);
     if (dump == null) {
-      throw new DockerhubClientError("dockerhub empty repository — fail_widget");
+      throw new DockerhubClientError(
+        "dockerhub empty repository — fail_widget",
+      );
     }
     return dump;
   }
@@ -265,14 +278,22 @@ function wrapTransport(cause: unknown): DockerhubClientError {
     return cause;
   }
   if (isRedirectFetchError(cause)) {
-    return new DockerhubClientError("dockerhub redirect — fail_widget", undefined, {
-      cause,
-    });
+    return new DockerhubClientError(
+      "dockerhub redirect — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (isTimeoutError(cause)) {
-    return new DockerhubClientError("dockerhub timeout — fail_widget", undefined, {
-      cause,
-    });
+    return new DockerhubClientError(
+      "dockerhub timeout — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   return new DockerhubClientError(
     "dockerhub request failed — fail_widget",

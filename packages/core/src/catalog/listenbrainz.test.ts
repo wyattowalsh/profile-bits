@@ -75,9 +75,9 @@ describe("listenbrainz catalog", () => {
       "widgets",
     ]);
     expect(ListenbrainzPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(ListenbrainzPluginConfigSchema.safeParse({ user: " " }).success).toBe(
-      false,
-    );
+    expect(
+      ListenbrainzPluginConfigSchema.safeParse({ user: " " }).success,
+    ).toBe(false);
     expect(
       ListenbrainzPluginConfigSchema.safeParse({
         user: "lucifer",

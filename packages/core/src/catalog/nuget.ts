@@ -11,10 +11,7 @@ export const NUGET_PLUGIN_ID = "nuget" as const;
 export const NUGET_INTEGRATION_ID = "nuget" as const;
 export const NUGET_AUTH = "none" as const;
 export const NUGET_IDENTITY_KEY = "package" as const;
-export const NUGET_WIDGET_IDS = [
-  "nuget-package",
-  "nuget-downloads",
-] as const;
+export const NUGET_WIDGET_IDS = ["nuget-package", "nuget-downloads"] as const;
 export const NUGET_DEFAULT_WIDGET_IDS = ["nuget-package"] as const;
 export const NUGET_MISSING_TOKEN_OUTCOME = "render" as const;
 
@@ -46,17 +43,13 @@ export const NugetDownloadsOptionsSchema = z.strictObject({
   filename: z.string().default(NUGET_DOWNLOADS_FILENAME_DEFAULT),
   animate: z.boolean().default(NUGET_ANIMATE_DEFAULT),
 });
-export type NugetDownloadsOptions = z.infer<
-  typeof NugetDownloadsOptionsSchema
->;
+export type NugetDownloadsOptions = z.infer<typeof NugetDownloadsOptionsSchema>;
 
 export const NugetWidgetsConfigSchema = z.strictObject({
   "nuget-package": NugetPackageOptionsSchema.optional(),
   "nuget-downloads": NugetDownloadsOptionsSchema.optional(),
 });
-export type NugetWidgetsConfig = z.infer<
-  typeof NugetWidgetsConfigSchema
->;
+export type NugetWidgetsConfig = z.infer<typeof NugetWidgetsConfigSchema>;
 
 /** Yaml `plugins.nuget`. Identity key is `package`. */
 export const NugetPluginConfigSchema = z.strictObject({
@@ -68,6 +61,4 @@ export const NugetPluginConfigSchema = z.strictObject({
     }),
   widgets: NugetWidgetsConfigSchema.optional(),
 });
-export type NugetPluginConfig = z.infer<
-  typeof NugetPluginConfigSchema
->;
+export type NugetPluginConfig = z.infer<typeof NugetPluginConfigSchema>;

@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 import { classifyHttp } from "@profile-bits/core";
 import { describe, expect, it, vi } from "vitest";
 import { MONKEYTYPE_MAX_BYTES } from "../../../core/src/catalog/monkeytype.ts";
-import { assertMonkeytypeActionToken, monkeytypeRequiresAuthorization } from "./auth.js";
+import {
+  assertMonkeytypeActionToken,
+  monkeytypeRequiresAuthorization,
+} from "./auth.js";
 import {
   assertNotRestLanguages,
   assertPinnedMonkeytypeUrl,
@@ -55,7 +58,9 @@ describe("monkeytype client (mocked HTTP)", () => {
   it("does not fail the job when the token is missing and never sends Authorization", () => {
     expect(monkeytypeRequiresAuthorization()).toBe(false);
     expect(() => assertMonkeytypeActionToken("")).not.toThrow();
-    expect(() => new MonkeytypeClient({ token: undefined, fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new MonkeytypeClient({ token: undefined, fetch: vi.fn() }),
+    ).not.toThrow();
     expect(CLIENT_SOURCE).toContain('redirect: "error"');
     expect(CLIENT_SOURCE).not.toContain('"fail_job"');
     expect(CLIENT_SOURCE).not.toContain("Bearer");
@@ -68,7 +73,10 @@ describe("monkeytype client (mocked HTTP)", () => {
     const first = getSharedMonkeytypeClient(run, { fetch: fetchMock });
     expect(getSharedMonkeytypeClient(run, { fetch: vi.fn() })).toBe(first);
     expect(createMonkeytypeClient({ fetch: fetchMock })).not.toBe(first);
-    const client = new MonkeytypeClient({ token: "secret-token", fetch: fetchMock });
+    const client = new MonkeytypeClient({
+      token: "secret-token",
+      fetch: fetchMock,
+    });
     const dump = await client.fetchDump(" typer ");
     expect(dump.profile).toEqual({ name: "typer", completedTests: 8, xp: 0 });
     expect(dump.pbs).toEqual([{ wpm: 100, timestamp: 1 }]);
@@ -95,21 +103,28 @@ describe("monkeytype client (mocked HTTP)", () => {
       new MonkeytypeClient({ fetch: fetchMock }).fetchDump("   "),
     ).rejects.toMatchObject({ message: "monkeytype empty user — fail_widget" });
     await expect(
-      new MonkeytypeClient({ fetch: fetchMock }).fetchDump("https://evil.example"),
-    ).rejects.toMatchObject({ message: "monkeytype invalid user — fail_widget" });
+      new MonkeytypeClient({ fetch: fetchMock }).fetchDump(
+        "https://evil.example",
+      ),
+    ).rejects.toMatchObject({
+      message: "monkeytype invalid user — fail_widget",
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyMonkeytypeHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({}, status));
-    await expect(
-      new MonkeytypeClient({ fetch: fetchMock }).fetchDump("typer"),
-    ).rejects.toMatchObject({ outcome: "fail_widget", status });
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyMonkeytypeHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        new MonkeytypeClient({ fetch: fetchMock }).fetchDump("typer"),
+      ).rejects.toMatchObject({ outcome: "fail_widget", status });
+    },
+  );
 
   it("maps an empty profile, invalid json, oversize, redirect, and 302", async () => {
     await expect(
@@ -138,8 +153,12 @@ describe("monkeytype client (mocked HTTP)", () => {
         }),
       }).fetchDump("typer"),
     ).rejects.toMatchObject({ message: "monkeytype redirect — fail_widget" });
-    const redirected = vi.fn(async () =>
-      new Response(null, { status: 302, headers: { location: "https://evil.example" } }),
+    const redirected = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example" },
+        }),
     );
     await expect(
       new MonkeytypeClient({ fetch: redirected }).fetchDump("typer"),
@@ -158,7 +177,9 @@ describe("monkeytype client (mocked HTTP)", () => {
       assertPinnedMonkeytypeUrl("https://api.monkeytype.com/users/a"),
     ).toThrow(/pinned path/);
     expect(() =>
-      assertNotRestLanguages("https://api.github.com/repos/octocat/hello/languages"),
+      assertNotRestLanguages(
+        "https://api.github.com/repos/octocat/hello/languages",
+      ),
     ).toThrow(/REST \/languages/);
   });
 });

@@ -56,7 +56,9 @@ describe("discogs payload", () => {
       discogsProfile({ profile: { id: "collector", collectionCount: 0 } }),
     ).toEqual({ id: "collector", collectionCount: 0 });
     expect(discogsProfile({ releases: [] })).toBeNull();
-    expect(discogsReleases({ releases: [{ title: "Bare" }] })[0]?.year).toBeUndefined();
+    expect(
+      discogsReleases({ releases: [{ title: "Bare" }] })[0]?.year,
+    ).toBeUndefined();
     expect(discogsReleases({ profile: { id: "collector" } })).toEqual([]);
   });
 });

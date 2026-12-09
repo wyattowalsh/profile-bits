@@ -4,7 +4,9 @@ import { EMPTY_TITLE, profileViewModel } from "./view-model.js";
 describe("lemmy profile view model", () => {
   it("names one empty sentence", () => {
     expect(EMPTY_TITLE.includes(" data")).toBe(true);
-    expect(EMPTY_TITLE.split(".").filter((part) => part.trim() !== "")).toHaveLength(1);
+    expect(
+      EMPTY_TITLE.split(".").filter((part) => part.trim() !== ""),
+    ).toHaveLength(1);
   });
 
   it("reads a profile, including a missing avatar, without fetching", () => {
@@ -23,7 +25,9 @@ describe("lemmy profile view model", () => {
       handle: "ada",
       avatar: "https://cdn.example/a.png",
     });
-    expect(profileViewModel({ profile: { name: "Ada", handle: "ada" } })).toEqual({
+    expect(
+      profileViewModel({ profile: { name: "Ada", handle: "ada" } }),
+    ).toEqual({
       empty: false,
       title: "Ada",
       handle: "ada",

@@ -32,11 +32,13 @@ export function pbsViewModel(payload: unknown): PbsViewModel {
     empty: false,
     title: "",
     headers: ["Game", "Category", "Time", "Place"],
-    rows: pbs.slice(0, 5).map((pb) => [
-      pb.game,
-      pb.category ?? "",
-      pb.timeSeconds === undefined ? "" : formatTime(pb.timeSeconds),
-      pb.place === undefined ? "" : String(pb.place),
-    ]),
+    rows: pbs
+      .slice(0, 5)
+      .map((pb) => [
+        pb.game,
+        pb.category ?? "",
+        pb.timeSeconds === undefined ? "" : formatTime(pb.timeSeconds),
+        pb.place === undefined ? "" : String(pb.place),
+      ]),
   };
 }

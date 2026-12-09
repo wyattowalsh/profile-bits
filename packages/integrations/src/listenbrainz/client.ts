@@ -26,7 +26,11 @@ import {
   parseListenTracks,
 } from "./payload.js";
 
-export { LISTENBRAINZ_MAX_BYTES, LISTENBRAINZ_TIMEOUT_MS, LISTENBRAINZ_USER_AGENT };
+export {
+  LISTENBRAINZ_MAX_BYTES,
+  LISTENBRAINZ_TIMEOUT_MS,
+  LISTENBRAINZ_USER_AGENT,
+};
 
 const REST_LANGUAGES = /\/repos\/[^/]+\/[^/]+\/languages(?:\?|$)/i;
 const PINNED_HOST = new URL(LISTENBRAINZ_ORIGIN).hostname;
@@ -88,9 +92,15 @@ export function assertPinnedListenbrainzUrl(urlString: string): URL {
     throw new ListenbrainzClientError("listenbrainz https only — fail_widget");
   }
   if (parsed.username !== "" || parsed.password !== "") {
-    throw new ListenbrainzClientError("listenbrainz url userinfo — fail_widget");
+    throw new ListenbrainzClientError(
+      "listenbrainz url userinfo — fail_widget",
+    );
   }
-  if (parsed.hostname !== PINNED_HOST || parsed.port !== "" || parsed.hash !== "") {
+  if (
+    parsed.hostname !== PINNED_HOST ||
+    parsed.port !== "" ||
+    parsed.hash !== ""
+  ) {
     throw new ListenbrainzClientError("listenbrainz pinned host — fail_widget");
   }
   const countPath = new RegExp(
@@ -101,14 +111,18 @@ export function assertPinnedListenbrainzUrl(urlString: string): URL {
   );
   if (countPath.test(parsed.pathname)) {
     if (parsed.search !== "") {
-      throw new ListenbrainzClientError("listenbrainz pinned query — fail_widget");
+      throw new ListenbrainzClientError(
+        "listenbrainz pinned query — fail_widget",
+      );
     }
   } else if (listensPath.test(parsed.pathname)) {
     if (
       [...parsed.searchParams.keys()].join(",") !== "count" ||
       parsed.searchParams.get("count") !== "5"
     ) {
-      throw new ListenbrainzClientError("listenbrainz pinned query — fail_widget");
+      throw new ListenbrainzClientError(
+        "listenbrainz pinned query — fail_widget",
+      );
     }
   } else {
     throw new ListenbrainzClientError("listenbrainz pinned path — fail_widget");
@@ -205,7 +219,9 @@ export class ListenbrainzClient {
     const countBody = await this.requestJson(listenCountUrl(user));
     const parsedCount = parseListenCount(countBody);
     if (parsedCount === null) {
-      throw new ListenbrainzClientError("listenbrainz empty user — fail_widget");
+      throw new ListenbrainzClientError(
+        "listenbrainz empty user — fail_widget",
+      );
     }
     const tracksBody = await this.requestJson(listenTracksUrl(user));
     const tracks = parseListenTracks(tracksBody);
@@ -262,7 +278,10 @@ export class ListenbrainzClient {
         signal: AbortSignal.timeout(LISTENBRAINZ_TIMEOUT_MS),
       });
     } catch (cause: unknown) {
-      if (cause instanceof Error && cause.message.toLowerCase().includes("redirect")) {
+      if (
+        cause instanceof Error &&
+        cause.message.toLowerCase().includes("redirect")
+      ) {
         throw new ListenbrainzClientError(
           "listenbrainz redirect — fail_widget",
           undefined,

@@ -11,10 +11,7 @@ export const HEXPM_PLUGIN_ID = "hexpm" as const;
 export const HEXPM_INTEGRATION_ID = "hexpm" as const;
 export const HEXPM_AUTH = "none" as const;
 export const HEXPM_IDENTITY_KEY = "package" as const;
-export const HEXPM_WIDGET_IDS = [
-  "hex-package",
-  "hex-downloads",
-] as const;
+export const HEXPM_WIDGET_IDS = ["hex-package", "hex-downloads"] as const;
 export const HEXPM_DEFAULT_WIDGET_IDS = ["hex-package"] as const;
 export const HEXPM_MISSING_TOKEN_OUTCOME = "render" as const;
 
@@ -46,17 +43,13 @@ export const HexDownloadsOptionsSchema = z.strictObject({
   filename: z.string().default(HEXPM_DOWNLOADS_FILENAME_DEFAULT),
   animate: z.boolean().default(HEXPM_ANIMATE_DEFAULT),
 });
-export type HexDownloadsOptions = z.infer<
-  typeof HexDownloadsOptionsSchema
->;
+export type HexDownloadsOptions = z.infer<typeof HexDownloadsOptionsSchema>;
 
 export const HexpmWidgetsConfigSchema = z.strictObject({
   "hex-package": HexPackageOptionsSchema.optional(),
   "hex-downloads": HexDownloadsOptionsSchema.optional(),
 });
-export type HexpmWidgetsConfig = z.infer<
-  typeof HexpmWidgetsConfigSchema
->;
+export type HexpmWidgetsConfig = z.infer<typeof HexpmWidgetsConfigSchema>;
 
 /** Yaml `plugins.hexpm`. Identity key is `package`. */
 export const HexpmPluginConfigSchema = z.strictObject({
@@ -68,6 +61,4 @@ export const HexpmPluginConfigSchema = z.strictObject({
     }),
   widgets: HexpmWidgetsConfigSchema.optional(),
 });
-export type HexpmPluginConfig = z.infer<
-  typeof HexpmPluginConfigSchema
->;
+export type HexpmPluginConfig = z.infer<typeof HexpmPluginConfigSchema>;

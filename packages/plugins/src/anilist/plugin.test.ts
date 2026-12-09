@@ -78,10 +78,16 @@ describe("anilistPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/anilist-overview/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/anilist-overview/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/anilist-activity/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/anilist-activity/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Pie")).toBe(true);

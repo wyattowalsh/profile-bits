@@ -116,8 +116,7 @@ export function parsePackagistDump(
       continue;
     }
     const itemName = cleanText(rec.name);
-    const owned =
-      itemName === undefined || itemName === packageName;
+    const owned = itemName === undefined || itemName === packageName;
     if (!owned) {
       continue;
     }

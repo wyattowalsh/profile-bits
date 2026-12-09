@@ -129,7 +129,10 @@ export function stravaTotal(payload: unknown): number | undefined {
   if (record == null) {
     return undefined;
   }
-  if (typeof record.totalDistance === "number" && Number.isFinite(record.totalDistance)) {
+  if (
+    typeof record.totalDistance === "number" &&
+    Number.isFinite(record.totalDistance)
+  ) {
     return record.totalDistance;
   }
   const distances = stravaDistances(payload);

@@ -65,14 +65,20 @@ function clean(value: string | null | undefined): string | undefined {
   return trimmed;
 }
 
-export function httpsAvatar(value: string | null | undefined): string | undefined {
+export function httpsAvatar(
+  value: string | null | undefined,
+): string | undefined {
   const trimmed = clean(value);
   if (trimmed === undefined) {
     return undefined;
   }
   try {
     const url = new URL(trimmed);
-    if (url.protocol !== "https:" || url.username !== "" || url.password !== "") {
+    if (
+      url.protocol !== "https:" ||
+      url.username !== "" ||
+      url.password !== ""
+    ) {
       return undefined;
     }
     return url.href;
@@ -184,7 +190,9 @@ export function mastodonProfile(payload: unknown): MastodonProfile | null {
     return null;
   }
   const record = asRecord(profile);
-  const name = clean(typeof record?.name === "string" ? record.name : undefined);
+  const name = clean(
+    typeof record?.name === "string" ? record.name : undefined,
+  );
   const handle = clean(
     typeof record?.handle === "string" ? record.handle : undefined,
   );
@@ -196,8 +204,9 @@ export function mastodonProfile(payload: unknown): MastodonProfile | null {
     name,
     handle,
     username:
-      clean(typeof record?.username === "string" ? record.username : undefined) ??
-      handle,
+      clean(
+        typeof record?.username === "string" ? record.username : undefined,
+      ) ?? handle,
   };
   const displayName = clean(
     typeof record?.displayName === "string" ? record.displayName : undefined,
@@ -205,10 +214,16 @@ export function mastodonProfile(payload: unknown): MastodonProfile | null {
   if (displayName !== undefined) {
     view.displayName = displayName;
   }
-  if (typeof record?.followersCount === "number" && Number.isFinite(record.followersCount)) {
+  if (
+    typeof record?.followersCount === "number" &&
+    Number.isFinite(record.followersCount)
+  ) {
     view.followersCount = record.followersCount;
   }
-  if (typeof record?.statusesCount === "number" && Number.isFinite(record.statusesCount)) {
+  if (
+    typeof record?.statusesCount === "number" &&
+    Number.isFinite(record.statusesCount)
+  ) {
     view.statusesCount = record.statusesCount;
   }
   const avatar = httpsAvatar(
@@ -228,12 +243,16 @@ export function mastodonPosts(payload: unknown): MastodonPost[] {
   const rows: MastodonPost[] = [];
   for (const item of posts) {
     const record = asRecord(item);
-    const label = clean(typeof record?.label === "string" ? record.label : undefined);
+    const label = clean(
+      typeof record?.label === "string" ? record.label : undefined,
+    );
     if (label === undefined) {
       continue;
     }
     const post: MastodonPost = { label };
-    const time = clean(typeof record?.time === "string" ? record.time : undefined);
+    const time = clean(
+      typeof record?.time === "string" ? record.time : undefined,
+    );
     if (time !== undefined) {
       post.time = time;
     }

@@ -31,11 +31,9 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "package": "ggplot2",
-  "downloads": 12,
-  "series": [
-    12
-  ]
+  package: "ggplot2",
+  downloads: 12,
+  series: [12],
 };
 
 describe("cran-package render", () => {
@@ -47,11 +45,7 @@ describe("cran-package render", () => {
       createElement(Card, viewModel(DUMP)),
     )) as TakumiNode;
     expect(collectTexts(node)).toEqual(
-      expect.arrayContaining([
-  "ggplot2",
-  "Downloads",
-  "12"
-]),
+      expect.arrayContaining(["ggplot2", "Downloads", "12"]),
     );
     const svg = await renderCardSvg({ payload: DUMP, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);

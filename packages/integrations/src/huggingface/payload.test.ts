@@ -19,11 +19,16 @@ describe("huggingface payload", () => {
         { title: "org/other" },
       ],
     });
-    expect(hfModels({ models: [{ title: "org/other" }] })[0]?.likes).toBeUndefined();
+    expect(
+      hfModels({ models: [{ title: "org/other" }] })[0]?.likes,
+    ).toBeUndefined();
   });
 
   it("treats a non-array body as a failure and an empty array as no models", () => {
     expect(parseHuggingfaceModels({ error: "nope" }, "org")).toBeNull();
-    expect(parseHuggingfaceModels([], "org")).toEqual({ author: "org", models: [] });
+    expect(parseHuggingfaceModels([], "org")).toEqual({
+      author: "org",
+      models: [],
+    });
   });
 });

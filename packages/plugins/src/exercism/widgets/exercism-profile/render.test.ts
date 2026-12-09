@@ -43,7 +43,10 @@ describe("exercism-profile render", () => {
 
   it("renders the empty card when completion is omitted", async () => {
     const node = (await fromJsx(
-      createElement(ProfileWidget, profileViewModel({ profile: { handle: "iHiD" } })),
+      createElement(
+        ProfileWidget,
+        profileViewModel({ profile: { handle: "iHiD" } }),
+      ),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_PROFILE);
     const svg = await renderExercismProfileSvg({

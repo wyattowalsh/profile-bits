@@ -80,7 +80,9 @@ export function dockerPulls(payload: unknown): number | undefined {
 
 export function dockerRepo(payload: unknown): DockerRepo | null {
   const record = asRecord(payload);
-  const name = clean(typeof record?.name === "string" ? record.name : undefined);
+  const name = clean(
+    typeof record?.name === "string" ? record.name : undefined,
+  );
   if (name === undefined) {
     return null;
   }

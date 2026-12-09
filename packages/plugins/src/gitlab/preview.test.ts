@@ -31,7 +31,9 @@ describe("gitlab preview", () => {
     const projects = (await fromJsx(
       gitlabPreviewElement({ payload: DUMP, theme: "dark" }),
     )) as TakumiNode;
-    expect(collectTexts(projects)).toEqual(expect.arrayContaining(["API", "2"]));
+    expect(collectTexts(projects)).toEqual(
+      expect.arrayContaining(["API", "2"]),
+    );
     const activity = (await gitlabPreviewNode({
       widget: "gitlab-activity",
       payload: DUMP,

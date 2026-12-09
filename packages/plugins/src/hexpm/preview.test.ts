@@ -20,15 +20,12 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "phoenix",
-  "description": "Web",
-  "version": "1.7.0",
-  "license": "MIT",
-  "downloads": 50,
-  "series": [
-    30,
-    20
-  ]
+  name: "phoenix",
+  description: "Web",
+  version: "1.7.0",
+  license: "MIT",
+  downloads: 50,
+  series: [30, 20],
 };
 
 describe("hexpm preview", () => {
@@ -39,26 +36,22 @@ describe("hexpm preview", () => {
     )) as TakumiNode;
     expect(collectTexts(primary)).toEqual(
       expect.arrayContaining([
-  "phoenix",
-  "Web",
-  "Version",
-  "1.7.0",
-  "Downloads",
-  "50",
-  "License",
-  "MIT"
-]),
+        "phoenix",
+        "Web",
+        "Version",
+        "1.7.0",
+        "Downloads",
+        "50",
+        "License",
+        "MIT",
+      ]),
     );
     const secondary = (await hexpmPreviewNode({
       widget: "hex-downloads",
       payload: DUMP,
     })) as TakumiNode;
     expect(collectTexts(secondary)).toEqual(
-      expect.arrayContaining([
-  "phoenix",
-  "Downloads",
-  "20"
-]),
+      expect.arrayContaining(["phoenix", "Downloads", "20"]),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

@@ -127,10 +127,7 @@ export function speedrunLookupUrl(user: string): string {
 }
 
 export function speedrunPbsUrl(id: string): string {
-  const url = new URL(
-    `/api/v1/users/${id}/personal-bests`,
-    SPEEDRUN_ORIGIN,
-  );
+  const url = new URL(`/api/v1/users/${id}/personal-bests`, SPEEDRUN_ORIGIN);
   url.searchParams.set("embed", "game,category");
   assertPinnedSpeedrunUrl(url.href);
   return url.href;

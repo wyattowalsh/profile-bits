@@ -86,9 +86,9 @@ describe("speedrun catalog", () => {
         widgets: ["speedrun-user"],
       }).success,
     ).toBe(false);
-    expect(SpeedrunWidgetsConfigSchema.safeParse(["speedrun-user"]).success).toBe(
-      false,
-    );
+    expect(
+      SpeedrunWidgetsConfigSchema.safeParse(["speedrun-user"]).success,
+    ).toBe(false);
     expect(
       SpeedrunPluginConfigSchema.safeParse({
         user: "zelda",
@@ -103,6 +103,8 @@ describe("speedrun catalog", () => {
     expect(catalogSource).not.toMatch(/@profile-bits\/core/);
     expect(catalogSource).not.toMatch(/widgets:\s*z\.array/);
     expect(catalogSource).toContain("z.strictObject");
-    expect(catalogSource).toContain("https://www.speedrun.com/api/v1/users?lookup=");
+    expect(catalogSource).toContain(
+      "https://www.speedrun.com/api/v1/users?lookup=",
+    );
   });
 });

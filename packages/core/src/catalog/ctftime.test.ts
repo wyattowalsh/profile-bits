@@ -78,8 +78,10 @@ describe("ctftime catalog", () => {
       CtftimePluginConfigSchema.safeParse({ id: "1", token: "x" }).success,
     ).toBe(false);
     expect(
-      CtftimePluginConfigSchema.safeParse({ id: "1", url: "https://ctftime.org" })
-        .success,
+      CtftimePluginConfigSchema.safeParse({
+        id: "1",
+        url: "https://ctftime.org",
+      }).success,
     ).toBe(false);
     expect(
       CtftimePluginConfigSchema.safeParse({ id: "1", headers: {} }).success,

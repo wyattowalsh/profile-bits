@@ -29,10 +29,7 @@ describe("bitbucket payload", () => {
     expect(dump).toEqual({
       name: "Atlassian",
       avatar: "https://bitbucket.org/account/atlassian/avatar/32/",
-      repos: [
-        { title: "atlas", meta: "python" },
-        { title: "atlassian/other" },
-      ],
+      repos: [{ title: "atlas", meta: "python" }, { title: "atlassian/other" }],
     });
     expect(bitbucketUser(dump)?.avatar).toBe(
       "https://bitbucket.org/account/atlassian/avatar/32/",

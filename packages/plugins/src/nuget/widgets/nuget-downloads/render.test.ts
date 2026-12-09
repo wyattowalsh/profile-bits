@@ -31,15 +31,12 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "id": "Newtonsoft.Json",
-  "version": "13.0.3",
-  "description": "JSON",
-  "totalDownloads": 1000,
-  "authors": "James",
-  "series": [
-    2,
-    0
-  ]
+  id: "Newtonsoft.Json",
+  version: "13.0.3",
+  description: "JSON",
+  totalDownloads: 1000,
+  authors: "James",
+  series: [2, 0],
 };
 
 describe("nuget-downloads render", () => {
@@ -51,11 +48,7 @@ describe("nuget-downloads render", () => {
       createElement(Card, viewModel(DUMP)),
     )) as TakumiNode;
     expect(collectTexts(node)).toEqual(
-      expect.arrayContaining([
-  "Newtonsoft.Json",
-  "Downloads",
-  "0"
-]),
+      expect.arrayContaining(["Newtonsoft.Json", "Downloads", "0"]),
     );
     const svg = await renderCardSvg({ payload: DUMP, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);

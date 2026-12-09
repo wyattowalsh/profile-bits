@@ -11,10 +11,7 @@ export const CRAN_PLUGIN_ID = "cran" as const;
 export const CRAN_INTEGRATION_ID = "cran" as const;
 export const CRAN_AUTH = "none" as const;
 export const CRAN_IDENTITY_KEY = "package" as const;
-export const CRAN_WIDGET_IDS = [
-  "cran-package",
-  "cran-downloads",
-] as const;
+export const CRAN_WIDGET_IDS = ["cran-package", "cran-downloads"] as const;
 export const CRAN_DEFAULT_WIDGET_IDS = ["cran-package"] as const;
 export const CRAN_MISSING_TOKEN_OUTCOME = "render" as const;
 
@@ -46,17 +43,13 @@ export const CranDownloadsOptionsSchema = z.strictObject({
   filename: z.string().default(CRAN_DOWNLOADS_FILENAME_DEFAULT),
   animate: z.boolean().default(CRAN_ANIMATE_DEFAULT),
 });
-export type CranDownloadsOptions = z.infer<
-  typeof CranDownloadsOptionsSchema
->;
+export type CranDownloadsOptions = z.infer<typeof CranDownloadsOptionsSchema>;
 
 export const CranWidgetsConfigSchema = z.strictObject({
   "cran-package": CranPackageOptionsSchema.optional(),
   "cran-downloads": CranDownloadsOptionsSchema.optional(),
 });
-export type CranWidgetsConfig = z.infer<
-  typeof CranWidgetsConfigSchema
->;
+export type CranWidgetsConfig = z.infer<typeof CranWidgetsConfigSchema>;
 
 /** Yaml `plugins.cran`. Identity key is `package`. */
 export const CranPluginConfigSchema = z.strictObject({
@@ -68,6 +61,4 @@ export const CranPluginConfigSchema = z.strictObject({
     }),
   widgets: CranWidgetsConfigSchema.optional(),
 });
-export type CranPluginConfig = z.infer<
-  typeof CranPluginConfigSchema
->;
+export type CranPluginConfig = z.infer<typeof CranPluginConfigSchema>;

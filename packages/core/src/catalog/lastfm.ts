@@ -10,7 +10,10 @@ export const LASTFM_PLUGIN_ID = "lastfm" as const;
 export const LASTFM_INTEGRATION_ID = "lastfm" as const;
 export const LASTFM_AUTH = "required" as const;
 export const LASTFM_IDENTITY_KEY = "user" as const;
-export const LASTFM_WIDGET_IDS = ["lastfm-scrobbles", "lastfm-artists"] as const;
+export const LASTFM_WIDGET_IDS = [
+  "lastfm-scrobbles",
+  "lastfm-artists",
+] as const;
 export const LASTFM_DEFAULT_WIDGET_IDS = ["lastfm-scrobbles"] as const;
 export const LASTFM_MISSING_TOKEN_OUTCOME = "fail_job" as const;
 

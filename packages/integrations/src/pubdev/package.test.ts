@@ -3,9 +3,7 @@ import { normalizePubdevPackage } from "./package.js";
 
 describe("pubdev package", () => {
   it("trims a valid identity", () => {
-    expect(normalizePubdevPackage(" http ")).toBe(
-      "http",
-    );
+    expect(normalizePubdevPackage(" http ")).toBe("http");
   });
 
   it("rejects an empty identity, a URL, and a path", () => {

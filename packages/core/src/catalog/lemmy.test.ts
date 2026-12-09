@@ -75,9 +75,9 @@ describe("lemmy catalog", () => {
       "widgets",
     ]);
     expect(LemmyPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(LemmyPluginConfigSchema.safeParse({ user: "dessalines" }).success).toBe(
-      false,
-    );
+    expect(
+      LemmyPluginConfigSchema.safeParse({ user: "dessalines" }).success,
+    ).toBe(false);
     expect(
       LemmyPluginConfigSchema.safeParse({ user: "", host: "lemmy.ml" }).success,
     ).toBe(false);

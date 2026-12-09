@@ -4,7 +4,9 @@ import { EMPTY_TITLE, listViewModel } from "./view-model.js";
 describe("codeberg list view model", () => {
   it("names one empty sentence", () => {
     expect(EMPTY_TITLE.includes(" data")).toBe(true);
-    expect(EMPTY_TITLE.split(".").filter((part) => part.trim() !== "")).toHaveLength(1);
+    expect(
+      EMPTY_TITLE.split(".").filter((part) => part.trim() !== ""),
+    ).toHaveLength(1);
   });
 
   it("keeps meta and does not invent one", () => {

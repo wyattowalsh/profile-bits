@@ -78,8 +78,12 @@ describe("opendotaPlugin pack registry", () => {
     expect(typeof renderOpendotaPlayerSvg).toBe("function");
     expect(typeof renderOpendotaHeroesSvg).toBe("function");
     const pluginSource = readFileSync(join(PACK_DIR, "plugin.ts"), "utf8");
-    expect(pluginSource).toContain('from "./widgets/opendota-player/render.js"');
-    expect(pluginSource).toContain('from "./widgets/opendota-heroes/render.js"');
+    expect(pluginSource).toContain(
+      'from "./widgets/opendota-player/render.js"',
+    );
+    expect(pluginSource).toContain(
+      'from "./widgets/opendota-heroes/render.js"',
+    );
   });
 
   it("starts bitsUsed with the layout bits and unions imported bits", () => {

@@ -9,7 +9,12 @@ export type ProfileStat = { readonly label: string; readonly value: number };
 
 export type ProfileViewModel =
   | { empty: true; title: string }
-  | { empty: false; title: string; name: string; stats: readonly ProfileStat[] };
+  | {
+      empty: false;
+      title: string;
+      name: string;
+      stats: readonly ProfileStat[];
+    };
 
 export function profileViewModel(payload: unknown): ProfileViewModel {
   const profile = monkeytypeProfile(payload);

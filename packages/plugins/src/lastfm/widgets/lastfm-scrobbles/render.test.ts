@@ -30,7 +30,11 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { user: "rj", scrobbleValues: [0, 2], artists: [{ name: "Radiohead", playcount: 0 }] };
+const PAYLOAD = {
+  user: "rj",
+  scrobbleValues: [0, 2],
+  artists: [{ name: "Radiohead", playcount: 0 }],
+};
 
 describe("lastfm-scrobbles render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -51,10 +55,10 @@ describe("lastfm-scrobbles render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const node = (await fromJsx(
-      createElement(ScrobblesWidget, scrobblesViewModel({ user: 'rj' })),
+      createElement(ScrobblesWidget, scrobblesViewModel({ user: "rj" })),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_SCROBBLES);
-    const svg = await renderScrobblesSvg({ payload: { user: 'rj' } });
+    const svg = await renderScrobblesSvg({ payload: { user: "rj" } });
     expect(svg).toMatch(/height="160"/);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

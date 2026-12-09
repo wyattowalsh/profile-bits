@@ -8,7 +8,6 @@ import { renderListSvg } from "./render.js";
 import { EMPTY_TITLE, listViewModel } from "./view-model.js";
 import { ListWidget } from "./widget.js";
 
-
 type TakumiNode = { text?: string; children?: TakumiNode[] };
 
 function collectTexts(node: TakumiNode): string[] {
@@ -32,12 +31,19 @@ describe("ListWidget render", () => {
     expect(WIDGET_SOURCE).toContain("List");
     expect(WIDGET_SOURCE).not.toMatch(/\bfetch\s*\(/);
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const payload = { posts: [{ title: "Note", meta: "today" }], models: [{ title: "org/model", meta: "text" }], tracks: [{ title: "Song", meta: "Artist" }], repos: [{ title: "repo", meta: "1 stars" }] };
+    const payload = {
+      posts: [{ title: "Note", meta: "today" }],
+      models: [{ title: "org/model", meta: "text" }],
+      tracks: [{ title: "Song", meta: "Artist" }],
+      repos: [{ title: "repo", meta: "1 stars" }],
+    };
     const svg = await renderListSvg({ payload, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
     expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
-    const node = await fromJsx(createElement(ListWidget, listViewModel(payload)));
+    const node = await fromJsx(
+      createElement(ListWidget, listViewModel(payload)),
+    );
     expect(node).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

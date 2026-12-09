@@ -123,10 +123,7 @@ export function kitsuUsersUrl(user: string): string {
 }
 
 export function kitsuLibraryUrl(id: string): string {
-  const url = new URL(
-    `/api/edge/users/${id}/library-entries`,
-    KITSU_ORIGIN,
-  );
+  const url = new URL(`/api/edge/users/${id}/library-entries`, KITSU_ORIGIN);
   url.searchParams.set("page[limit]", "20");
   assertPinnedKitsuUrl(url.href);
   return url.href;
@@ -195,7 +192,9 @@ export class KitsuClient {
   }
 
   private async loadDump(user: string): Promise<KitsuDump> {
-    const profile = parseKitsuUsers(await this.requestJson(kitsuUsersUrl(user)));
+    const profile = parseKitsuUsers(
+      await this.requestJson(kitsuUsersUrl(user)),
+    );
     if (profile == null) {
       throw new KitsuClientError("kitsu empty user — fail_widget");
     }
@@ -262,9 +261,13 @@ export class KitsuClient {
           cause,
         });
       }
-      throw new KitsuClientError("kitsu request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new KitsuClientError(
+        "kitsu request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyKitsuHttp(response.status) !== "render") {
       await response.body?.cancel();

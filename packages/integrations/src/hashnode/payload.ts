@@ -123,7 +123,9 @@ export function hashnodePosts(payload: unknown): HashnodePost[] {
       continue;
     }
     const row: HashnodePost = { title };
-    const meta = clean(typeof record?.meta === "string" ? record.meta : undefined);
+    const meta = clean(
+      typeof record?.meta === "string" ? record.meta : undefined,
+    );
     if (meta !== undefined) {
       row.meta = meta;
     }

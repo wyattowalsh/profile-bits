@@ -31,17 +31,17 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "title": "Sodium",
-  "description": "Renderer",
-  "downloads": 9,
-  "followers": 4,
-  "projectType": "mod",
-  "versions": [
+  title: "Sodium",
+  description: "Renderer",
+  downloads: 9,
+  followers: 4,
+  projectType: "mod",
+  versions: [
     {
-      "title": "0.5.0",
-      "meta": "3"
-    }
-  ]
+      title: "0.5.0",
+      meta: "3",
+    },
+  ],
 };
 
 describe("modrinth-project render", () => {
@@ -54,15 +54,15 @@ describe("modrinth-project render", () => {
     )) as TakumiNode;
     expect(collectTexts(node)).toEqual(
       expect.arrayContaining([
-  "Sodium",
-  "Renderer",
-  "Downloads",
-  "9",
-  "Followers",
-  "4",
-  "Type",
-  "mod"
-]),
+        "Sodium",
+        "Renderer",
+        "Downloads",
+        "9",
+        "Followers",
+        "4",
+        "Type",
+        "mod",
+      ]),
     );
     const svg = await renderCardSvg({ payload: DUMP, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);

@@ -12,7 +12,12 @@ export function Card(props: CardModel & { theme?: WidgetTheme }) {
         ) : (
           <Row gap={12}>
             {props.avatar !== undefined ? (
-              <Image src={props.avatar} alt={props.name} width={64} height={64} />
+              <Image
+                src={props.avatar}
+                alt={props.name}
+                width={64}
+                height={64}
+              />
             ) : null}
             <Stack gap={4}>
               <Text size={16}>{props.name}</Text>

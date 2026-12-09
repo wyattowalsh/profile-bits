@@ -8,7 +8,6 @@ import { renderStatSvg } from "./render.js";
 import { EMPTY_TITLE, statViewModel } from "./view-model.js";
 import { StatWidget } from "./widget.js";
 
-
 type TakumiNode = { text?: string; children?: TakumiNode[] };
 
 function collectTexts(node: TakumiNode): string[] {
@@ -37,7 +36,9 @@ describe("StatWidget render", () => {
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
     expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
-    const node = await fromJsx(createElement(StatWidget, statViewModel(payload)));
+    const node = await fromJsx(
+      createElement(StatWidget, statViewModel(payload)),
+    );
     expect(node).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

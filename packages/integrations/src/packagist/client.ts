@@ -32,11 +32,7 @@ export class PackagistClientError extends Error {
   readonly outcome = "fail_widget" as const;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    status?: number,
-    options?: { cause?: unknown },
-  ) {
+  constructor(message: string, status?: number, options?: { cause?: unknown }) {
     super(message, options);
     if (status !== undefined) {
       this.status = status;
@@ -73,9 +69,13 @@ export function assertPinnedPackagistUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new PackagistClientError("packagist invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new PackagistClientError(
+      "packagist invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new PackagistClientError("packagist https only — fail_widget");
@@ -89,7 +89,10 @@ export function assertPinnedPackagistUrl(urlString: string): URL {
   if (parsed.hash !== "") {
     throw new PackagistClientError("packagist pinned url — fail_widget");
   }
-  if (parsed.search !== "" || !/^\/p2\/[^/]+\/[^/]+\.json$/.test(parsed.pathname)) {
+  if (
+    parsed.search !== "" ||
+    !/^\/p2\/[^/]+\/[^/]+\.json$/.test(parsed.pathname)
+  ) {
     throw new PackagistClientError("packagist pinned path — fail_widget");
   }
   return parsed;
@@ -214,18 +217,30 @@ export class PackagistClient {
         throw cause;
       }
       if (isRedirectFetchError(cause)) {
-        throw new PackagistClientError("packagist redirect — fail_widget", undefined, {
-          cause,
-        });
+        throw new PackagistClientError(
+          "packagist redirect — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       if (isTimeoutError(cause)) {
-        throw new PackagistClientError("packagist timeout — fail_widget", undefined, {
-          cause,
-        });
+        throw new PackagistClientError(
+          "packagist timeout — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
-      throw new PackagistClientError("packagist request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new PackagistClientError(
+        "packagist request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyPackagistHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -238,9 +253,13 @@ export class PackagistClient {
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
-      throw new PackagistClientError("packagist invalid json — fail_widget", response.status, {
-        cause,
-      });
+      throw new PackagistClientError(
+        "packagist invalid json — fail_widget",
+        response.status,
+        {
+          cause,
+        },
+      );
     }
   }
 }
@@ -251,7 +270,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > PACKAGIST_MAX_BYTES) {
       await response.body?.cancel();
-      throw new PackagistClientError("packagist body exceeds 1 MiB — fail_widget");
+      throw new PackagistClientError(
+        "packagist body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {
@@ -271,7 +292,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > PACKAGIST_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new PackagistClientError("packagist body exceeds 1 MiB — fail_widget");
+        throw new PackagistClientError(
+          "packagist body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

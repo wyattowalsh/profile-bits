@@ -60,7 +60,10 @@ function readUser(raw: unknown): StackUser | null {
     return null;
   }
   const user: StackUser = {};
-  if (parsed.data.user_id != null && Number.isSafeInteger(parsed.data.user_id)) {
+  if (
+    parsed.data.user_id != null &&
+    Number.isSafeInteger(parsed.data.user_id)
+  ) {
     user.userId = parsed.data.user_id;
   }
   const displayName = cleanText(parsed.data.display_name);

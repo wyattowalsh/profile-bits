@@ -19,7 +19,14 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const DUMP = { channel: { title: "Bits", thumbnailUrl: "https://i.ytimg.com/a.jpg", subscriberCount: 0 }, uploadValues: [0, 1] };
+const DUMP = {
+  channel: {
+    title: "Bits",
+    thumbnailUrl: "https://i.ytimg.com/a.jpg",
+    subscriberCount: 0,
+  },
+  uploadValues: [0, 1],
+};
 
 describe("youtube preview", () => {
   it("previews both widgets without fetching", async () => {

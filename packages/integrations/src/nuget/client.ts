@@ -32,11 +32,7 @@ export class NugetClientError extends Error {
   readonly outcome = "fail_widget" as const;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    status?: number,
-    options?: { cause?: unknown },
-  ) {
+  constructor(message: string, status?: number, options?: { cause?: unknown }) {
     super(message, options);
     if (status !== undefined) {
       this.status = status;
@@ -104,9 +100,7 @@ export function assertPinnedNugetUrl(urlString: string): URL {
 }
 
 /** Non-2xx fails the widget, including 401, 403, 404, and 429. */
-export function classifyNugetHttp(
-  status: number,
-): "render" | "fail_widget" {
+export function classifyNugetHttp(status: number): "render" | "fail_widget" {
   if (status >= 200 && status < 300) {
     return "render";
   }
@@ -126,9 +120,7 @@ export function getSharedNugetClient(
   return created;
 }
 
-export function createNugetClient(
-  context: NugetRunContext = {},
-): NugetClient {
+export function createNugetClient(context: NugetRunContext = {}): NugetClient {
   return new NugetClient(context);
 }
 
@@ -231,9 +223,13 @@ export class NugetClient {
           cause,
         });
       }
-      throw new NugetClientError("nuget request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new NugetClientError(
+        "nuget request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyNugetHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -246,9 +242,13 @@ export class NugetClient {
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
-      throw new NugetClientError("nuget invalid json — fail_widget", response.status, {
-        cause,
-      });
+      throw new NugetClientError(
+        "nuget invalid json — fail_widget",
+        response.status,
+        {
+          cause,
+        },
+      );
     }
   }
 }

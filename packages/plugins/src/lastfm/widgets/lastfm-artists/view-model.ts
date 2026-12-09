@@ -4,7 +4,11 @@ export const NO_ARTISTS = "No artists";
 
 export type ArtistsViewModel =
   | { empty: true; title: string }
-  | { empty: false; title: string; items: readonly { title: string; meta?: string }[] };
+  | {
+      empty: false;
+      title: string;
+      items: readonly { title: string; meta?: string }[];
+    };
 
 export function artistsViewModel(payload: unknown): ArtistsViewModel {
   const artists = lastfmArtists(payload);

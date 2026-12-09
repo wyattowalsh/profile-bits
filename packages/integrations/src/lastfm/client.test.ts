@@ -36,7 +36,7 @@ describe("lastfm client (mocked HTTP)", () => {
       /fail_job/,
     );
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(SOURCE).toContain('redirect: LASTFM_REDIRECT');
+    expect(SOURCE).toContain("redirect: LASTFM_REDIRECT");
     expect(SOURCE).toContain("api_key");
     expect(SOURCE).not.toContain("Bearer");
     expect(SOURCE).toContain("LASTFM_MAX_BYTES");
@@ -57,14 +57,16 @@ describe("lastfm client (mocked HTTP)", () => {
     expect(dump.scrobbleValues).toEqual([0]);
     expect(dump.artists).toEqual([{ name: "Radiohead", playcount: 0 }]);
     const first = String(fetchMock.mock.calls[0]?.[0]);
-    expect(first.startsWith(lastfmMethodUrl("user.getrecenttracks", "rj"))).toBe(
-      true,
-    );
+    expect(
+      first.startsWith(lastfmMethodUrl("user.getrecenttracks", "rj")),
+    ).toBe(true);
     expect(first).toContain("api_key=secret-key");
     expect(first).toContain("format=json");
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(init.redirect).toBe("error");
-    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(
+      (init.headers as Record<string, string>).Authorization,
+    ).toBeUndefined();
     await client.fetchDump("rj");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -100,9 +102,7 @@ describe("lastfm client (mocked HTTP)", () => {
     });
     const huge = createLastfmClient({
       token: "secret-key",
-      fetch: vi.fn(async () =>
-        json(RECENT, 200),
-      ),
+      fetch: vi.fn(async () => json(RECENT, 200)),
     });
     const response = new Response("x".repeat(LASTFM_MAX_BYTES + 1), {
       status: 200,

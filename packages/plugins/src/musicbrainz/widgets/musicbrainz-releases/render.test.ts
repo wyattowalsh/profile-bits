@@ -33,7 +33,9 @@ describe("musicbrainz-releases render", () => {
     const node = (await fromJsx(
       createElement(ReleasesWidget, releasesViewModel(payload)),
     )) as TakumiNode;
-    expect(collectTexts(node)).toEqual(expect.arrayContaining(["Bleach", "1989"]));
+    expect(collectTexts(node)).toEqual(
+      expect.arrayContaining(["Bleach", "1989"]),
+    );
     const svg = await renderMusicbrainzReleasesSvg({ payload, theme: "dark" });
     expect(svg).toMatch(/width="480"/);
     expect(svg).toMatch(/height="160"/);
@@ -46,7 +48,9 @@ describe("musicbrainz-releases render", () => {
       createElement(ReleasesWidget, releasesViewModel({ releases: [] })),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_RELEASES);
-    const svg = await renderMusicbrainzReleasesSvg({ payload: { releases: [] } });
+    const svg = await renderMusicbrainzReleasesSvg({
+      payload: { releases: [] },
+    });
     expect(svg).toMatch(/height="160"/);
   });
 });

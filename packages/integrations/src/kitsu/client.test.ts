@@ -140,16 +140,19 @@ describe("kitsu client (mocked HTTP)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyKitsuHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({}, status));
-    await expect(
-      new KitsuClient({ fetch: fetchMock }).fetchDump("josh"),
-    ).rejects.toMatchObject({ outcome: "fail_widget", status });
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyKitsuHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        new KitsuClient({ fetch: fetchMock }).fetchDump("josh"),
+      ).rejects.toMatchObject({ outcome: "fail_widget", status });
+    },
+  );
 
   it("maps an empty user, invalid json, a failed library, oversize, redirect, and 302", async () => {
     await expect(
@@ -187,8 +190,12 @@ describe("kitsu client (mocked HTTP)", () => {
         }),
       }).fetchDump("josh"),
     ).rejects.toMatchObject({ message: "kitsu redirect — fail_widget" });
-    const redirected = vi.fn(async () =>
-      new Response(null, { status: 302, headers: { location: "https://evil.example" } }),
+    const redirected = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example" },
+        }),
     );
     await expect(
       new KitsuClient({ fetch: redirected }).fetchDump("josh"),
@@ -201,10 +208,14 @@ describe("kitsu client (mocked HTTP)", () => {
       assertPinnedKitsuUrl("http://kitsu.io/api/edge/users?filter[name]=josh"),
     ).toThrow(/https only/);
     expect(() =>
-      assertPinnedKitsuUrl("https://kitsu.app/api/edge/users?filter[name]=josh"),
+      assertPinnedKitsuUrl(
+        "https://kitsu.app/api/edge/users?filter[name]=josh",
+      ),
     ).toThrow(/pinned host/);
     expect(() =>
-      assertNotRestLanguages("https://api.github.com/repos/octocat/hello/languages"),
+      assertNotRestLanguages(
+        "https://api.github.com/repos/octocat/hello/languages",
+      ),
     ).toThrow(/REST \/languages/);
   });
 });

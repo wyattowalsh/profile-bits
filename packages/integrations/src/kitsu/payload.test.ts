@@ -51,10 +51,15 @@ describe("kitsu payload", () => {
 
   it("reads a normalized dump without inventing omitted fields", () => {
     expect(
-      kitsuUser({ user: { id: "9", name: "josh", followersCount: 0 }, entries: [] }),
+      kitsuUser({
+        user: { id: "9", name: "josh", followersCount: 0 },
+        entries: [],
+      }),
     ).toEqual({ id: "9", name: "josh", followersCount: 0 });
     expect(kitsuUser({ entries: [] })).toBeNull();
-    expect(kitsuUser({ user: { id: "9", name: "josh" } })?.ratingsCount).toBeUndefined();
+    expect(
+      kitsuUser({ user: { id: "9", name: "josh" } })?.ratingsCount,
+    ).toBeUndefined();
     expect(kitsuEntries({ entries: [{ status: "planned" }] })).toEqual([
       { status: "planned" },
     ]);

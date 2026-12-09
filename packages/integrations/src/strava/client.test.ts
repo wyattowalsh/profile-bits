@@ -26,14 +26,19 @@ const creds = {
 describe("strava client (mocked HTTP)", () => {
   it("fail_jobs missing credentials before fetch", () => {
     const fetchMock = vi.fn();
-    expect(() => new StravaClient({ ...creds, token: " ", fetch: fetchMock })).toThrow(
-      /fail_job/,
-    );
+    expect(
+      () => new StravaClient({ ...creds, token: " ", fetch: fetchMock }),
+    ).toThrow(/fail_job/);
     const previousId = process.env.STRAVA_CLIENT_ID;
     delete process.env.STRAVA_CLIENT_ID;
     try {
       expect(
-        () => new StravaClient({ token: "refresh-secret", clientSecret: "s", fetch: fetchMock }),
+        () =>
+          new StravaClient({
+            token: "refresh-secret",
+            clientSecret: "s",
+            fetch: fetchMock,
+          }),
       ).toThrow(/missing client id/);
     } finally {
       if (previousId === undefined) {
@@ -43,30 +48,32 @@ describe("strava client (mocked HTTP)", () => {
       }
     }
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(SOURCE).toContain('redirect: STRAVA_REDIRECT');
+    expect(SOURCE).toContain("redirect: STRAVA_REDIRECT");
     expect(SOURCE).toContain("STRAVA_TOKEN_URL");
     expect(SOURCE).toContain("STRAVA_ATHLETE_URL");
     expect(SOURCE).toContain("Bearer");
   });
 
   it("refreshes then reads the athlete and keeps distance 0", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/oauth/token")) {
-        expect(init?.method).toBe("POST");
-        expect(init?.redirect).toBe("error");
-        expect(String(init?.body)).toContain("refresh_token=refresh-secret");
-        expect(init?.headers).not.toHaveProperty("Authorization");
-        return json(TOKEN);
-      }
-      if (url.endsWith("/athlete/activities")) {
-        const headers = init?.headers as Record<string, string>;
-        expect(headers.Authorization).toBe("Bearer access-token");
-        expect(headers.Authorization).not.toContain("refresh-secret");
-        return json(ACTIVITIES);
-      }
-      return json(ATHLETE);
-    });
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/oauth/token")) {
+          expect(init?.method).toBe("POST");
+          expect(init?.redirect).toBe("error");
+          expect(String(init?.body)).toContain("refresh_token=refresh-secret");
+          expect(init?.headers).not.toHaveProperty("Authorization");
+          return json(TOKEN);
+        }
+        if (url.endsWith("/athlete/activities")) {
+          const headers = init?.headers as Record<string, string>;
+          expect(headers.Authorization).toBe("Bearer access-token");
+          expect(headers.Authorization).not.toContain("refresh-secret");
+          return json(ACTIVITIES);
+        }
+        return json(ATHLETE);
+      },
+    );
     const client = new StravaClient({ ...creds, fetch: fetchMock });
     const dump = await client.fetchDump();
     expect(dump.athlete).toEqual({ id: 9, username: "ada" });

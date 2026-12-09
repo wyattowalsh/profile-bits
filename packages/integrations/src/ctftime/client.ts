@@ -72,9 +72,13 @@ export function assertPinnedCtftimeUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new CtftimeClientError("ctftime invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new CtftimeClientError(
+      "ctftime invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new CtftimeClientError("ctftime https only — fail_widget");

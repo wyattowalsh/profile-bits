@@ -12,7 +12,10 @@ export const OPENDOTA_INTEGRATION_ID = "opendota" as const;
 export const OPENDOTA_AUTH = "none" as const;
 /** Yaml / client identity field. The API path parameter is the account id. */
 export const OPENDOTA_IDENTITY_KEY = "id" as const;
-export const OPENDOTA_WIDGET_IDS = ["opendota-player", "opendota-heroes"] as const;
+export const OPENDOTA_WIDGET_IDS = [
+  "opendota-player",
+  "opendota-heroes",
+] as const;
 export const OPENDOTA_DEFAULT_WIDGET_IDS = ["opendota-player"] as const;
 export const OPENDOTA_MISSING_TOKEN_OUTCOME = "render" as const;
 

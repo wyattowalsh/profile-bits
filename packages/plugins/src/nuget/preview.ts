@@ -12,9 +12,7 @@ export type NugetPreviewTarget = {
   payload?: unknown;
 };
 
-export function nugetPreviewElement(
-  input: NugetPreviewTarget,
-): ReactElement {
+export function nugetPreviewElement(input: NugetPreviewTarget): ReactElement {
   const theme = input.theme === undefined ? {} : { theme: input.theme };
   if (input.widget === "nuget-downloads") {
     return createElement(SecondCard, {

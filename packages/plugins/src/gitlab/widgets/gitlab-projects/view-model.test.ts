@@ -24,9 +24,7 @@ describe("projectsViewModel", () => {
   });
 
   it("does not invent a star count when the project omits it", () => {
-    expect(
-      projectsViewModel({ projects: [{ id: 1, name: "Bare" }] }),
-    ).toEqual({
+    expect(projectsViewModel({ projects: [{ id: 1, name: "Bare" }] })).toEqual({
       empty: false,
       title: "",
       items: [{ title: "Bare" }],

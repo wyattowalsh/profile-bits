@@ -36,7 +36,9 @@ describe("openalex catalog", () => {
     ]);
     expect(OPENALEX_DEFAULT_WIDGET_IDS).toEqual(["openalex-works"]);
     expect(OPENALEX_DEFAULT_WIDGET_IDS).not.toContain("openalex-citations");
-    expect(OPENALEX_WIDGET_INTEGRATIONS["openalex-works"]).toEqual(["openalex"]);
+    expect(OPENALEX_WIDGET_INTEGRATIONS["openalex-works"]).toEqual([
+      "openalex",
+    ]);
     expect(OPENALEX_WIDGET_INTEGRATIONS["openalex-citations"]).toEqual([
       "openalex",
     ]);
@@ -115,10 +117,7 @@ describe("openalex catalog", () => {
   });
 
   it("does not import types.ts and does not declare widgets as an array", () => {
-    const catalogSource = readFileSync(
-      join(catalogDir, "openalex.ts"),
-      "utf8",
-    );
+    const catalogSource = readFileSync(join(catalogDir, "openalex.ts"), "utf8");
     expect(catalogSource).not.toMatch(/from ["']\.\.\/types(?:\.ts)?["']/);
     expect(catalogSource).not.toMatch(/@profile-bits\/core/);
     expect(catalogSource).not.toMatch(/widgets:\s*z\.array/);

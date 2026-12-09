@@ -21,7 +21,11 @@ import {
 } from "./auth.js";
 import { type HuggingfaceDump, parseHuggingfaceModels } from "./payload.js";
 
-export { HUGGINGFACE_MAX_BYTES, HUGGINGFACE_TIMEOUT_MS, HUGGINGFACE_USER_AGENT };
+export {
+  HUGGINGFACE_MAX_BYTES,
+  HUGGINGFACE_TIMEOUT_MS,
+  HUGGINGFACE_USER_AGENT,
+};
 
 const REST_LANGUAGES = /\/repos\/[^/]+\/[^/]+\/languages(?:\?|$)/i;
 const PINNED_HOST = new URL(HUGGINGFACE_ORIGIN).hostname;
@@ -85,7 +89,11 @@ export function assertPinnedHuggingfaceUrl(urlString: string): URL {
   if (parsed.username !== "" || parsed.password !== "") {
     throw new HuggingfaceClientError("huggingface url userinfo — fail_widget");
   }
-  if (parsed.hostname !== PINNED_HOST || parsed.port !== "" || parsed.hash !== "") {
+  if (
+    parsed.hostname !== PINNED_HOST ||
+    parsed.port !== "" ||
+    parsed.hash !== ""
+  ) {
     throw new HuggingfaceClientError("huggingface pinned host — fail_widget");
   }
   if (parsed.pathname !== HUGGINGFACE_MODELS_PATH) {
@@ -182,7 +190,9 @@ export class HuggingfaceClient {
     const body = await this.requestJson(huggingfaceModelsUrl(author));
     const dump = parseHuggingfaceModels(body, author);
     if (dump == null) {
-      throw new HuggingfaceClientError("huggingface models failed — fail_widget");
+      throw new HuggingfaceClientError(
+        "huggingface models failed — fail_widget",
+      );
     }
     return dump;
   }
@@ -259,7 +269,10 @@ function wrapTransport(cause: unknown): HuggingfaceClientError {
   if (cause instanceof HuggingfaceClientError) {
     return cause;
   }
-  if (cause instanceof Error && cause.message.toLowerCase().includes("redirect")) {
+  if (
+    cause instanceof Error &&
+    cause.message.toLowerCase().includes("redirect")
+  ) {
     return new HuggingfaceClientError(
       "huggingface redirect — fail_widget",
       undefined,

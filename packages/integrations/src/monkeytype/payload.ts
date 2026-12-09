@@ -102,13 +102,17 @@ function collectPbs(bests: Record<string, unknown> | null): MonkeytypePb[] {
   return rows;
 }
 
-function readProfile(record: Record<string, unknown>): MonkeytypeProfile | null {
+function readProfile(
+  record: Record<string, unknown>,
+): MonkeytypeProfile | null {
   const name = cleanText(record.name);
   if (name === undefined) {
     return null;
   }
   const profile: MonkeytypeProfile = { name };
-  const completed = nonNegativeInt(asRecord(record.typingStats)?.completedTests);
+  const completed = nonNegativeInt(
+    asRecord(record.typingStats)?.completedTests,
+  );
   if (completed !== undefined) {
     profile.completedTests = completed;
   }

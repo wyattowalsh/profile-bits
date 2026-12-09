@@ -24,9 +24,9 @@ describe("scoresaber playerViewModel", () => {
   });
 
   it("does not invent a rank when the dump omits it", () => {
-    expect(playerViewModel({ player: { id: "1", name: "Beet", pp: 10 } })).toEqual(
-      { empty: true, title: NO_PLAYER },
-    );
+    expect(
+      playerViewModel({ player: { id: "1", name: "Beet", pp: 10 } }),
+    ).toEqual({ empty: true, title: NO_PLAYER });
     expect(playerViewModel({})).toEqual({ empty: true, title: NO_PLAYER });
   });
 });

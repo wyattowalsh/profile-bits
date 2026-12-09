@@ -67,9 +67,13 @@ export function assertPinnedExercismUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new ExercismClientError("exercism invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new ExercismClientError(
+      "exercism invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new ExercismClientError("exercism https only — fail_widget");
@@ -223,9 +227,13 @@ export class ExercismClient {
         );
       }
       if (isTimeoutError(cause)) {
-        throw new ExercismClientError("exercism timeout — fail_widget", undefined, {
-          cause,
-        });
+        throw new ExercismClientError(
+          "exercism timeout — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       throw new ExercismClientError(
         "exercism request failed — fail_widget",
@@ -259,7 +267,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > EXERCISM_MAX_BYTES) {
       await response.body?.cancel();
-      throw new ExercismClientError("exercism body exceeds 1 MiB — fail_widget");
+      throw new ExercismClientError(
+        "exercism body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {
@@ -279,7 +289,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > EXERCISM_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new ExercismClientError("exercism body exceeds 1 MiB — fail_widget");
+        throw new ExercismClientError(
+          "exercism body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

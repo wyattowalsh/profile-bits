@@ -30,7 +30,10 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { user: { userId: 1, displayName: "Jeff", reputation: 0 }, answers: [{ title: "How", score: 0 }] };
+const PAYLOAD = {
+  user: { userId: 1, displayName: "Jeff", reputation: 0 },
+  answers: [{ title: "How", score: 0 }],
+};
 
 describe("stack-reputation render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -40,7 +43,9 @@ describe("stack-reputation render", () => {
     const node = (await fromJsx(
       createElement(ReputationWidget, reputationViewModel(PAYLOAD)),
     )) as TakumiNode;
-    expect(collectTexts(node)).toEqual(expect.arrayContaining(["Reputation", "0"]));
+    expect(collectTexts(node)).toEqual(
+      expect.arrayContaining(["Reputation", "0"]),
+    );
     const svg = await renderReputationSvg({ payload: PAYLOAD, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
@@ -51,10 +56,15 @@ describe("stack-reputation render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const node = (await fromJsx(
-      createElement(ReputationWidget, reputationViewModel({ user: { displayName: 'Jeff' } })),
+      createElement(
+        ReputationWidget,
+        reputationViewModel({ user: { displayName: "Jeff" } }),
+      ),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_REPUTATION);
-    const svg = await renderReputationSvg({ payload: { user: { displayName: 'Jeff' } } });
+    const svg = await renderReputationSvg({
+      payload: { user: { displayName: "Jeff" } },
+    });
     expect(svg).toMatch(/height="160"/);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

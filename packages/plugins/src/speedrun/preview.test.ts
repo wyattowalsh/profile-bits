@@ -26,7 +26,9 @@ describe("speedrun preview", () => {
     const user = (await fromJsx(
       speedrunPreviewElement({ payload: DUMP, theme: "dark" }),
     )) as TakumiNode;
-    expect(collectTexts(user)).toEqual(expect.arrayContaining(["Zelda", "user"]));
+    expect(collectTexts(user)).toEqual(
+      expect.arrayContaining(["Zelda", "user"]),
+    );
     const pbs = (await speedrunPreviewNode({
       widget: "speedrun-pbs",
       payload: DUMP,

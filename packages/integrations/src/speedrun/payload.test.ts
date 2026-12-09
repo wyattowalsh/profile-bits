@@ -32,15 +32,15 @@ describe("speedrun payload", () => {
           { place: 1, game: { data: { names: { international: "   " } } } },
         ],
       }),
-    ).toEqual([
-      { game: "Game", category: "Any%", place: 0, timeSeconds: 0 },
-    ]);
+    ).toEqual([{ game: "Game", category: "Any%", place: 0, timeSeconds: 0 }]);
   });
 
   it("treats an empty lookup as an empty identity and an empty bests list as none", () => {
     expect(parseSpeedrunLookup(null)).toBeNull();
     expect(parseSpeedrunLookup({ data: [] })).toBeNull();
-    expect(parseSpeedrunLookup({ data: [{ id: "abc", names: {} }] })).toBeNull();
+    expect(
+      parseSpeedrunLookup({ data: [{ id: "abc", names: {} }] }),
+    ).toBeNull();
     expect(parseSpeedrunPbs({ data: [] })).toEqual([]);
     expect(parseSpeedrunPbs({})).toBeNull();
   });
@@ -50,7 +50,9 @@ describe("speedrun payload", () => {
       speedrunUser({ user: { id: "abc", name: "Zelda" }, pbs: [] }),
     ).toEqual({ id: "abc", name: "Zelda" });
     expect(speedrunUser({ pbs: [] })).toBeNull();
-    expect(speedrunPbs({ pbs: [{ game: "Game", place: 1 }] })[0]?.timeSeconds).toBeUndefined();
+    expect(
+      speedrunPbs({ pbs: [{ game: "Game", place: 1 }] })[0]?.timeSeconds,
+    ).toBeUndefined();
     expect(speedrunPbs({ user: { id: "abc", name: "Zelda" } })).toEqual([]);
   });
 });

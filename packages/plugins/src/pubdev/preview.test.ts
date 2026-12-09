@@ -20,10 +20,10 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "http",
-  "version": "1.2.0",
-  "description": "HTTP client",
-  "score": 80
+  name: "http",
+  version: "1.2.0",
+  description: "HTTP client",
+  score: 80,
 };
 
 describe("pubdev preview", () => {
@@ -33,23 +33,14 @@ describe("pubdev preview", () => {
       pubdevPreviewElement({ payload: DUMP, theme: "dark" }),
     )) as TakumiNode;
     expect(collectTexts(primary)).toEqual(
-      expect.arrayContaining([
-  "http",
-  "HTTP client",
-  "Version",
-  "1.2.0"
-]),
+      expect.arrayContaining(["http", "HTTP client", "Version", "1.2.0"]),
     );
     const secondary = (await pubdevPreviewNode({
       widget: "pub-score",
       payload: DUMP,
     })) as TakumiNode;
     expect(collectTexts(secondary)).toEqual(
-      expect.arrayContaining([
-  "http",
-  "Pub points",
-  "80%"
-]),
+      expect.arrayContaining(["http", "Pub points", "80%"]),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

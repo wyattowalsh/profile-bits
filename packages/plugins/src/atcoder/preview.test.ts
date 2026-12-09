@@ -19,7 +19,10 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const DUMP = { user: "tourist", history: [{ contestName: "ABC", newRating: 0 }, { newRating: 2 }] };
+const DUMP = {
+  user: "tourist",
+  history: [{ contestName: "ABC", newRating: 0 }, { newRating: 2 }],
+};
 
 describe("atcoder preview", () => {
   it("previews both widgets without fetching", async () => {

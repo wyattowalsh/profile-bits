@@ -48,9 +48,7 @@ export const BitbucketReposOptionsSchema = z.strictObject({
   filename: z.string().default(BITBUCKET_REPOS_FILENAME_DEFAULT),
   animate: z.boolean().default(BITBUCKET_ANIMATE_DEFAULT),
 });
-export type BitbucketReposOptions = z.infer<
-  typeof BitbucketReposOptionsSchema
->;
+export type BitbucketReposOptions = z.infer<typeof BitbucketReposOptionsSchema>;
 
 export const BitbucketWidgetsConfigSchema = z.strictObject({
   "bitbucket-user": BitbucketUserOptionsSchema.optional(),
@@ -70,6 +68,4 @@ export const BitbucketPluginConfigSchema = z.strictObject({
     }),
   widgets: BitbucketWidgetsConfigSchema.optional(),
 });
-export type BitbucketPluginConfig = z.infer<
-  typeof BitbucketPluginConfigSchema
->;
+export type BitbucketPluginConfig = z.infer<typeof BitbucketPluginConfigSchema>;

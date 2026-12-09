@@ -87,9 +87,13 @@ export function assertPinnedCodebergUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new CodebergClientError("codeberg invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new CodebergClientError(
+      "codeberg invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new CodebergClientError("codeberg https only — fail_widget");
@@ -97,11 +101,17 @@ export function assertPinnedCodebergUrl(urlString: string): URL {
   if (parsed.username !== "" || parsed.password !== "") {
     throw new CodebergClientError("codeberg url userinfo — fail_widget");
   }
-  if (parsed.hostname !== PINNED_HOST || parsed.port !== "" || parsed.hash !== "") {
+  if (
+    parsed.hostname !== PINNED_HOST ||
+    parsed.port !== "" ||
+    parsed.hash !== ""
+  ) {
     throw new CodebergClientError("codeberg pinned host — fail_widget");
   }
   const userPath = new RegExp(`^${CODEBERG_USERS_PATH}/[A-Za-z0-9._-]+$`);
-  const reposPath = new RegExp(`^${CODEBERG_USERS_PATH}/[A-Za-z0-9._-]+/repos$`);
+  const reposPath = new RegExp(
+    `^${CODEBERG_USERS_PATH}/[A-Za-z0-9._-]+/repos$`,
+  );
   if (userPath.test(parsed.pathname)) {
     if (parsed.search !== "") {
       throw new CodebergClientError("codeberg pinned query — fail_widget");
@@ -288,12 +298,17 @@ export class CodebergClient {
     if (cause instanceof CodebergClientError) {
       return cause;
     }
-    const raw = cause instanceof Error ? cause.message : "codeberg request failed";
+    const raw =
+      cause instanceof Error ? cause.message : "codeberg request failed";
     const message = redactCodebergToken(raw, this.token);
     if (message.toLowerCase().includes("redirect")) {
-      return new CodebergClientError("codeberg redirect — fail_widget", undefined, {
-        cause,
-      });
+      return new CodebergClientError(
+        "codeberg redirect — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (
       cause instanceof Error &&
@@ -301,9 +316,13 @@ export class CodebergClient {
         message.toLowerCase().includes("timeout") ||
         message.toLowerCase().includes("aborted"))
     ) {
-      return new CodebergClientError("codeberg timeout — fail_widget", undefined, {
-        cause,
-      });
+      return new CodebergClientError(
+        "codeberg timeout — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     return new CodebergClientError(
       redactCodebergToken("codeberg request failed — fail_widget", this.token),
@@ -319,7 +338,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > CODEBERG_MAX_BYTES) {
       await response.body?.cancel();
-      throw new CodebergClientError("codeberg body exceeds 1 MiB — fail_widget");
+      throw new CodebergClientError(
+        "codeberg body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {
@@ -339,7 +360,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > CODEBERG_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new CodebergClientError("codeberg body exceeds 1 MiB — fail_widget");
+        throw new CodebergClientError(
+          "codeberg body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

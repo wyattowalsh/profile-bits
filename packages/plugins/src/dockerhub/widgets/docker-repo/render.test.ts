@@ -8,7 +8,6 @@ import { renderRepoSvg } from "./render.js";
 import { EMPTY_TITLE, repoViewModel } from "./view-model.js";
 import { RepoWidget } from "./widget.js";
 
-
 type TakumiNode = { text?: string; children?: TakumiNode[] };
 
 function collectTexts(node: TakumiNode): string[] {
@@ -37,7 +36,9 @@ describe("RepoWidget render", () => {
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
     expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
-    const node = await fromJsx(createElement(RepoWidget, repoViewModel(payload)));
+    const node = await fromJsx(
+      createElement(RepoWidget, repoViewModel(payload)),
+    );
     expect(node).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

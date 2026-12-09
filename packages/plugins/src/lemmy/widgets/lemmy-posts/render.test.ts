@@ -8,7 +8,6 @@ import { renderPostsSvg } from "./render.js";
 import { EMPTY_TITLE, postsViewModel } from "./view-model.js";
 import { PostsWidget } from "./widget.js";
 
-
 type TakumiNode = { text?: string; children?: TakumiNode[] };
 
 function collectTexts(node: TakumiNode): string[] {
@@ -37,7 +36,9 @@ describe("PostsWidget render", () => {
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
     expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
-    const node = await fromJsx(createElement(PostsWidget, postsViewModel(payload)));
+    const node = await fromJsx(
+      createElement(PostsWidget, postsViewModel(payload)),
+    );
     expect(node).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
@@ -46,7 +47,10 @@ describe("PostsWidget render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const payload = { posts: [] };
-    expect(postsViewModel(payload)).toEqual({ empty: true, title: EMPTY_TITLE });
+    expect(postsViewModel(payload)).toEqual({
+      empty: true,
+      title: EMPTY_TITLE,
+    });
     const node = (await fromJsx(
       createElement(PostsWidget, postsViewModel(payload)),
     )) as TakumiNode;

@@ -17,7 +17,10 @@ function collectTexts(node: TakumiNode): string[] {
 
 const DUMP = {
   profile: { name: "typer", completedTests: 8, xp: 0 },
-  pbs: [{ wpm: 0, timestamp: 1 }, { wpm: 90, timestamp: 2 }],
+  pbs: [
+    { wpm: 0, timestamp: 1 },
+    { wpm: 90, timestamp: 2 },
+  ],
 };
 
 describe("monkeytype preview", () => {

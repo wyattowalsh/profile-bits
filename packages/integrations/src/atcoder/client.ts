@@ -72,9 +72,13 @@ export function assertPinnedAtcoderUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new AtcoderClientError("atcoder invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new AtcoderClientError(
+      "atcoder invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new AtcoderClientError("atcoder https only — fail_widget");

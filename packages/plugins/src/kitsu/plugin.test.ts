@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import { BIT_EXPORTS } from "@profile-bits/bits";
 import { describe, expect, it } from "vitest";
 import { KITSU_WIDGET_INTEGRATIONS } from "../../../core/src/catalog/kitsu.ts";
-import { deriveIntegrationUnion, KITSU_BITS_USED, kitsuPlugin } from "./plugin.js";
+import {
+  deriveIntegrationUnion,
+  KITSU_BITS_USED,
+  kitsuPlugin,
+} from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
 const STARTER = ["Theme", "Frame", "Stack", "Row", "Text", "Muted"];

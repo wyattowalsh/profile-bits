@@ -8,7 +8,6 @@ import { renderPieSvg } from "./render.js";
 import { EMPTY_TITLE, pieViewModel } from "./view-model.js";
 import { PieWidget } from "./widget.js";
 
-
 type TakumiNode = { text?: string; children?: TakumiNode[] };
 
 function collectTexts(node: TakumiNode): string[] {

@@ -2,26 +2,26 @@ import { describe, expect, it, vi } from "vitest";
 import { EMPTY_SENTENCE, viewModel } from "./view-model.js";
 
 const DUMP = {
-  "name": "http",
-  "version": "1.2.0",
-  "description": "HTTP client",
-  "score": 80
+  name: "http",
+  version: "1.2.0",
+  description: "HTTP client",
+  score: 80,
 };
 
 describe("pub-package view model", () => {
   it("reads the dump without fetching", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     expect(viewModel(DUMP)).toEqual({
-  "empty": false,
-  "title": "http",
-  "description": "HTTP client",
-  "stats": [
-    {
-      "label": "Version",
-      "value": "1.2.0"
-    }
-  ]
-});
+      empty: false,
+      title: "http",
+      description: "HTTP client",
+      stats: [
+        {
+          label: "Version",
+          value: "1.2.0",
+        },
+      ],
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

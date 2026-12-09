@@ -20,15 +20,12 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "monolog/monolog",
-  "description": "Logs",
-  "version": "3.0.0",
-  "type": "library",
-  "license": "MIT",
-  "downloads": [
-    4,
-    10
-  ]
+  name: "monolog/monolog",
+  description: "Logs",
+  version: "3.0.0",
+  type: "library",
+  license: "MIT",
+  downloads: [4, 10],
 };
 
 describe("packagist preview", () => {
@@ -39,26 +36,22 @@ describe("packagist preview", () => {
     )) as TakumiNode;
     expect(collectTexts(primary)).toEqual(
       expect.arrayContaining([
-  "monolog/monolog",
-  "Logs",
-  "Version",
-  "3.0.0",
-  "Type",
-  "library",
-  "License",
-  "MIT"
-]),
+        "monolog/monolog",
+        "Logs",
+        "Version",
+        "3.0.0",
+        "Type",
+        "library",
+        "License",
+        "MIT",
+      ]),
     );
     const secondary = (await packagistPreviewNode({
       widget: "packagist-downloads",
       payload: DUMP,
     })) as TakumiNode;
     expect(collectTexts(secondary)).toEqual(
-      expect.arrayContaining([
-  "monolog/monolog",
-  "Downloads",
-  "10"
-]),
+      expect.arrayContaining(["monolog/monolog", "Downloads", "10"]),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

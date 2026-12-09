@@ -45,7 +45,10 @@ describe("kitsu-user render", () => {
 
   it("renders the empty card when stats are omitted", async () => {
     const node = (await fromJsx(
-      createElement(UserWidget, userViewModel({ user: { id: "9", name: "josh" } })),
+      createElement(
+        UserWidget,
+        userViewModel({ user: { id: "9", name: "josh" } }),
+      ),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_USER);
     const svg = await renderKitsuUserSvg({

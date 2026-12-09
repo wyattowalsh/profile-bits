@@ -33,7 +33,9 @@ describe("exercism-tracks render", () => {
     const node = (await fromJsx(
       createElement(TracksWidget, tracksViewModel(payload)),
     )) as TakumiNode;
-    expect(collectTexts(node)).toEqual(expect.arrayContaining(["Rust", "0/90"]));
+    expect(collectTexts(node)).toEqual(
+      expect.arrayContaining(["Rust", "0/90"]),
+    );
     const svg = await renderExercismTracksSvg({ payload, theme: "dark" });
     expect(svg).toMatch(/width="480"/);
     expect(svg).toMatch(/height="160"/);

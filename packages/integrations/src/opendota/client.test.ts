@@ -36,9 +36,7 @@ const PLAYER = {
   mmr_estimate: { estimate: 5000 },
 };
 
-const HEROES = [
-  { hero_id: 1, localized_name: "Anti-Mage", games: 10, win: 0 },
-];
+const HEROES = [{ hero_id: 1, localized_name: "Anti-Mage", games: 10, win: 0 }];
 
 function jsonResponse(
   body: unknown,
@@ -89,7 +87,9 @@ describe("opendota client (mocked HTTP)", () => {
     expect(() => assertOpendotaActionToken(undefined)).not.toThrow();
     expect(() => assertOpendotaActionToken("")).not.toThrow();
     expect(() => assertOpendotaActionToken("   ")).not.toThrow();
-    expect(() => new OpendotaClient({ token: "", fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new OpendotaClient({ token: "", fetch: vi.fn() }),
+    ).not.toThrow();
     expect(CLIENT_SOURCE).toContain('redirect: "error"');
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).toContain("JSON.parse");
@@ -146,7 +146,9 @@ describe("opendota client (mocked HTTP)", () => {
       opendotaHeroesUrl("86745912"),
     ]);
     expect(urls[0]).toBe("https://api.opendota.com/api/players/86745912");
-    expect(urls[1]).toBe("https://api.opendota.com/api/players/86745912/heroes");
+    expect(urls[1]).toBe(
+      "https://api.opendota.com/api/players/86745912/heroes",
+    );
     for (const call of fetchMock.mock.calls) {
       const init = call[1] as RequestInit;
       expect(init.method).toBe("GET");
@@ -182,26 +184,33 @@ describe("opendota client (mocked HTTP)", () => {
       outcome: "fail_widget",
       message: "opendota empty id — fail_widget",
     });
-    await expect(client.fetchDump("https://evil.example")).rejects.toMatchObject({
+    await expect(
+      client.fetchDump("https://evil.example"),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
       message: "opendota invalid id — fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyOpendotaHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({ error: "no" }, status));
-    const client = new OpendotaClient({ fetch: fetchMock });
-    await expect(client.fetchDump("86745912")).rejects.toMatchObject({
-      outcome: "fail_widget",
-      status,
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyOpendotaHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () =>
+        jsonResponse({ error: "no" }, status),
+      );
+      const client = new OpendotaClient({ fetch: fetchMock });
+      await expect(client.fetchDump("86745912")).rejects.toMatchObject({
+        outcome: "fail_widget",
+        status,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("maps an empty player and invalid json to fail_widget", async () => {
     const empty = new OpendotaClient({
@@ -279,11 +288,12 @@ describe("opendota client (mocked HTTP)", () => {
   });
 
   it("fails the widget on a 302 and does not follow it", async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(null, {
-        status: 302,
-        headers: { location: "https://evil.example/api/players/1" },
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example/api/players/1" },
+        }),
     );
     const client = new OpendotaClient({ fetch: fetchMock });
     await expect(client.fetchDump("86745912")).rejects.toMatchObject({
@@ -299,7 +309,9 @@ describe("opendota client (mocked HTTP)", () => {
       assertPinnedOpendotaUrl("http://api.opendota.com/api/players/1"),
     ).toThrow(/https only/);
     expect(() =>
-      assertPinnedOpendotaUrl("https://user:pass@api.opendota.com/api/players/1"),
+      assertPinnedOpendotaUrl(
+        "https://user:pass@api.opendota.com/api/players/1",
+      ),
     ).toThrow(/userinfo/);
     expect(() =>
       assertPinnedOpendotaUrl("https://opendota.com/api/players/1"),
@@ -311,9 +323,13 @@ describe("opendota client (mocked HTTP)", () => {
       assertPinnedOpendotaUrl("https://api.opendota.com/api/players/1?x=1"),
     ).toThrow(/pinned query/);
     expect(() =>
-      assertNotRestLanguages("https://api.github.com/repos/octocat/hello/languages"),
+      assertNotRestLanguages(
+        "https://api.github.com/repos/octocat/hello/languages",
+      ),
     ).toThrow(/REST \/languages/);
-    expect(opendotaPlayerUrl("1")).toBe("https://api.opendota.com/api/players/1");
+    expect(opendotaPlayerUrl("1")).toBe(
+      "https://api.opendota.com/api/players/1",
+    );
     expect(opendotaHeroesUrl("1")).toBe(
       "https://api.opendota.com/api/players/1/heroes",
     );

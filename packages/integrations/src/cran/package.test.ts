@@ -3,9 +3,7 @@ import { normalizeCranPackage } from "./package.js";
 
 describe("cran package", () => {
   it("trims a valid identity", () => {
-    expect(normalizeCranPackage(" ggplot2 ")).toBe(
-      "ggplot2",
-    );
+    expect(normalizeCranPackage(" ggplot2 ")).toBe("ggplot2");
   });
 
   it("rejects an empty identity, a URL, and a path", () => {

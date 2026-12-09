@@ -12,10 +12,7 @@ export const PUBDEV_PLUGIN_ID = "pubdev" as const;
 export const PUBDEV_INTEGRATION_ID = "pubdev" as const;
 export const PUBDEV_AUTH = "none" as const;
 export const PUBDEV_IDENTITY_KEY = "package" as const;
-export const PUBDEV_WIDGET_IDS = [
-  "pub-package",
-  "pub-score",
-] as const;
+export const PUBDEV_WIDGET_IDS = ["pub-package", "pub-score"] as const;
 export const PUBDEV_DEFAULT_WIDGET_IDS = ["pub-package"] as const;
 export const PUBDEV_MISSING_TOKEN_OUTCOME = "render" as const;
 
@@ -48,17 +45,13 @@ export const PubScoreOptionsSchema = z.strictObject({
   filename: z.string().default(PUBDEV_SCORE_FILENAME_DEFAULT),
   animate: z.boolean().default(PUBDEV_ANIMATE_DEFAULT),
 });
-export type PubScoreOptions = z.infer<
-  typeof PubScoreOptionsSchema
->;
+export type PubScoreOptions = z.infer<typeof PubScoreOptionsSchema>;
 
 export const PubdevWidgetsConfigSchema = z.strictObject({
   "pub-package": PubPackageOptionsSchema.optional(),
   "pub-score": PubScoreOptionsSchema.optional(),
 });
-export type PubdevWidgetsConfig = z.infer<
-  typeof PubdevWidgetsConfigSchema
->;
+export type PubdevWidgetsConfig = z.infer<typeof PubdevWidgetsConfigSchema>;
 
 /** Yaml `plugins.pubdev`. Identity key is `package`. */
 export const PubdevPluginConfigSchema = z.strictObject({
@@ -70,6 +63,4 @@ export const PubdevPluginConfigSchema = z.strictObject({
     }),
   widgets: PubdevWidgetsConfigSchema.optional(),
 });
-export type PubdevPluginConfig = z.infer<
-  typeof PubdevPluginConfigSchema
->;
+export type PubdevPluginConfig = z.infer<typeof PubdevPluginConfigSchema>;

@@ -2,25 +2,22 @@ import { describe, expect, it, vi } from "vitest";
 import { EMPTY_SENTENCE, viewModel } from "./view-model.js";
 
 const DUMP = {
-  "name": "rails",
-  "info": "Ruby on Rails",
-  "version": "7.1.0",
-  "license": "MIT",
-  "downloads": 100,
-  "versionDownloads": 5
+  name: "rails",
+  info: "Ruby on Rails",
+  version: "7.1.0",
+  license: "MIT",
+  downloads: 100,
+  versionDownloads: 5,
 };
 
 describe("rubygems-downloads view model", () => {
   it("reads the dump without fetching", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     expect(viewModel(DUMP)).toEqual({
-  "empty": false,
-  "title": "rails",
-  "values": [
-    5,
-    100
-  ]
-});
+      empty: false,
+      title: "rails",
+      values: [5, 100],
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

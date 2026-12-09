@@ -29,7 +29,9 @@ describe("discogs-collection render", () => {
       "discogs/payload.ts",
     );
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const payload = { releases: [{ title: "Album", year: 0, artist: "Artist" }] };
+    const payload = {
+      releases: [{ title: "Album", year: 0, artist: "Artist" }],
+    };
     const node = (await fromJsx(
       createElement(CollectionWidget, collectionViewModel(payload)),
     )) as TakumiNode;

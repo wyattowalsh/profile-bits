@@ -32,11 +32,7 @@ export class ModrinthClientError extends Error {
   readonly outcome = "fail_widget" as const;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    status?: number,
-    options?: { cause?: unknown },
-  ) {
+  constructor(message: string, status?: number, options?: { cause?: unknown }) {
     super(message, options);
     if (status !== undefined) {
       this.status = status;
@@ -70,9 +66,13 @@ export function assertPinnedModrinthUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new ModrinthClientError("modrinth invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new ModrinthClientError(
+      "modrinth invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new ModrinthClientError("modrinth https only — fail_widget");
@@ -93,9 +93,7 @@ export function assertPinnedModrinthUrl(urlString: string): URL {
 }
 
 /** Non-2xx fails the widget, including 401, 403, 404, and 429. */
-export function classifyModrinthHttp(
-  status: number,
-): "render" | "fail_widget" {
+export function classifyModrinthHttp(status: number): "render" | "fail_widget" {
   if (status >= 200 && status < 300) {
     return "render";
   }
@@ -211,18 +209,30 @@ export class ModrinthClient {
         throw cause;
       }
       if (isRedirectFetchError(cause)) {
-        throw new ModrinthClientError("modrinth redirect — fail_widget", undefined, {
-          cause,
-        });
+        throw new ModrinthClientError(
+          "modrinth redirect — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       if (isTimeoutError(cause)) {
-        throw new ModrinthClientError("modrinth timeout — fail_widget", undefined, {
-          cause,
-        });
+        throw new ModrinthClientError(
+          "modrinth timeout — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
-      throw new ModrinthClientError("modrinth request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new ModrinthClientError(
+        "modrinth request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyModrinthHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -235,9 +245,13 @@ export class ModrinthClient {
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
-      throw new ModrinthClientError("modrinth invalid json — fail_widget", response.status, {
-        cause,
-      });
+      throw new ModrinthClientError(
+        "modrinth invalid json — fail_widget",
+        response.status,
+        {
+          cause,
+        },
+      );
     }
   }
 }
@@ -248,7 +262,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > MODRINTH_MAX_BYTES) {
       await response.body?.cancel();
-      throw new ModrinthClientError("modrinth body exceeds 1 MiB — fail_widget");
+      throw new ModrinthClientError(
+        "modrinth body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {
@@ -268,7 +284,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > MODRINTH_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new ModrinthClientError("modrinth body exceeds 1 MiB — fail_widget");
+        throw new ModrinthClientError(
+          "modrinth body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

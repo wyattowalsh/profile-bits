@@ -96,9 +96,13 @@ export function assertPinnedOpenalexUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new OpenalexClientError("openalex invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new OpenalexClientError(
+      "openalex invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new OpenalexClientError("openalex https only — fail_widget");
@@ -283,7 +287,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > OPENALEX_MAX_BYTES) {
       await response.body?.cancel();
-      throw new OpenalexClientError("openalex body exceeds 1 MiB — fail_widget");
+      throw new OpenalexClientError(
+        "openalex body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {

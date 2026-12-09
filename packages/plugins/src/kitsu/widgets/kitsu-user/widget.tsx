@@ -1,4 +1,12 @@
-import { Frame, Muted, Row, Stack, Stat, Text, Theme } from "@profile-bits/bits";
+import {
+  Frame,
+  Muted,
+  Row,
+  Stack,
+  Stat,
+  Text,
+  Theme,
+} from "@profile-bits/bits";
 import type { WidgetTheme } from "@profile-bits/renderer";
 import type { UserViewModel } from "./view-model.js";
 

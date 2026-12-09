@@ -12,9 +12,7 @@ export type LastfmPreviewTarget = {
   payload?: unknown;
 };
 
-export function lastfmPreviewElement(
-  input: LastfmPreviewTarget,
-): ReactElement {
+export function lastfmPreviewElement(input: LastfmPreviewTarget): ReactElement {
   const theme = input.theme === undefined ? {} : { theme: input.theme };
   if (input.widget === "lastfm-artists") {
     return createElement(ArtistsWidget, {

@@ -11,7 +11,10 @@ export const YOUTUBE_PLUGIN_ID = "youtube" as const;
 export const YOUTUBE_INTEGRATION_ID = "youtube" as const;
 export const YOUTUBE_AUTH = "required" as const;
 export const YOUTUBE_IDENTITY_KEY = "channel" as const;
-export const YOUTUBE_WIDGET_IDS = ["youtube-channel", "youtube-uploads"] as const;
+export const YOUTUBE_WIDGET_IDS = [
+  "youtube-channel",
+  "youtube-uploads",
+] as const;
 export const YOUTUBE_DEFAULT_WIDGET_IDS = ["youtube-channel"] as const;
 export const YOUTUBE_MISSING_TOKEN_OUTCOME = "fail_job" as const;
 

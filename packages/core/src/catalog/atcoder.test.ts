@@ -100,9 +100,9 @@ describe("atcoder catalog", () => {
         widgets: ["atcoder-rating"],
       }).success,
     ).toBe(false);
-    expect(AtcoderWidgetsConfigSchema.safeParse(["atcoder-rating"]).success).toBe(
-      false,
-    );
+    expect(
+      AtcoderWidgetsConfigSchema.safeParse(["atcoder-rating"]).success,
+    ).toBe(false);
   });
 
   it("does not import types.ts and does not declare widgets as an array", () => {

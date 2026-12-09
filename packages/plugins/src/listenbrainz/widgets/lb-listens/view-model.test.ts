@@ -4,7 +4,9 @@ import { EMPTY_TITLE, sparkViewModel } from "./view-model.js";
 describe("listenbrainz spark view model", () => {
   it("names one empty sentence", () => {
     expect(EMPTY_TITLE.includes(" data")).toBe(true);
-    expect(EMPTY_TITLE.split(".").filter((part) => part.trim() !== "")).toHaveLength(1);
+    expect(
+      EMPTY_TITLE.split(".").filter((part) => part.trim() !== ""),
+    ).toHaveLength(1);
   });
 
   it("keeps a zero point and does not invent a series", () => {

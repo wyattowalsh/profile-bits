@@ -3,9 +3,7 @@ import { normalizeHexpmPackage } from "./package.js";
 
 describe("hexpm package", () => {
   it("trims a valid identity", () => {
-    expect(normalizeHexpmPackage(" phoenix ")).toBe(
-      "phoenix",
-    );
+    expect(normalizeHexpmPackage(" phoenix ")).toBe("phoenix");
   });
 
   it("rejects an empty identity, a URL, and a path", () => {

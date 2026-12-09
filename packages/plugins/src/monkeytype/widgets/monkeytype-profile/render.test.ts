@@ -33,7 +33,9 @@ describe("monkeytype-profile render", () => {
     const node = (await fromJsx(
       createElement(ProfileWidget, profileViewModel(payload)),
     )) as TakumiNode;
-    expect(collectTexts(node)).toEqual(expect.arrayContaining(["typer", "XP", "0"]));
+    expect(collectTexts(node)).toEqual(
+      expect.arrayContaining(["typer", "XP", "0"]),
+    );
     const svg = await renderMonkeytypeProfileSvg({ payload, theme: "dark" });
     expect(svg).toMatch(/width="480"/);
     expect(svg).toMatch(/height="160"/);
@@ -43,7 +45,10 @@ describe("monkeytype-profile render", () => {
 
   it("renders the empty card when stats are omitted", async () => {
     const node = (await fromJsx(
-      createElement(ProfileWidget, profileViewModel({ profile: { name: "typer" } })),
+      createElement(
+        ProfileWidget,
+        profileViewModel({ profile: { name: "typer" } }),
+      ),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_PROFILE);
     const svg = await renderMonkeytypeProfileSvg({

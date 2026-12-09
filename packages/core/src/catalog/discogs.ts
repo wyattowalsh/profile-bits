@@ -50,7 +50,10 @@ export const DiscogsTokenEnvSchema = z
   .string()
   .trim()
   .min(1)
-  .regex(DISCOGS_TOKEN_ENV_NAME, "token_env must be an environment variable name")
+  .regex(
+    DISCOGS_TOKEN_ENV_NAME,
+    "token_env must be an environment variable name",
+  )
   .refine((value) => !value.toUpperCase().startsWith("INPUT_"), {
     message: "token_env must not be an INPUT_* name",
   });

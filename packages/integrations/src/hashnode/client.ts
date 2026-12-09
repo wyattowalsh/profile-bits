@@ -85,9 +85,13 @@ export function assertHashnodeUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new HashnodeClientError("hashnode invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new HashnodeClientError(
+      "hashnode invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.origin !== HASHNODE_ORIGIN || parsed.pathname !== "/") {
     throw new HashnodeClientError("hashnode pinned host — fail_widget");
@@ -232,10 +236,17 @@ export class HashnodeClient {
         signal: AbortSignal.timeout(HASHNODE_TIMEOUT_MS),
       });
     } catch (cause: unknown) {
-      if (cause instanceof Error && cause.message.toLowerCase().includes("redirect")) {
-        throw new HashnodeClientError("hashnode redirect — fail_widget", undefined, {
-          cause,
-        });
+      if (
+        cause instanceof Error &&
+        cause.message.toLowerCase().includes("redirect")
+      ) {
+        throw new HashnodeClientError(
+          "hashnode redirect — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       if (
         cause instanceof Error &&
@@ -243,13 +254,21 @@ export class HashnodeClient {
           cause.message.toLowerCase().includes("timeout") ||
           cause.message.toLowerCase().includes("aborted"))
       ) {
-        throw new HashnodeClientError("hashnode timeout — fail_widget", undefined, {
-          cause,
-        });
+        throw new HashnodeClientError(
+          "hashnode timeout — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
-      throw new HashnodeClientError("hashnode request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new HashnodeClientError(
+        "hashnode request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyHashnodeHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -283,7 +302,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > HASHNODE_MAX_BYTES) {
       await response.body?.cancel();
-      throw new HashnodeClientError("hashnode body exceeds 1 MiB — fail_widget");
+      throw new HashnodeClientError(
+        "hashnode body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {
@@ -303,7 +324,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > HASHNODE_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new HashnodeClientError("hashnode body exceeds 1 MiB — fail_widget");
+        throw new HashnodeClientError(
+          "hashnode body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

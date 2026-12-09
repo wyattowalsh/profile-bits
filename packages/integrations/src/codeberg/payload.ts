@@ -105,12 +105,16 @@ export function codebergRepos(payload: unknown): CodebergRepo[] {
   const rows: CodebergRepo[] = [];
   for (const item of repos) {
     const record = asRecord(item);
-    const title = clean(typeof record?.title === "string" ? record.title : undefined);
+    const title = clean(
+      typeof record?.title === "string" ? record.title : undefined,
+    );
     if (title === undefined) {
       continue;
     }
     const row: CodebergRepo = { title };
-    const meta = clean(typeof record?.meta === "string" ? record.meta : undefined);
+    const meta = clean(
+      typeof record?.meta === "string" ? record.meta : undefined,
+    );
     if (meta !== undefined) {
       row.meta = meta;
     }

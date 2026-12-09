@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 import { classifyHttp } from "@profile-bits/core";
 import { describe, expect, it, vi } from "vitest";
 import { EXERCISM_MAX_BYTES } from "../../../core/src/catalog/exercism.ts";
-import { assertExercismActionToken, exercismRequiresAuthorization } from "./auth.js";
+import {
+  assertExercismActionToken,
+  exercismRequiresAuthorization,
+} from "./auth.js";
 import {
   assertNotRestLanguages,
   assertPinnedExercismUrl,
@@ -68,7 +71,10 @@ describe("exercism client (mocked HTTP)", () => {
     const first = getSharedExercismClient(run, { fetch: fetchMock });
     expect(getSharedExercismClient(run, { fetch: vi.fn() })).toBe(first);
     expect(createExercismClient({ fetch: fetchMock })).not.toBe(first);
-    const client = new ExercismClient({ token: "secret-token", fetch: fetchMock });
+    const client = new ExercismClient({
+      token: "secret-token",
+      fetch: fetchMock,
+    });
     const dump = await client.fetchDump(" iHiD ");
     expect(dump.profile).toEqual({ handle: "iHiD", completed: 2, total: 0 });
     expect(dump.tracks).toEqual([{ title: "Rust", completed: 1, total: 10 }]);
@@ -95,21 +101,26 @@ describe("exercism client (mocked HTTP)", () => {
       new ExercismClient({ fetch: fetchMock }).fetchDump("   "),
     ).rejects.toMatchObject({ message: "exercism empty user — fail_widget" });
     await expect(
-      new ExercismClient({ fetch: fetchMock }).fetchDump("https://evil.example"),
+      new ExercismClient({ fetch: fetchMock }).fetchDump(
+        "https://evil.example",
+      ),
     ).rejects.toMatchObject({ message: "exercism invalid user — fail_widget" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyExercismHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({}, status));
-    await expect(
-      new ExercismClient({ fetch: fetchMock }).fetchDump("iHiD"),
-    ).rejects.toMatchObject({ outcome: "fail_widget", status });
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyExercismHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        new ExercismClient({ fetch: fetchMock }).fetchDump("iHiD"),
+      ).rejects.toMatchObject({ outcome: "fail_widget", status });
+    },
+  );
 
   it("maps an empty profile, invalid json, oversize, redirect, and 302", async () => {
     await expect(
@@ -138,8 +149,12 @@ describe("exercism client (mocked HTTP)", () => {
         }),
       }).fetchDump("iHiD"),
     ).rejects.toMatchObject({ message: "exercism redirect — fail_widget" });
-    const redirected = vi.fn(async () =>
-      new Response(null, { status: 302, headers: { location: "https://evil.example" } }),
+    const redirected = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example" },
+        }),
     );
     await expect(
       new ExercismClient({ fetch: redirected }).fetchDump("iHiD"),
@@ -158,7 +173,9 @@ describe("exercism client (mocked HTTP)", () => {
       assertPinnedExercismUrl("https://exercism.org/api/v2/tracks"),
     ).toThrow(/pinned path/);
     expect(() =>
-      assertNotRestLanguages("https://api.github.com/repos/octocat/hello/languages"),
+      assertNotRestLanguages(
+        "https://api.github.com/repos/octocat/hello/languages",
+      ),
     ).toThrow(/REST \/languages/);
   });
 });

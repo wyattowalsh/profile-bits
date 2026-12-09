@@ -74,9 +74,13 @@ export function assertPinnedOpendotaUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new OpendotaClientError("opendota invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new OpendotaClientError(
+      "opendota invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new OpendotaClientError("opendota https only — fail_widget");
@@ -90,7 +94,10 @@ export function assertPinnedOpendotaUrl(urlString: string): URL {
   if (parsed.hash !== "") {
     throw new OpendotaClientError("opendota pinned url — fail_widget");
   }
-  if (!PLAYER_PATH.test(parsed.pathname) && !HEROES_PATH.test(parsed.pathname)) {
+  if (
+    !PLAYER_PATH.test(parsed.pathname) &&
+    !HEROES_PATH.test(parsed.pathname)
+  ) {
     throw new OpendotaClientError("opendota pinned path — fail_widget");
   }
   if ([...parsed.searchParams.keys()].length !== 0) {
@@ -276,7 +283,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > OPENDOTA_MAX_BYTES) {
       await response.body?.cancel();
-      throw new OpendotaClientError("opendota body exceeds 1 MiB — fail_widget");
+      throw new OpendotaClientError(
+        "opendota body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {
@@ -296,7 +305,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > OPENDOTA_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new OpendotaClientError("opendota body exceeds 1 MiB — fail_widget");
+        throw new OpendotaClientError(
+          "opendota body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

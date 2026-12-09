@@ -10,7 +10,13 @@ const LABELS: Readonly<Record<string, string>> = {
   dropped: "Dropped",
 };
 
-const ORDER = ["current", "completed", "planned", "on_hold", "dropped"] as const;
+const ORDER = [
+  "current",
+  "completed",
+  "planned",
+  "on_hold",
+  "dropped",
+] as const;
 
 export type LibraryPart = { readonly label: string; readonly value: number };
 

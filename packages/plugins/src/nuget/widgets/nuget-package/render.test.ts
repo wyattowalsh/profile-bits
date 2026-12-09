@@ -31,15 +31,12 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "id": "Newtonsoft.Json",
-  "version": "13.0.3",
-  "description": "JSON",
-  "totalDownloads": 1000,
-  "authors": "James",
-  "series": [
-    2,
-    0
-  ]
+  id: "Newtonsoft.Json",
+  version: "13.0.3",
+  description: "JSON",
+  totalDownloads: 1000,
+  authors: "James",
+  series: [2, 0],
 };
 
 describe("nuget-package render", () => {
@@ -52,15 +49,15 @@ describe("nuget-package render", () => {
     )) as TakumiNode;
     expect(collectTexts(node)).toEqual(
       expect.arrayContaining([
-  "Newtonsoft.Json",
-  "JSON",
-  "Version",
-  "13.0.3",
-  "Downloads",
-  "1000",
-  "Authors",
-  "James"
-]),
+        "Newtonsoft.Json",
+        "JSON",
+        "Version",
+        "13.0.3",
+        "Downloads",
+        "1000",
+        "Authors",
+        "James",
+      ]),
     );
     const svg = await renderCardSvg({ payload: DUMP, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);

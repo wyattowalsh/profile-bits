@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ctftimeEvents,
-  ctftimeUser,
-  parseCtftimeUser,
-} from "./payload.js";
+import { ctftimeEvents, ctftimeUser, parseCtftimeUser } from "./payload.js";
 
 describe("ctftime payload", () => {
   it("keeps rating 0 and omits a missing rating", () => {
@@ -42,10 +38,7 @@ describe("ctftime payload", () => {
     expect(ctftimeUser({ user: { nickname: "more" } })?.rating).toBeUndefined();
     expect(
       ctftimeEvents({
-        events: [
-          { label: "DEF CON", points: 0 },
-          { label: "Plaid" },
-        ],
+        events: [{ label: "DEF CON", points: 0 }, { label: "Plaid" }],
       })[1]?.points,
     ).toBeUndefined();
     expect(

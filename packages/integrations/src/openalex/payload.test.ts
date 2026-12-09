@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  openalexAuthor,
-  parseOpenalexAuthor,
-} from "./payload.js";
+import { openalexAuthor, parseOpenalexAuthor } from "./payload.js";
 
 describe("openalex payload", () => {
   it("keeps present counts, including zero, and drops extra keys", () => {

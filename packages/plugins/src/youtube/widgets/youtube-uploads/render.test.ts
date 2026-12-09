@@ -30,7 +30,14 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { channel: { title: "Bits", thumbnailUrl: "https://i.ytimg.com/a.jpg", subscriberCount: 0 }, uploadValues: [0, 1] };
+const PAYLOAD = {
+  channel: {
+    title: "Bits",
+    thumbnailUrl: "https://i.ytimg.com/a.jpg",
+    subscriberCount: 0,
+  },
+  uploadValues: [0, 1],
+};
 
 describe("youtube-uploads render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {

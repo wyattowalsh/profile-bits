@@ -10,7 +10,10 @@ export const ATCODER_PLUGIN_ID = "atcoder" as const;
 export const ATCODER_INTEGRATION_ID = "atcoder" as const;
 export const ATCODER_AUTH = "none" as const;
 export const ATCODER_IDENTITY_KEY = "user" as const;
-export const ATCODER_WIDGET_IDS = ["atcoder-rating", "atcoder-history"] as const;
+export const ATCODER_WIDGET_IDS = [
+  "atcoder-rating",
+  "atcoder-history",
+] as const;
 export const ATCODER_DEFAULT_WIDGET_IDS = ["atcoder-rating"] as const;
 export const ATCODER_MISSING_TOKEN_OUTCOME = "render" as const;
 

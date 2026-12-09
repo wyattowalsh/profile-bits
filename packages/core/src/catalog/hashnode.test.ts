@@ -108,10 +108,7 @@ describe("hashnode catalog", () => {
   });
 
   it("keeps the object schema inside the catalog module", () => {
-    const catalogSource = readFileSync(
-      join(catalogDir, "hashnode.ts"),
-      "utf8",
-    );
+    const catalogSource = readFileSync(join(catalogDir, "hashnode.ts"), "utf8");
     expect(catalogSource).not.toMatch(/from ["']\.\.\/types(?:\.ts)?["']/);
     expect(catalogSource).not.toMatch(/widgets:\s*z\.array/);
     expect(catalogSource).toContain("z.strictObject");

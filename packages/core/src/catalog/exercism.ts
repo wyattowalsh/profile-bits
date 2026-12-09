@@ -56,9 +56,7 @@ export const ExercismWidgetsConfigSchema = z.strictObject({
   "exercism-profile": ExercismProfileOptionsSchema.optional(),
   "exercism-tracks": ExercismTracksOptionsSchema.optional(),
 });
-export type ExercismWidgetsConfig = z.infer<
-  typeof ExercismWidgetsConfigSchema
->;
+export type ExercismWidgetsConfig = z.infer<typeof ExercismWidgetsConfigSchema>;
 
 /** Yaml `plugins.exercism`. Identity key is `user`. */
 export const ExercismPluginConfigSchema = z.strictObject({

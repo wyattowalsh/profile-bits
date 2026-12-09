@@ -18,10 +18,12 @@ describe("musicbrainz releasesViewModel", () => {
   });
 
   it("does not invent a release when the dump omits them", () => {
-    expect(releasesViewModel({ artist: { id: "x", name: "Nirvana" } })).toEqual({
-      empty: true,
-      title: NO_RELEASES,
-    });
+    expect(releasesViewModel({ artist: { id: "x", name: "Nirvana" } })).toEqual(
+      {
+        empty: true,
+        title: NO_RELEASES,
+      },
+    );
     expect(releasesViewModel({ releases: [] })).toEqual({
       empty: true,
       title: NO_RELEASES,

@@ -210,7 +210,9 @@ export function anilistActivity(payload: unknown): AnilistActivity[] {
   const rows: AnilistActivity[] = [];
   for (const item of activity) {
     const record = asRecord(item);
-    const label = clean(typeof record?.label === "string" ? record.label : undefined);
+    const label = clean(
+      typeof record?.label === "string" ? record.label : undefined,
+    );
     const at = record?.at;
     if (label === undefined || typeof at !== "number" || !Number.isFinite(at)) {
       continue;

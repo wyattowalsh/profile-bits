@@ -26,6 +26,8 @@ export function kitsuPreviewElement(input: KitsuPreviewTarget): ReactElement {
   });
 }
 
-export async function kitsuPreviewNode(input: KitsuPreviewTarget): Promise<Node> {
+export async function kitsuPreviewNode(
+  input: KitsuPreviewTarget,
+): Promise<Node> {
   return fromJsx(kitsuPreviewElement(input));
 }

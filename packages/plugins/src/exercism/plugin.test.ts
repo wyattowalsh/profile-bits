@@ -62,13 +62,18 @@ describe("exercismPlugin pack registry", () => {
     expect(exercismPlugin.defaults.widgets).toEqual(["exercism-profile"]);
     expect(exercismPlugin.defaults.widgets).not.toContain("exercism-tracks");
     expect(exercismPlugin.integrations).toEqual(
-      deriveIntegrationUnion(EXERCISM_WIDGET_INTEGRATIONS, exercismPlugin.widgets),
+      deriveIntegrationUnion(
+        EXERCISM_WIDGET_INTEGRATIONS,
+        exercismPlugin.widgets,
+      ),
     );
   });
 
   it("starts bitsUsed with the layout bits and unions imported bits", () => {
     expect(exercismPlugin.bitsUsed).toEqual(EXERCISM_BITS_USED);
-    expect([...exercismPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(STARTER);
+    expect([...exercismPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(
+      STARTER,
+    );
     const source = sourceOf(PACK_DIR);
     const imported = new Set(bitImports(source));
     expect(imported.has("Ring")).toBe(true);

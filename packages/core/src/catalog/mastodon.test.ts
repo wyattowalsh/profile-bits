@@ -36,7 +36,9 @@ describe("mastodon catalog", () => {
     expect(MASTODON_WIDGET_INTEGRATIONS["mastodon-profile"]).toEqual([
       "mastodon",
     ]);
-    expect(MASTODON_WIDGET_INTEGRATIONS["mastodon-posts"]).toEqual(["mastodon"]);
+    expect(MASTODON_WIDGET_INTEGRATIONS["mastodon-posts"]).toEqual([
+      "mastodon",
+    ]);
     expect(MASTODON_MISSING_TOKEN_OUTCOME).toBe("render");
     expect(MASTODON_MISSING_TOKEN_OUTCOME).not.toBe("fail_job");
     expect(MASTODON_USER_AGENT).toBe("profile-bits");

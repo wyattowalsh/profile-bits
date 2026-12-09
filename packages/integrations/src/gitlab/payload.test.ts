@@ -20,10 +20,7 @@ describe("gitlab payload", () => {
         { id: 10, name: "   " },
         { id: 11, name: "Uncounted" },
       ]),
-    ).toEqual([
-      { name: "GitLab", starCount: 0 },
-      { name: "Uncounted" },
-    ]);
+    ).toEqual([{ name: "GitLab", starCount: 0 }, { name: "Uncounted" }]);
     expect(parseGitlabProjects([{ name: "Uncounted" }])?.[0]?.starCount).toBe(
       undefined,
     );

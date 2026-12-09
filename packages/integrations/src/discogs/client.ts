@@ -92,16 +92,28 @@ export function assertPinnedDiscogsUrl(urlString: string): URL {
     );
   }
   if (parsed.protocol !== "https:") {
-    throw new DiscogsClientError("fail_widget", "discogs https only — fail_widget");
+    throw new DiscogsClientError(
+      "fail_widget",
+      "discogs https only — fail_widget",
+    );
   }
   if (parsed.username !== "" || parsed.password !== "") {
-    throw new DiscogsClientError("fail_widget", "discogs url userinfo — fail_widget");
+    throw new DiscogsClientError(
+      "fail_widget",
+      "discogs url userinfo — fail_widget",
+    );
   }
   if (parsed.hostname !== PINNED_HOST || parsed.port !== "") {
-    throw new DiscogsClientError("fail_widget", "discogs pinned host — fail_widget");
+    throw new DiscogsClientError(
+      "fail_widget",
+      "discogs pinned host — fail_widget",
+    );
   }
   if (parsed.hash !== "") {
-    throw new DiscogsClientError("fail_widget", "discogs pinned url — fail_widget");
+    throw new DiscogsClientError(
+      "fail_widget",
+      "discogs pinned url — fail_widget",
+    );
   }
   if (parsed.searchParams.has(DISCOGS_TOKEN_PARAM)) {
     throw new DiscogsClientError(
@@ -113,7 +125,10 @@ export function assertPinnedDiscogsUrl(urlString: string): URL {
   const collection = COLLECTION_PATH.exec(parsed.pathname);
   const id = profile?.[1] ?? collection?.[1];
   if (id === undefined || !DISCOGS_ID.test(id)) {
-    throw new DiscogsClientError("fail_widget", "discogs pinned path — fail_widget");
+    throw new DiscogsClientError(
+      "fail_widget",
+      "discogs pinned path — fail_widget",
+    );
   }
   const keys = [...parsed.searchParams.keys()];
   if (profile != null) {
@@ -128,7 +143,10 @@ export function assertPinnedDiscogsUrl(urlString: string): URL {
     keys[0] !== "per_page" ||
     parsed.searchParams.get("per_page") !== "10"
   ) {
-    throw new DiscogsClientError("fail_widget", "discogs pinned query — fail_widget");
+    throw new DiscogsClientError(
+      "fail_widget",
+      "discogs pinned query — fail_widget",
+    );
   }
   assertNotRestLanguages(parsed.href);
   return parsed;
@@ -161,8 +179,8 @@ export function classifyDiscogsHttp(status: number): "render" | "fail_widget" {
 function cacheKey(bareUrl: string): string {
   const parsed = new URL(bareUrl);
   const params: Record<string, string> = {};
-  for (const [key, value] of [...parsed.searchParams.entries()].sort((left, right) =>
-    left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0,
+  for (const [key, value] of [...parsed.searchParams.entries()].sort(
+    (left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0),
   )) {
     if (key === DISCOGS_TOKEN_PARAM) {
       continue;

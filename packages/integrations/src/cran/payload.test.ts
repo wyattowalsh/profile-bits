@@ -35,6 +35,8 @@ describe("cran payload", () => {
 
   it("rejects an empty list and a different package", () => {
     expect(parseCranDump([], "ggplot2")).toBeNull();
-    expect(parseCranDump([{ package: "other", downloads: 1 }], "ggplot2")).toBeNull();
+    expect(
+      parseCranDump([{ package: "other", downloads: 1 }], "ggplot2"),
+    ).toBeNull();
   });
 });

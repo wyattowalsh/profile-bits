@@ -1,4 +1,12 @@
-import { Frame, Muted, Ring, Row, Stack, Text, Theme } from "@profile-bits/bits";
+import {
+  Frame,
+  Muted,
+  Ring,
+  Row,
+  Stack,
+  Text,
+  Theme,
+} from "@profile-bits/bits";
 import type { WidgetTheme } from "@profile-bits/renderer";
 import type { CardModel } from "./view-model.js";
 

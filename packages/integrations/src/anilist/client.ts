@@ -98,9 +98,13 @@ export function assertAnilistUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new AnilistClientError("anilist invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new AnilistClientError(
+      "anilist invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.origin !== ANILIST_ORIGIN || parsed.pathname !== "/") {
     throw new AnilistClientError("anilist pinned host — fail_widget");
@@ -255,10 +259,17 @@ export class AnilistClient {
         signal: AbortSignal.timeout(ANILIST_TIMEOUT_MS),
       });
     } catch (cause: unknown) {
-      if (cause instanceof Error && cause.message.toLowerCase().includes("redirect")) {
-        throw new AnilistClientError("anilist redirect — fail_widget", undefined, {
-          cause,
-        });
+      if (
+        cause instanceof Error &&
+        cause.message.toLowerCase().includes("redirect")
+      ) {
+        throw new AnilistClientError(
+          "anilist redirect — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       if (
         cause instanceof Error &&
@@ -266,13 +277,21 @@ export class AnilistClient {
           cause.message.toLowerCase().includes("timeout") ||
           cause.message.toLowerCase().includes("aborted"))
       ) {
-        throw new AnilistClientError("anilist timeout — fail_widget", undefined, {
-          cause,
-        });
+        throw new AnilistClientError(
+          "anilist timeout — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
-      throw new AnilistClientError("anilist request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new AnilistClientError(
+        "anilist request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyAnilistHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -326,7 +345,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > ANILIST_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new AnilistClientError("anilist body exceeds 1 MiB — fail_widget");
+        throw new AnilistClientError(
+          "anilist body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

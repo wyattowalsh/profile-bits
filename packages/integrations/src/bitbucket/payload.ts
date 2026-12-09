@@ -104,7 +104,11 @@ function httpsUrl(value: unknown): string | undefined {
   }
   try {
     const url = new URL(text);
-    if (url.protocol !== "https:" || url.username !== "" || url.password !== "") {
+    if (
+      url.protocol !== "https:" ||
+      url.username !== "" ||
+      url.password !== ""
+    ) {
       return undefined;
     }
     return url.href;

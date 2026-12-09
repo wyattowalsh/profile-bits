@@ -31,14 +31,14 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "Atlassian",
-  "avatar": "https://bitbucket.org/account/atlassian/avatar/32/",
-  "repos": [
+  name: "Atlassian",
+  avatar: "https://bitbucket.org/account/atlassian/avatar/32/",
+  repos: [
     {
-      "title": "atlas",
-      "meta": "python"
-    }
-  ]
+      title: "atlas",
+      meta: "python",
+    },
+  ],
 };
 
 describe("bitbucket-repos render", () => {
@@ -50,11 +50,7 @@ describe("bitbucket-repos render", () => {
       createElement(Card, viewModel(DUMP)),
     )) as TakumiNode;
     expect(collectTexts(node)).toEqual(
-      expect.arrayContaining([
-  "Atlassian",
-  "atlas",
-  "python"
-]),
+      expect.arrayContaining(["Atlassian", "atlas", "python"]),
     );
     const svg = await renderCardSvg({ payload: DUMP, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);

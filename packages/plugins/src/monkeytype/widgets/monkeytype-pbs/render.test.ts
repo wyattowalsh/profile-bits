@@ -24,12 +24,19 @@ function collectTexts(node: TakumiNode): string[] {
 
 describe("monkeytype-pbs render", () => {
   it("renders a 480x160 sparkline from an inline dump without fetching", async () => {
-    expect(readFileSync(join(dir, "widget.tsx"), "utf8")).toContain("Sparkline");
+    expect(readFileSync(join(dir, "widget.tsx"), "utf8")).toContain(
+      "Sparkline",
+    );
     expect(readFileSync(join(dir, "view-model.ts"), "utf8")).toContain(
       "monkeytype/payload.ts",
     );
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const payload = { pbs: [{ wpm: 0, timestamp: 1 }, { wpm: 80, timestamp: 2 }] };
+    const payload = {
+      pbs: [
+        { wpm: 0, timestamp: 1 },
+        { wpm: 80, timestamp: 2 },
+      ],
+    };
     const node = (await fromJsx(
       createElement(PbsWidget, pbsViewModel(payload)),
     )) as TakumiNode;

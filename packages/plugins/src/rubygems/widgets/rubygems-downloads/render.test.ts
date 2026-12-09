@@ -31,12 +31,12 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "rails",
-  "info": "Ruby on Rails",
-  "version": "7.1.0",
-  "license": "MIT",
-  "downloads": 100,
-  "versionDownloads": 5
+  name: "rails",
+  info: "Ruby on Rails",
+  version: "7.1.0",
+  license: "MIT",
+  downloads: 100,
+  versionDownloads: 5,
 };
 
 describe("rubygems-downloads render", () => {
@@ -48,11 +48,7 @@ describe("rubygems-downloads render", () => {
       createElement(Card, viewModel(DUMP)),
     )) as TakumiNode;
     expect(collectTexts(node)).toEqual(
-      expect.arrayContaining([
-  "rails",
-  "Downloads",
-  "100"
-]),
+      expect.arrayContaining(["rails", "Downloads", "100"]),
     );
     const svg = await renderCardSvg({ payload: DUMP, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);

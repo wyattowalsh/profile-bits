@@ -1,6 +1,9 @@
 import { fromJsx } from "@profile-bits/renderer";
 import { describe, expect, it, vi } from "vitest";
-import { listenbrainzPreviewElement, listenbrainzPreviewNode } from "./preview.js";
+import {
+  listenbrainzPreviewElement,
+  listenbrainzPreviewNode,
+} from "./preview.js";
 
 const DUMP = {
   profile: { name: "Ada", handle: "ada" },

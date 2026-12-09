@@ -29,7 +29,9 @@ describe("discogs-profile render", () => {
       "discogs/payload.ts",
     );
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const payload = { profile: { id: "collector", name: "Ada", collectionCount: 0 } };
+    const payload = {
+      profile: { id: "collector", name: "Ada", collectionCount: 0 },
+    };
     const node = (await fromJsx(
       createElement(ProfileWidget, profileViewModel(payload)),
     )) as TakumiNode;

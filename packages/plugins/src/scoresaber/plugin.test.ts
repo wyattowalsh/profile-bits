@@ -56,7 +56,9 @@ describe("scoresaberPlugin pack registry", () => {
     ]);
     expect(scoresaberPlugin.widgets).toHaveLength(2);
     expect(scoresaberPlugin.defaults.widgets).toEqual(["scoresaber-player"]);
-    expect(scoresaberPlugin.defaults.widgets).not.toContain("scoresaber-scores");
+    expect(scoresaberPlugin.defaults.widgets).not.toContain(
+      "scoresaber-scores",
+    );
     expect(scoresaberPlugin.integrations).toEqual(["scoresaber"]);
     expect(scoresaberPlugin.integrations).toEqual(
       deriveIntegrationUnion(

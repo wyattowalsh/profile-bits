@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  parseRubygemsDump,
-  rubygemsSeries,
-  rubygemsStat,
-} from "./payload.js";
+import { parseRubygemsDump, rubygemsSeries, rubygemsStat } from "./payload.js";
 
 describe("rubygems payload", () => {
   it("parses the gem and orders version downloads before the total", () => {

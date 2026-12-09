@@ -31,9 +31,9 @@ describe("exercism payload", () => {
     expect(
       parseExercismProfile({ profile: { handle: "solo" } })?.profile.total,
     ).toBeUndefined();
-    expect(parseExercismProfile({ profile: { handle: "solo" } })?.tracks).toEqual(
-      [],
-    );
+    expect(
+      parseExercismProfile({ profile: { handle: "solo" } })?.tracks,
+    ).toEqual([]);
   });
 
   it("treats a missing handle as an empty identity", () => {
@@ -44,7 +44,10 @@ describe("exercism payload", () => {
 
   it("reads a normalized dump without inventing omitted fields", () => {
     expect(
-      exercismProfile({ profile: { handle: "iHiD", completed: 0 }, tracks: [] }),
+      exercismProfile({
+        profile: { handle: "iHiD", completed: 0 },
+        tracks: [],
+      }),
     ).toEqual({ handle: "iHiD", completed: 0 });
     expect(exercismProfile({ tracks: [] })).toBeNull();
     expect(

@@ -72,7 +72,10 @@ describe("musicbrainz client (mocked HTTP)", () => {
     const first = getSharedMusicbrainzClient(run, { fetch: fetchMock });
     expect(getSharedMusicbrainzClient(run, { fetch: vi.fn() })).toBe(first);
     expect(createMusicbrainzClient({ fetch: fetchMock })).not.toBe(first);
-    const client = new MusicbrainzClient({ token: "secret-token", fetch: fetchMock });
+    const client = new MusicbrainzClient({
+      token: "secret-token",
+      fetch: fetchMock,
+    });
     const dump = await client.fetchDump(` ${MBID.toUpperCase()} `);
     expect(dump.artist).toEqual({ id: MBID, name: "Nirvana", type: "Group" });
     expect(dump.releases).toEqual([{ title: "Bleach", date: "1989" }]);
@@ -99,20 +102,25 @@ describe("musicbrainz client (mocked HTTP)", () => {
     ).rejects.toMatchObject({ message: "musicbrainz empty id — fail_widget" });
     await expect(
       new MusicbrainzClient({ fetch: fetchMock }).fetchDump("not-a-uuid"),
-    ).rejects.toMatchObject({ message: "musicbrainz invalid id — fail_widget" });
+    ).rejects.toMatchObject({
+      message: "musicbrainz invalid id — fail_widget",
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyMusicbrainzHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({}, status));
-    await expect(
-      new MusicbrainzClient({ fetch: fetchMock }).fetchDump(MBID),
-    ).rejects.toMatchObject({ outcome: "fail_widget", status });
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyMusicbrainzHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        new MusicbrainzClient({ fetch: fetchMock }).fetchDump(MBID),
+      ).rejects.toMatchObject({ outcome: "fail_widget", status });
+    },
+  );
 
   it("maps an empty artist, invalid json, oversize, redirect, and 302", async () => {
     await expect(
@@ -141,8 +149,12 @@ describe("musicbrainz client (mocked HTTP)", () => {
         }),
       }).fetchDump(MBID),
     ).rejects.toMatchObject({ message: "musicbrainz redirect — fail_widget" });
-    const redirected = vi.fn(async () =>
-      new Response(null, { status: 302, headers: { location: "https://evil.example" } }),
+    const redirected = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example" },
+        }),
     );
     await expect(
       new MusicbrainzClient({ fetch: redirected }).fetchDump(MBID),
@@ -165,7 +177,9 @@ describe("musicbrainz client (mocked HTTP)", () => {
       assertPinnedMusicbrainzUrl("https://musicbrainz.org/ws/2/release"),
     ).toThrow(/pinned path/);
     expect(() =>
-      assertNotRestLanguages("https://api.github.com/repos/octocat/hello/languages"),
+      assertNotRestLanguages(
+        "https://api.github.com/repos/octocat/hello/languages",
+      ),
     ).toThrow(/REST \/languages/);
   });
 });

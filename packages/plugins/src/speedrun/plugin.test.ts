@@ -60,13 +60,18 @@ describe("speedrunPlugin pack registry", () => {
     expect(speedrunPlugin.defaults.widgets).toEqual(["speedrun-user"]);
     expect(speedrunPlugin.defaults.widgets).not.toContain("speedrun-pbs");
     expect(speedrunPlugin.integrations).toEqual(
-      deriveIntegrationUnion(SPEEDRUN_WIDGET_INTEGRATIONS, speedrunPlugin.widgets),
+      deriveIntegrationUnion(
+        SPEEDRUN_WIDGET_INTEGRATIONS,
+        speedrunPlugin.widgets,
+      ),
     );
   });
 
   it("starts bitsUsed with the layout bits and unions imported bits", () => {
     expect(speedrunPlugin.bitsUsed).toEqual(SPEEDRUN_BITS_USED);
-    expect([...speedrunPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(STARTER);
+    expect([...speedrunPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(
+      STARTER,
+    );
     const source = sourceOf(PACK_DIR);
     const imported = new Set(bitImports(source));
     expect(imported.has("Stat")).toBe(true);

@@ -14,10 +14,7 @@ describe("scoresaber scoresViewModel", () => {
     ).toEqual({
       empty: false,
       title: "",
-      items: [
-        { title: "Song", meta: "0 pp · #1" },
-        { title: "Other" },
-      ],
+      items: [{ title: "Song", meta: "0 pp · #1" }, { title: "Other" }],
     });
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

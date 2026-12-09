@@ -97,8 +97,10 @@ describe("youtube catalog", () => {
         .success,
     ).toBe(false);
     expect(
-      YoutubePluginConfigSchema.safeParse({ channel: "UCtest", bits: ["Image"] })
-        .success,
+      YoutubePluginConfigSchema.safeParse({
+        channel: "UCtest",
+        bits: ["Image"],
+      }).success,
     ).toBe(false);
     expect(
       YoutubePluginConfigSchema.safeParse({

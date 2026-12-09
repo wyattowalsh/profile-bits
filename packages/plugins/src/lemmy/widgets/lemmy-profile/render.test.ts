@@ -8,7 +8,6 @@ import { renderProfileSvg } from "./render.js";
 import { EMPTY_TITLE, profileViewModel } from "./view-model.js";
 import { ProfileWidget } from "./widget.js";
 
-
 type TakumiNode = { text?: string; children?: TakumiNode[] };
 
 function collectTexts(node: TakumiNode): string[] {
@@ -32,12 +31,20 @@ describe("ProfileWidget render", () => {
     expect(WIDGET_SOURCE).toContain("Image");
     expect(WIDGET_SOURCE).not.toMatch(/\bfetch\s*\(/);
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const payload = { profile: { name: "Ada", handle: "ada", avatar: "https://cdn.example/a.png" } };
+    const payload = {
+      profile: {
+        name: "Ada",
+        handle: "ada",
+        avatar: "https://cdn.example/a.png",
+      },
+    };
     const svg = await renderProfileSvg({ payload, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
     expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
-    const node = await fromJsx(createElement(ProfileWidget, profileViewModel(payload)));
+    const node = await fromJsx(
+      createElement(ProfileWidget, profileViewModel(payload)),
+    );
     expect(node).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
@@ -46,7 +53,10 @@ describe("ProfileWidget render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const payload = { posts: [] };
-    expect(profileViewModel(payload)).toEqual({ empty: true, title: EMPTY_TITLE });
+    expect(profileViewModel(payload)).toEqual({
+      empty: true,
+      title: EMPTY_TITLE,
+    });
     const node = (await fromJsx(
       createElement(ProfileWidget, profileViewModel(payload)),
     )) as TakumiNode;

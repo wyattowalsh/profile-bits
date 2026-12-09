@@ -8,7 +8,9 @@ import {
 
 describe("codeberg payload", () => {
   it("keeps zero stars and omits a missing repository star count", () => {
-    expect(parseCodebergUser({ login: " ada ", starred_repos_count: 0 })).toEqual({
+    expect(
+      parseCodebergUser({ login: " ada ", starred_repos_count: 0 }),
+    ).toEqual({
       login: "ada",
       stars: 0,
     });
@@ -27,7 +29,9 @@ describe("codeberg payload", () => {
     ]);
     expect(codebergStars({ stars: 0 })).toBe(0);
     expect(codebergStars({ login: "ada" })).toBeUndefined();
-    expect(codebergRepos({ repos: [{ title: "plain" }] })).toEqual([{ title: "plain" }]);
+    expect(codebergRepos({ repos: [{ title: "plain" }] })).toEqual([
+      { title: "plain" },
+    ]);
   });
 
   it("treats a missing login as an empty identity", () => {

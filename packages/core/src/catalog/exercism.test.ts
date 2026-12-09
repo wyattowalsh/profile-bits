@@ -84,7 +84,8 @@ describe("exercism catalog", () => {
       false,
     );
     expect(
-      ExercismPluginConfigSchema.safeParse({ user: "iHiD", token: "x" }).success,
+      ExercismPluginConfigSchema.safeParse({ user: "iHiD", token: "x" })
+        .success,
     ).toBe(false);
     expect(
       ExercismPluginConfigSchema.safeParse({

@@ -20,14 +20,14 @@ function collectTexts(node: TakumiNode): string[] {
 }
 
 const DUMP = {
-  "name": "Atlassian",
-  "avatar": "https://bitbucket.org/account/atlassian/avatar/32/",
-  "repos": [
+  name: "Atlassian",
+  avatar: "https://bitbucket.org/account/atlassian/avatar/32/",
+  repos: [
     {
-      "title": "atlas",
-      "meta": "python"
-    }
-  ]
+      title: "atlas",
+      meta: "python",
+    },
+  ],
 };
 
 describe("bitbucket preview", () => {
@@ -37,20 +37,14 @@ describe("bitbucket preview", () => {
       bitbucketPreviewElement({ payload: DUMP, theme: "dark" }),
     )) as TakumiNode;
     expect(collectTexts(primary)).toEqual(
-      expect.arrayContaining([
-  "Atlassian"
-]),
+      expect.arrayContaining(["Atlassian"]),
     );
     const secondary = (await bitbucketPreviewNode({
       widget: "bitbucket-repos",
       payload: DUMP,
     })) as TakumiNode;
     expect(collectTexts(secondary)).toEqual(
-      expect.arrayContaining([
-  "Atlassian",
-  "atlas",
-  "python"
-]),
+      expect.arrayContaining(["Atlassian", "atlas", "python"]),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

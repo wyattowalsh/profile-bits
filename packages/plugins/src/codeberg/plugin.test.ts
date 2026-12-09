@@ -78,10 +78,16 @@ describe("codebergPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/codeberg-repos/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/codeberg-repos/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/codeberg-stars/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/codeberg-stars/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("List")).toBe(true);

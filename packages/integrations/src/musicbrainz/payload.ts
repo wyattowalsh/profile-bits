@@ -61,7 +61,8 @@ function readRelease(raw: unknown): MusicbrainzRelease | null {
     return null;
   }
   const release: MusicbrainzRelease = { title };
-  const date = cleanText(record.date) ?? cleanText(record["first-release-date"]);
+  const date =
+    cleanText(record.date) ?? cleanText(record["first-release-date"]);
   if (date !== undefined) {
     release.date = date;
   }

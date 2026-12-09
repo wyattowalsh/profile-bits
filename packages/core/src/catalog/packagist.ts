@@ -40,7 +40,9 @@ export const PackagistPackageOptionsSchema = z.strictObject({
   filename: z.string().default(PACKAGIST_PACKAGE_FILENAME_DEFAULT),
   animate: z.boolean().default(PACKAGIST_ANIMATE_DEFAULT),
 });
-export type PackagistPackageOptions = z.infer<typeof PackagistPackageOptionsSchema>;
+export type PackagistPackageOptions = z.infer<
+  typeof PackagistPackageOptionsSchema
+>;
 
 export const PackagistDownloadsOptionsSchema = z.strictObject({
   filename: z.string().default(PACKAGIST_DOWNLOADS_FILENAME_DEFAULT),
@@ -68,6 +70,4 @@ export const PackagistPluginConfigSchema = z.strictObject({
     }),
   widgets: PackagistWidgetsConfigSchema.optional(),
 });
-export type PackagistPluginConfig = z.infer<
-  typeof PackagistPluginConfigSchema
->;
+export type PackagistPluginConfig = z.infer<typeof PackagistPluginConfigSchema>;
