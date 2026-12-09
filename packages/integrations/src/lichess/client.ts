@@ -6,6 +6,7 @@
 import { classifyHttp, type SkipFailOutcome } from "@profile-bits/core";
 import { RequestCache, type RestCacheParts, restCacheKey } from "../cache.js";
 import { HTTP_MAX_BYTES } from "../http/ssrf.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import {
   assertLichessActionToken,
   lichessAuthorizationHeader,
@@ -28,6 +29,7 @@ export type LichessFetch = (
 
 export type CreateLichessClientInput = {
   fetch?: LichessFetch;
+  signal?: AbortSignal;
   inputs?: LichessInputs;
 };
 
@@ -111,7 +113,7 @@ export function assertPinnedLichessUrl(urlString: string): URL {
   if (parsed.username !== "" || parsed.password !== "") {
     throw new LichessClientError("fail_widget", "url userinfo");
   }
-  if (parsed.hostname !== "lichess.org") {
+  if (parsed.origin !== LICHESS_ORIGIN) {
     throw new LichessClientError("fail_widget", "pinned host");
   }
   if (!parsed.pathname.startsWith("/api/")) {
@@ -124,10 +126,12 @@ export function assertPinnedLichessUrl(urlString: string): URL {
 export class LichessClient {
   readonly scopes = LICHESS_SCOPES;
   private readonly fetchImpl: LichessFetch;
+  private readonly signal?: AbortSignal;
   private readonly cache = new RequestCache();
 
   constructor(context: LichessRunContext = {}) {
     this.fetchImpl = context.fetch ?? globalThis.fetch;
+    this.signal = context.signal;
     assertLichessActionToken(undefined);
     if (lichessRequiresAuthorization()) {
       throw new LichessClientError(
@@ -256,25 +260,56 @@ export class LichessClient {
       "User-Agent": LICHESS_USER_AGENT,
       ...lichessAuthorizationHeader(undefined),
     };
-    const response = await this.fetchImpl(url, { method: "GET", headers });
+    const timeout = AbortSignal.timeout(10_000);
+    const signal =
+      this.signal === undefined
+        ? timeout
+        : AbortSignal.any([this.signal, timeout]);
+    let response: Response;
+    try {
+      signal.throwIfAborted();
+      response = await this.fetchImpl(url, {
+        method: "GET",
+        headers,
+        redirect: "error",
+        signal,
+      });
+    } catch (cause) {
+      this.signal?.throwIfAborted();
+      throw new LichessClientError(
+        "fail_widget",
+        "lichess request did not complete",
+        undefined,
+        { cause },
+      );
+    }
     if (options.optional && response.status === 404) {
+      void response.body?.cancel().catch(() => undefined);
       return null;
     }
     const outcome = classifyHttp({ status: response.status });
     if (outcome !== "render") {
+      void response.body?.cancel().catch(() => undefined);
       throw new LichessClientError(
         outcome,
         `lichess HTTP ${response.status} GET ${url}`,
         response.status,
       );
     }
-    const length = response.headers.get("content-length");
-    if (length != null && Number(length) > HTTP_MAX_BYTES) {
-      throw new LichessClientError("fail_widget", "body too large");
-    }
-    const body = await response.text();
-    if (body.length > HTTP_MAX_BYTES) {
-      throw new LichessClientError("fail_widget", "body too large");
+    let body: string;
+    try {
+      body = new TextDecoder().decode(
+        await readBoundedBytes(response, HTTP_MAX_BYTES, signal),
+      );
+    } catch (cause) {
+      this.signal?.throwIfAborted();
+      const message =
+        cause instanceof BodyLimitError
+          ? "body too large"
+          : "lichess response did not complete";
+      throw new LichessClientError("fail_widget", message, undefined, {
+        cause,
+      });
     }
     return body;
   }

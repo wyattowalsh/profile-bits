@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { HTTP_MAX_REDIRECTS } from "../http/ssrf.ts";
 import {
   LEMMY_MAX_REDIRECTS,
   LEMMY_REDIRECT,
 } from "../../../core/src/catalog/lemmy.ts";
+import { HTTP_MAX_REDIRECTS } from "../http/ssrf.ts";
 import {
   assertLemmyActionToken,
   lemmyAuthorizationHeader,
@@ -18,8 +18,8 @@ import {
   createLemmyClient,
   getSharedLemmyClient,
   LEMMY_MAX_BYTES,
-  lemmyUserUrl,
   LemmyClient,
+  lemmyUserUrl,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -29,12 +29,20 @@ const CLIENT_SOURCE = readFileSync(
 
 const BODY = {
   person_view: {
-    person: { name: "dessalines", display_name: "Dess", avatar: "https://cdn.example/a.png" },
+    person: {
+      name: "dessalines",
+      display_name: "Dess",
+      avatar: "https://cdn.example/a.png",
+    },
   },
   posts: [{ post: { id: 1, name: "Hello", published: "2026-03-01" } }],
 };
 
-function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
   const payload = typeof body === "string" ? body : JSON.stringify(body);
   return new Response(payload, {
     status,
@@ -52,7 +60,6 @@ describe("lemmy client (mocked HTTP)", () => {
     expect(() => assertLemmyActionToken("   ")).not.toThrow();
     expect(LEMMY_REDIRECT).toBe("manual");
     expect(CLIENT_SOURCE).toContain("redirect: LEMMY_REDIRECT");
-    expect(CLIENT_SOURCE).toContain("resolveValidatedAddresses");
     expect(CLIENT_SOURCE).not.toContain('"fail_job"');
     expect(CLIENT_SOURCE).not.toContain("Bearer");
     expect(CLIENT_SOURCE).not.toContain("../http/client.ts");
@@ -78,7 +85,9 @@ describe("lemmy client (mocked HTTP)", () => {
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(init.redirect).toBe("manual");
     expect(init.method).toBe("GET");
-    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(
+      (init.headers as Record<string, string>).Authorization,
+    ).toBeUndefined();
     expect(timeout).toHaveBeenCalledWith(10_000);
     timeout.mockRestore();
     await first.fetchDump("dessalines", "lemmy.ml");
@@ -96,7 +105,10 @@ describe("lemmy client (mocked HTTP)", () => {
       expect(classifyLemmyHttp(status)).toBe("fail_widget");
       const failing = vi.fn(async () => jsonResponse({}, status));
       await expect(
-        new LemmyClient({ fetch: failing, lookup }).fetchDump("dessalines", "lemmy.ml"),
+        new LemmyClient({ fetch: failing, lookup }).fetchDump(
+          "dessalines",
+          "lemmy.ml",
+        ),
       ).rejects.toMatchObject({ outcome: "fail_widget", status });
     }
   });
@@ -112,14 +124,16 @@ describe("lemmy client (mocked HTTP)", () => {
       outcome: "fail_widget",
       message: "lemmy private host — fail_widget",
     });
-    expect(() => assertLemmyHop("http://lemmy.ml/api/v3/user?username=ada")).toThrow(
-      /https only/,
-    );
+    expect(() =>
+      assertLemmyHop("http://lemmy.ml/api/v3/user?username=ada"),
+    ).toThrow(/https only/);
     expect(fetchMock).not.toHaveBeenCalled();
     await expect(
       new LemmyClient({
         fetch: vi.fn(async () =>
-          jsonResponse("{}", 200, { "content-length": String(LEMMY_MAX_BYTES + 1) }),
+          jsonResponse("{}", 200, {
+            "content-length": String(LEMMY_MAX_BYTES + 1),
+          }),
         ),
         lookup,
       }).fetchDump("ada", "lemmy.ml"),

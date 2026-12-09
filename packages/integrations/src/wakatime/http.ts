@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import type { SkipFailOutcome } from "@profile-bits/core";
 
 export type WakatimeHttpClassificationInput = {
@@ -61,8 +62,6 @@ export function isRedirectFetchError(error: unknown): boolean {
 export const WAKATIME_MAX_ATTEMPTS = 3;
 export const WAKATIME_BACKOFF_MS = [200, 400, 800] as const;
 
-export async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+export async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  await setTimeout(ms, undefined, { signal });
 }

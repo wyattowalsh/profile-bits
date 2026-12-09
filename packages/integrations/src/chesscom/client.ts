@@ -6,6 +6,7 @@
 import { classifyHttp, type SkipFailOutcome } from "@profile-bits/core";
 import { RequestCache, type RestCacheParts, restCacheKey } from "../cache.js";
 import { HTTP_MAX_BYTES } from "../http/ssrf.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import {
   assertChesscomActionToken,
   chesscomAuthorizationHeader,
@@ -28,6 +29,7 @@ export type ChesscomFetch = (
 
 export type CreateChesscomClientInput = {
   fetch?: ChesscomFetch;
+  signal?: AbortSignal;
   inputs?: ChesscomInputs;
 };
 
@@ -111,7 +113,7 @@ export function assertPinnedChesscomUrl(urlString: string): URL {
   if (parsed.username !== "" || parsed.password !== "") {
     throw new ChesscomClientError("fail_widget", "url userinfo");
   }
-  if (parsed.hostname !== "api.chess.com") {
+  if (parsed.origin !== CHESSCOM_ORIGIN) {
     throw new ChesscomClientError("fail_widget", "pinned host");
   }
   if (!parsed.pathname.startsWith("/pub/")) {
@@ -124,10 +126,12 @@ export function assertPinnedChesscomUrl(urlString: string): URL {
 export class ChesscomClient {
   readonly scopes = CHESSCOM_SCOPES;
   private readonly fetchImpl: ChesscomFetch;
+  private readonly signal?: AbortSignal;
   private readonly cache = new RequestCache();
 
   constructor(context: ChesscomRunContext = {}) {
     this.fetchImpl = context.fetch ?? globalThis.fetch;
+    this.signal = context.signal;
     assertChesscomActionToken(undefined);
     if (chesscomRequiresAuthorization()) {
       throw new ChesscomClientError(
@@ -216,25 +220,56 @@ export class ChesscomClient {
       "User-Agent": CHESSCOM_USER_AGENT,
       ...chesscomAuthorizationHeader(undefined),
     };
-    const response = await this.fetchImpl(url, { method: "GET", headers });
+    const timeout = AbortSignal.timeout(10_000);
+    const signal =
+      this.signal === undefined
+        ? timeout
+        : AbortSignal.any([this.signal, timeout]);
+    let response: Response;
+    try {
+      signal.throwIfAborted();
+      response = await this.fetchImpl(url, {
+        method: "GET",
+        headers,
+        redirect: "error",
+        signal,
+      });
+    } catch (cause) {
+      this.signal?.throwIfAborted();
+      throw new ChesscomClientError(
+        "fail_widget",
+        "chesscom request did not complete",
+        undefined,
+        { cause },
+      );
+    }
     if (options.optional && response.status === 404) {
+      void response.body?.cancel().catch(() => undefined);
       return null;
     }
     const outcome = classifyHttp({ status: response.status });
     if (outcome !== "render") {
+      void response.body?.cancel().catch(() => undefined);
       throw new ChesscomClientError(
         outcome,
         `chesscom HTTP ${response.status} GET ${url}`,
         response.status,
       );
     }
-    const length = response.headers.get("content-length");
-    if (length != null && Number(length) > HTTP_MAX_BYTES) {
-      throw new ChesscomClientError("fail_widget", "body too large");
-    }
-    const body = await response.text();
-    if (body.length > HTTP_MAX_BYTES) {
-      throw new ChesscomClientError("fail_widget", "body too large");
+    let body: string;
+    try {
+      body = new TextDecoder().decode(
+        await readBoundedBytes(response, HTTP_MAX_BYTES, signal),
+      );
+    } catch (cause) {
+      this.signal?.throwIfAborted();
+      const message =
+        cause instanceof BodyLimitError
+          ? "body too large"
+          : "chesscom response did not complete";
+      throw new ChesscomClientError("fail_widget", message, undefined, {
+        cause,
+      });
     }
     let parsed: unknown;
     try {

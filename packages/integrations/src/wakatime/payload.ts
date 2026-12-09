@@ -54,7 +54,17 @@ export const WakatimeStatsEnvelopeSchema = z.object({
 });
 export type WakatimeStatsEnvelope = z.infer<typeof WakatimeStatsEnvelopeSchema>;
 
-export type CodingPayload = {
+const CODING_WINDOW_KEYS = [
+  "human_readable_range",
+  "start",
+  "end",
+  "timezone",
+] as const;
+
+export type CodingPayload = Pick<
+  WakatimeStatsData,
+  (typeof CODING_WINDOW_KEYS)[number]
+> & {
   total_seconds: number;
   human_readable_total: string;
   languages?: WakatimeSliceItem[];
@@ -94,6 +104,12 @@ export function selectCodingPayload(
     total_seconds: data.total_seconds,
     human_readable_total: data.human_readable_total,
   };
+  for (const key of CODING_WINDOW_KEYS) {
+    const value = data[key];
+    if (value !== undefined) {
+      payload[key] = value;
+    }
+  }
   for (const key of include) {
     const source = data[INCLUDE_SOURCE[key]];
     if (source === undefined) {

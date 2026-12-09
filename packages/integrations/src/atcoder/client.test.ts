@@ -19,7 +19,7 @@ function json(body: unknown, status = 200): Response {
 
 describe("atcoder client (mocked HTTP)", () => {
   it("fetches history when the token is missing and keeps NewRating 0", async () => {
-    expect(SOURCE).toContain('redirect: ATCODER_REDIRECT');
+    expect(SOURCE).toContain("redirect: ATCODER_REDIRECT");
     expect(SOURCE).not.toContain("Bearer");
     const fetchMock = vi.fn(async () =>
       json([{ ContestName: "ABC", NewRating: 0 }]),
@@ -31,7 +31,9 @@ describe("atcoder client (mocked HTTP)", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
       atcoderHistoryUrl("tourist"),
     );
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe("error");
+    expect(
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.redirect,
+    ).toBe("error");
     await client.fetchDump("tourist");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

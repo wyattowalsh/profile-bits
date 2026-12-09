@@ -283,6 +283,81 @@ describe("isBlockedAddress", () => {
 });
 
 describe("createWakatimeClient", () => {
+  it("honors an already-aborted run before lookup or fetch", async () => {
+    const fetch = vi.fn();
+    const lookup = vi.fn(publicLookup);
+    const client = createWakatimeClient({
+      token: TOKEN,
+      apiDomain: "wakapi.dev",
+      fetch,
+      lookup,
+    });
+    await expect(
+      client.fetchStats({
+        range: "last_7_days",
+        include: [],
+        limit: 1,
+        signal: AbortSignal.abort(),
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(lookup).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("cancels the current response body on the run signal", async () => {
+    const abort = new AbortController();
+    const cancel = vi.fn();
+    const fetch = vi.fn(
+      async () => new Response(new ReadableStream({ cancel })),
+    );
+    const client = createWakatimeClient({
+      token: TOKEN,
+      apiDomain: "wakapi.dev",
+      fetch,
+      lookup: publicLookup,
+    });
+    const result = client.fetchStats({
+      range: "last_7_days",
+      include: [],
+      limit: 1,
+      signal: abort.signal,
+    });
+    const rejection = expect(result).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    abort.abort();
+    await rejection;
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("stops waiting for retries on the run signal", async () => {
+    const abort = new AbortController();
+    const sleep = vi.fn(() => new Promise<void>(() => {}));
+    const fetch = vi.fn(async () => jsonResponse(429));
+    const client = createWakatimeClient({
+      token: TOKEN,
+      apiDomain: "wakapi.dev",
+      fetch,
+      lookup: publicLookup,
+      sleep,
+    });
+    const result = client.fetchStats({
+      range: "last_7_days",
+      include: [],
+      limit: 1,
+      signal: abort.signal,
+    });
+    const rejection = expect(result).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await vi.waitFor(() => expect(sleep).toHaveBeenCalledOnce());
+    abort.abort();
+    await rejection;
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(200, abort.signal);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     httpsRequestMock.mockReset();

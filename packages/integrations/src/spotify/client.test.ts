@@ -175,6 +175,95 @@ describe("spotify client (mocked HTTP)", () => {
     );
   });
 
+  it("shares one token exchange across independently selected playback and top data", async () => {
+    const fetch = router();
+    const client = createSpotifyClient({
+      token: REFRESH,
+      clientId: CLIENT_ID,
+      clientSecret: CLIENT_SECRET,
+      fetch,
+    });
+    const [playing, top] = await Promise.all([
+      client.fetchDump({ widget: "now-playing" }),
+      client.fetchDump({ widget: "top" }),
+    ]);
+    expect(playing.currently_playing).toMatchObject({ is_playing: true });
+    expect(playing.recently_played).toBeNull();
+    expect(playing.top_tracks).toBeNull();
+    expect(top.currently_playing).toBeNull();
+    expect(top.top_tracks).toMatchObject({ extra_top_flag: true });
+    expect(
+      fetch.mock.calls
+        .map(([input]) => requestUrl(input as RequestInfo | URL))
+        .sort(),
+    ).toEqual(
+      [
+        SPOTIFY_TOKEN_URL,
+        SPOTIFY_CURRENTLY_PLAYING_URL,
+        `${SPOTIFY_TOP_TRACKS_URL}?limit=50`,
+      ].sort(),
+    );
+  });
+
+  it.each([
+    [undefined, 200, true],
+    [undefined, 403, true],
+    ["user-read-currently-playing", 403, false],
+  ] as const)(
+    "handles 204 and optional history with scope %s and history status %s",
+    async (scope, recentStatus, usesRecent) => {
+      const fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(requestUrl(input));
+        if (url.href === SPOTIFY_TOKEN_URL) {
+          return jsonResponse({ access_token: ACCESS, scope });
+        }
+        if (url.href === SPOTIFY_CURRENTLY_PLAYING_URL) {
+          return emptyResponse(204);
+        }
+        expect(url.origin + url.pathname).toBe(SPOTIFY_RECENTLY_PLAYED_URL);
+        return jsonResponse(loadFixture("recently-played.json"), recentStatus);
+      });
+      const client = createSpotifyClient({
+        token: REFRESH,
+        clientId: CLIENT_ID,
+        clientSecret: CLIENT_SECRET,
+        fetch,
+      });
+      const dump = await client.fetchDump({ widget: "now-playing" });
+      expect(dump.currently_playing).toBeNull();
+      if (usesRecent && recentStatus === 200) {
+        expect(dump.recently_played).toMatchObject({ extra_recent_flag: true });
+      } else {
+        expect(dump.recently_played).toBeNull();
+      }
+      expect(fetch).toHaveBeenCalledTimes(usesRecent ? 3 : 2);
+    },
+  );
+
+  it("does not read unrelated resources when the playback scope fails and still resolves top tracks", async () => {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(requestUrl(input));
+      if (url.href === SPOTIFY_TOKEN_URL)
+        return jsonResponse({ access_token: ACCESS });
+      if (url.href === SPOTIFY_CURRENTLY_PLAYING_URL) return emptyResponse(403);
+      expect(url.origin + url.pathname).toBe(SPOTIFY_TOP_TRACKS_URL);
+      return jsonResponse(loadFixture("top-tracks.json"));
+    });
+    const client = createSpotifyClient({
+      token: REFRESH,
+      clientId: CLIENT_ID,
+      clientSecret: CLIENT_SECRET,
+      fetch,
+    });
+    await expect(
+      client.fetchDump({ widget: "now-playing" }),
+    ).rejects.toMatchObject({ outcome: "fail_widget", status: 403 });
+    await expect(client.fetchDump({ widget: "top" })).resolves.toMatchObject({
+      top_tracks: { extra_top_flag: true },
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("shares one client instance per run", () => {
     const run = {};
     const fetchMock = router();
@@ -241,6 +330,61 @@ describe("spotify client (mocked HTTP)", () => {
       return true;
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("caps decoded resource bodies and cancels an unfinished stream", async () => {
+    const cancel = vi.fn();
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (requestUrl(input) === SPOTIFY_TOKEN_URL) {
+        return jsonResponse({ access_token: ACCESS });
+      }
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(1_048_577));
+          },
+          cancel,
+        }),
+      );
+    });
+    const client = createSpotifyClient({
+      token: REFRESH,
+      clientId: CLIENT_ID,
+      clientSecret: CLIENT_SECRET,
+      fetch,
+    });
+    await expect(client.fetchDump({ widget: "top" })).rejects.toMatchObject({
+      outcome: "fail_widget",
+      code: "invalid_response",
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts a pending selected resource without requesting a sibling", async () => {
+    const abort = new AbortController();
+    const cancel = vi.fn();
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (requestUrl(input) === SPOTIFY_TOKEN_URL) {
+        return jsonResponse({ access_token: ACCESS });
+      }
+      expect(requestUrl(input).startsWith(SPOTIFY_TOP_TRACKS_URL)).toBe(true);
+      return new Response(new ReadableStream({ cancel }));
+    });
+    const client = createSpotifyClient({
+      token: REFRESH,
+      clientId: CLIENT_ID,
+      clientSecret: CLIENT_SECRET,
+      fetch,
+    });
+    const result = client.fetchDump({ widget: "top", signal: abort.signal });
+    const rejection = expect(result).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    abort.abort();
+    await rejection;
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it("never calls REST /languages", () => {

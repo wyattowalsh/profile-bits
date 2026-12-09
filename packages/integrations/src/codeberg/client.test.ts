@@ -8,11 +8,11 @@ import {
 } from "./auth.js";
 import {
   assertPinnedCodebergUrl,
-  classifyCodebergHttp,
   CODEBERG_MAX_BYTES,
+  CodebergClient,
+  classifyCodebergHttp,
   codebergReposUrl,
   codebergUserUrl,
-  CodebergClient,
   redactCodebergToken,
 } from "./client.js";
 
@@ -21,7 +21,11 @@ const SOURCE = readFileSync(
   "utf8",
 );
 
-function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
   const payload = typeof body === "string" ? body : JSON.stringify(body);
   return new Response(payload, {
     status,
@@ -64,22 +68,27 @@ describe("codeberg client (mocked HTTP)", () => {
       codebergUserUrl("ada"),
       codebergReposUrl("ada"),
     ]);
-    expect((missing.mock.calls[0]?.[1] as RequestInit).redirect).toBe("error");
     expect(
-      ((missing.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>)
-        .Authorization,
-    ).toBeUndefined();
+      (missing.mock.calls[0]?.[1] as RequestInit | undefined)?.redirect,
+    ).toBe("error");
+    const missingHeaders = new Headers(
+      (missing.mock.calls[0]?.[1] as RequestInit | undefined)?.headers,
+    );
+    expect(missingHeaders.get("Authorization")).toBeNull();
 
     const authed = vi.fn(async (input: RequestInfo | URL) => {
       const url = requestUrl(input);
       if (url.endsWith("/repos?limit=6")) return jsonResponse([]);
       return jsonResponse(USER);
     });
-    await new CodebergClient({ fetch: authed, token: "super-secret" }).fetchDump("ada");
-    expect(
-      ((authed.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>)
-        .Authorization,
-    ).toBe("Bearer super-secret");
+    await new CodebergClient({
+      fetch: authed,
+      token: "super-secret",
+    }).fetchDump("ada");
+    const authedHeaders = new Headers(
+      (authed.mock.calls[0]?.[1] as RequestInit | undefined)?.headers,
+    );
+    expect(authedHeaders.get("Authorization")).toBe("Bearer super-secret");
     expect(redactCodebergToken("saw super-secret", "super-secret")).toBe(
       "saw [redacted]",
     );
@@ -87,7 +96,9 @@ describe("codeberg client (mocked HTTP)", () => {
 
   it("fails an empty user before fetch and maps 401/403/404/429", async () => {
     const fetchMock = vi.fn();
-    await expect(new CodebergClient({ fetch: fetchMock }).fetchDump(" ")).rejects.toMatchObject({
+    await expect(
+      new CodebergClient({ fetch: fetchMock }).fetchDump(" "),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -106,9 +117,9 @@ describe("codeberg client (mocked HTTP)", () => {
     expect(() =>
       assertPinnedCodebergUrl("http://codeberg.org/api/v1/users/ada"),
     ).toThrow(/https only/);
-    expect(() => assertPinnedCodebergUrl("https://evil.example/api/v1/users/ada")).toThrow(
-      /pinned host/,
-    );
+    expect(() =>
+      assertPinnedCodebergUrl("https://evil.example/api/v1/users/ada"),
+    ).toThrow(/pinned host/);
     await expect(
       new CodebergClient({
         fetch: vi.fn(async () => {
@@ -123,7 +134,9 @@ describe("codeberg client (mocked HTTP)", () => {
     await expect(
       new CodebergClient({
         fetch: vi.fn(async () =>
-          jsonResponse({}, 200, { "content-length": String(CODEBERG_MAX_BYTES + 1) }),
+          jsonResponse({}, 200, {
+            "content-length": String(CODEBERG_MAX_BYTES + 1),
+          }),
         ),
       }).fetchDump("ada"),
     ).rejects.toThrow(/1 MiB/);

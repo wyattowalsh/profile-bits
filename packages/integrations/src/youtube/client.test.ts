@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { classifyYoutubeHttp, YoutubeClient, youtubeChannelsUrl } from "./client.js";
+import {
+  classifyYoutubeHttp,
+  YOUTUBE_MAX_BYTES,
+  YoutubeClient,
+  youtubeChannelsUrl,
+} from "./client.js";
 
 const SOURCE = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "client.ts"),
@@ -21,7 +26,9 @@ const CHANNEL = {
     },
   ],
 };
-const SEARCH = { items: [{ snippet: { publishedAt: "2026-03-15T00:00:00Z" } }] };
+const SEARCH = {
+  items: [{ snippet: { publishedAt: "2026-03-15T00:00:00Z" } }],
+};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -36,7 +43,7 @@ describe("youtube client (mocked HTTP)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(youtubeChannelsUrl("UCprofilebitschannel01")).not.toContain("key=");
     expect(SOURCE).toContain("applyQueryKey");
-    expect(SOURCE).toContain('redirect: YOUTUBE_REDIRECT');
+    expect(SOURCE).toContain("redirect: YOUTUBE_REDIRECT");
     expect(SOURCE).not.toContain("Bearer");
   });
 
@@ -54,12 +61,39 @@ describe("youtube client (mocked HTTP)", () => {
     expect(dump.channel.thumbnailUrl).toBe("https://i.ytimg.com/a.jpg");
     expect(dump.uploadValues).toEqual([1]);
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain("key=secret-key");
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe("error");
     expect(
-      (fetchMock.mock.calls[0]?.[1] as RequestInit).headers,
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.redirect,
+    ).toBe("error");
+    expect(
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.headers,
     ).not.toHaveProperty("Authorization");
     await client.fetchDump("UCprofilebitschannel01");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels an oversized streamed response", async () => {
+    const cancel = vi.fn();
+    const longBody = new YoutubeClient({
+      token: "fixture-key",
+      fetch: vi.fn(
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new Uint8Array(YOUTUBE_MAX_BYTES + 1));
+              },
+              cancel,
+            }),
+          ),
+      ),
+    });
+    await expect(
+      longBody.fetchDump("UCprofilebitschannel01"),
+    ).rejects.toMatchObject({
+      outcome: "fail_widget",
+      message: expect.stringContaining("1 MiB"),
+    });
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it("fails the widget for an empty channel before fetch and for 401 403 404 429", async () => {
@@ -75,9 +109,9 @@ describe("youtube client (mocked HTTP)", () => {
         token: "secret-key",
         fetch: vi.fn(async () => json({ items: [] }, status)),
       });
-      await expect(failing.fetchDump("UCprofilebitschannel01")).rejects.toMatchObject(
-        { outcome: "fail_widget", status },
-      );
+      await expect(
+        failing.fetchDump("UCprofilebitschannel01"),
+      ).rejects.toMatchObject({ outcome: "fail_widget", status });
     }
   });
 });

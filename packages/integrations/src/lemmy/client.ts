@@ -21,8 +21,10 @@ import {
   HttpSsrfError,
   isPublicUnicast,
   parseIpLiteral,
-  resolveValidatedAddresses,
 } from "../http/ssrf.ts";
+import type { pinnedHttpsGet } from "../pinned-https.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
+import { validatedHttpsGet } from "../validated-https.js";
 import {
   assertLemmyActionToken,
   lemmyAuthorizationHeader,
@@ -57,6 +59,8 @@ export type LemmyFetch = (
 export type LemmyRunContext = {
   token?: string;
   fetch?: LemmyFetch;
+  get?: typeof pinnedHttpsGet;
+  signal?: AbortSignal;
   lookup?: HttpLookup;
 };
 
@@ -170,13 +174,17 @@ export function createLemmyClient(context: LemmyRunContext = {}): LemmyClient {
 }
 
 export class LemmyClient {
-  private readonly fetchImpl: LemmyFetch;
+  private readonly fetchImpl?: LemmyFetch;
+  private readonly get?: typeof pinnedHttpsGet;
+  private readonly signal?: AbortSignal;
   private readonly lookup: HttpLookup;
   private readonly restCache = new RequestCache();
   private readonly dumpCache = new Map<string, Promise<LemmyDump>>();
 
   constructor(context: LemmyRunContext = {}) {
-    this.fetchImpl = context.fetch ?? globalThis.fetch;
+    this.fetchImpl = context.fetch;
+    this.get = context.get;
+    this.signal = context.signal;
     this.lookup = context.lookup ?? defaultLookup;
     assertLemmyActionToken(context.token);
     if (lemmyRequiresAuthorization()) {
@@ -243,32 +251,43 @@ export class LemmyClient {
     try {
       return JSON.parse(text) as unknown;
     } catch (cause: unknown) {
-      throw new LemmyClientError("lemmy invalid json — fail_widget", undefined, {
-        cause,
-      });
+      throw new LemmyClientError(
+        "lemmy invalid json — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
   }
 
   private async getBody(start: string): Promise<string> {
     let current = assertLemmyHop(start);
     let redirects = 0;
-    const signal = AbortSignal.timeout(LEMMY_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(LEMMY_TIMEOUT_MS);
+    const signal =
+      this.signal === undefined
+        ? timeout
+        : AbortSignal.any([this.signal, timeout]);
     const headers = requestHeaders();
     try {
       for (;;) {
-        await guardResolved(current, this.lookup);
-        const response = await this.fetchImpl(current.href, {
-          method: "GET",
-          headers,
-          redirect: LEMMY_REDIRECT,
-          cache: "no-store",
+        const response = await validatedHttpsGet({
+          url: current,
+          lookup: this.lookup,
           signal,
+          headers,
+          fetch: this.fetchImpl,
+          get: this.get,
+          redirect: LEMMY_REDIRECT,
         });
         if (REDIRECT_STATUSES.has(response.status)) {
           await response.body?.cancel();
           redirects += 1;
           if (redirects > LEMMY_MAX_REDIRECTS) {
-            throw new LemmyClientError("lemmy too many redirects — fail_widget");
+            throw new LemmyClientError(
+              "lemmy too many redirects — fail_widget",
+            );
           }
           const location = response.headers.get("location");
           if (location == null || location.trim() === "") {
@@ -284,11 +303,31 @@ export class LemmyClient {
             response.status,
           );
         }
-        return await readCappedBody(response);
+        return new TextDecoder().decode(
+          await readBoundedBytes(response, LEMMY_MAX_BYTES, signal),
+        );
       }
     } catch (cause: unknown) {
       if (cause instanceof LemmyClientError) {
         throw cause;
+      }
+      if (cause instanceof BodyLimitError) {
+        throw new LemmyClientError(
+          "lemmy body exceeds 1 MiB — fail_widget",
+          undefined,
+          { cause },
+        );
+      }
+      if (cause instanceof HttpSsrfError) {
+        const reason =
+          cause.message.startsWith("blocked address") ||
+          cause.message === "metadata host" ||
+          cause.message === "dns returned no addresses"
+            ? "private host"
+            : "unsafe url";
+        throw new LemmyClientError(`lemmy ${reason} — fail_widget`, undefined, {
+          cause,
+        });
       }
       if (isRedirectFetchError(cause)) {
         throw new LemmyClientError("lemmy redirect — fail_widget", undefined, {
@@ -300,9 +339,13 @@ export class LemmyClient {
           cause,
         });
       }
-      throw new LemmyClientError("lemmy request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new LemmyClientError(
+        "lemmy request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
   }
 }
@@ -314,81 +357,11 @@ function requestHeaders(): Record<string, string> {
     ...lemmyAuthorizationHeader(),
   };
   if ("Authorization" in headers) {
-    throw new LemmyClientError("lemmy must not send Authorization — fail_widget");
+    throw new LemmyClientError(
+      "lemmy must not send Authorization — fail_widget",
+    );
   }
   return headers;
-}
-
-async function guardResolved(url: URL, lookup: HttpLookup): Promise<void> {
-  try {
-    await resolveValidatedAddresses(url, lookup);
-  } catch (cause: unknown) {
-    if (cause instanceof LemmyClientError) {
-      throw cause;
-    }
-    const message = cause instanceof HttpSsrfError ? cause.message : "";
-    if (
-      message.startsWith("blocked address") ||
-      message === "metadata host" ||
-      message === "dns returned no addresses"
-    ) {
-      throw new LemmyClientError("lemmy private host — fail_widget", undefined, {
-        cause,
-      });
-    }
-    if (message === "https only") {
-      throw new LemmyClientError("lemmy https only — fail_widget", undefined, {
-        cause,
-      });
-    }
-    throw new LemmyClientError("lemmy unsafe url — fail_widget", undefined, {
-      cause,
-    });
-  }
-}
-
-async function readCappedBody(response: Response): Promise<string> {
-  const declared = response.headers.get("content-length");
-  if (declared != null && declared.trim() !== "") {
-    const length = Number(declared);
-    if (Number.isFinite(length) && length > LEMMY_MAX_BYTES) {
-      await response.body?.cancel();
-      throw new LemmyClientError("lemmy body exceeds 1 MiB — fail_widget");
-    }
-  }
-  if (response.body == null) {
-    return "";
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let cancelled = false;
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) {
-        break;
-      }
-      total += next.value.byteLength;
-      if (total > LEMMY_MAX_BYTES) {
-        cancelled = true;
-        await reader.cancel();
-        throw new LemmyClientError("lemmy body exceeds 1 MiB — fail_widget");
-      }
-      chunks.push(next.value);
-    }
-  } finally {
-    if (!cancelled) {
-      reader.releaseLock();
-    }
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(out);
 }
 
 function isRedirectFetchError(error: unknown): boolean {

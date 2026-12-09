@@ -13,9 +13,9 @@ import {
   assertNotRestLanguages,
   classifyGitlabHttp,
   createGitlabClient,
-  getSharedGitlabClient,
   GITLAB_USER_AGENT,
   GitlabClient,
+  getSharedGitlabClient,
   gitlabUsersUrl,
 } from "./client.js";
 
@@ -85,7 +85,6 @@ describe("gitlab client (mocked HTTP)", () => {
     });
     expect("Authorization" in gitlabPrivateTokenHeader("secret")).toBe(false);
     expect(CLIENT_SOURCE).toContain("redirect: GITLAB_REDIRECT");
-    expect(CLIENT_SOURCE).toContain("resolveValidatedAddresses");
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).toContain("GITLAB_MAX_BYTES");
     expect(CLIENT_SOURCE).not.toContain("Bearer");
@@ -191,7 +190,9 @@ describe("gitlab client (mocked HTTP)", () => {
       if (url.startsWith("https://gitlab.com/")) {
         return new Response(null, {
           status: 302,
-          headers: { location: "https://example.com/api/v4/users?username=gitlab-org" },
+          headers: {
+            location: "https://example.com/api/v4/users?username=gitlab-org",
+          },
         });
       }
       return jsonResponse(USERS);
@@ -208,11 +209,14 @@ describe("gitlab client (mocked HTTP)", () => {
       (second.headers as Record<string, string>)["PRIVATE-TOKEN"],
     ).toBeUndefined();
 
-    const loop = vi.fn(async () =>
-      new Response(null, {
-        status: 302,
-        headers: { location: "https://gitlab.com/api/v4/users?username=gitlab-org" },
-      }),
+    const loop = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: {
+            location: "https://gitlab.com/api/v4/users?username=gitlab-org",
+          },
+        }),
     );
     const hopping = new GitlabClient({
       fetch: loop,
@@ -248,22 +252,25 @@ describe("gitlab client (mocked HTTP)", () => {
     });
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyGitlabHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = router({ message: "no" }, undefined, undefined, status);
-    const client = new GitlabClient({
-      fetch: fetchMock,
-      lookup: publicLookup,
-    });
-    await expect(client.fetchDump("gitlab-org")).rejects.toMatchObject({
-      outcome: "fail_widget",
-      status,
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyGitlabHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = router({ message: "no" }, undefined, undefined, status);
+      const client = new GitlabClient({
+        fetch: fetchMock,
+        lookup: publicLookup,
+      });
+      await expect(client.fetchDump("gitlab-org")).rejects.toMatchObject({
+        outcome: "fail_widget",
+        status,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("refuses a body over 1 MiB and shares one client per run", async () => {
     const fetchMock = vi.fn(async () =>
@@ -294,9 +301,7 @@ describe("gitlab client (mocked HTTP)", () => {
       createGitlabClient({ fetch: sharedFetch, lookup: publicLookup }),
     ).not.toBe(first);
     expect(() =>
-      assertNotRestLanguages(
-        "https://gitlab.com/repos/acme/widgets/languages",
-      ),
+      assertNotRestLanguages("https://gitlab.com/repos/acme/widgets/languages"),
     ).toThrow(/languages/);
   });
 });

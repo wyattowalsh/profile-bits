@@ -1,3 +1,4 @@
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 /**
  * DNS-pinned https GET for RSS. Injectable lookup + fetch.
  * ssrfcheck (names, userinfo, decimal/octal IPs) then ipaddr.js allow-only-unicast
@@ -70,6 +71,7 @@ export type RssFetch = (
 export type SsrfDeps = {
   fetch?: RssFetch;
   lookup?: RssLookup;
+  signal?: AbortSignal | undefined;
 };
 
 export type SsrfGetResult = {
@@ -90,12 +92,18 @@ export async function ssrfGet(
   deps: SsrfDeps = {},
 ): Promise<SsrfGetResult> {
   const lookup = deps.lookup ?? defaultRssLookup;
-  const signal = AbortSignal.timeout(RSS_TIMEOUT_MS);
+  const deadline = AbortSignal.timeout(RSS_TIMEOUT_MS);
+  const signal =
+    deps.signal === undefined
+      ? deadline
+      : AbortSignal.any([deadline, deps.signal]);
   let current = parseHttpsUrl(urlString);
   let redirects = 0;
 
   for (;;) {
+    signal.throwIfAborted();
     const addresses = await assertSafeHop(current, lookup);
+    signal.throwIfAborted();
     const response = await performGet(current, {
       fetch: deps.fetch,
       addresses,
@@ -115,7 +123,7 @@ export async function ssrfGet(
     return {
       status: response.status,
       headers: response.headers,
-      body: await readCappedBody(response),
+      body: await readCappedBody(response, signal),
       url: current.href,
     };
   }
@@ -258,47 +266,20 @@ async function cancelRedirectBody(response: RssFetchResponse): Promise<void> {
   }
 }
 
-async function readCappedBody(response: RssFetchResponse): Promise<string> {
-  const lengthRaw = response.headers.get("content-length");
-  if (lengthRaw != null && lengthRaw !== "") {
-    const length = Number(lengthRaw);
-    if (Number.isFinite(length) && length > RSS_MAX_BYTES) {
-      throw new RssSsrfError("body exceeds 1 MiB");
-    }
-  }
-  const body = response.body;
-  if (body == null) {
-    return "";
-  }
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
+async function readCappedBody(
+  response: RssFetchResponse,
+  signal: AbortSignal,
+): Promise<string> {
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      if (value == null || value.byteLength === 0) {
-        continue;
-      }
-      total += value.byteLength;
-      if (total > RSS_MAX_BYTES) {
-        await reader.cancel();
-        throw new RssSsrfError("body exceeds 1 MiB");
-      }
-      chunks.push(value);
+    return new TextDecoder().decode(
+      await readBoundedBytes(response, RSS_MAX_BYTES, signal),
+    );
+  } catch (error) {
+    if (error instanceof BodyLimitError) {
+      throw new RssSsrfError("body exceeds 1 MiB", { cause: error });
     }
-  } finally {
-    reader.releaseLock();
+    throw error;
   }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8").decode(bytes);
 }
 
 function pinnedHttpsGet(

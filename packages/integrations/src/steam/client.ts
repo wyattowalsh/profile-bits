@@ -3,6 +3,7 @@
  * Cache auth is "query-key" and the cache key omits the secret.
  * Pack-on missing token is fail_job before any request.
  */
+import { HTTP_MAX_BYTES } from "../http/ssrf.js";
 import {
   applyQueryKey,
   QUERY_KEY_CACHE_AUTH,
@@ -11,6 +12,7 @@ import {
   queryKeySecrets,
   stripQueryKeyFromUrl,
 } from "../query-key/index.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import { assertSteamActionToken } from "./auth.js";
 import { parseSteamDump, type SteamDump } from "./payload.js";
 
@@ -47,6 +49,7 @@ export type SteamFetch = (
 
 export type CreateSteamClientInput = {
   fetch?: SteamFetch;
+  signal?: AbortSignal;
   token?: string | null;
 };
 
@@ -99,11 +102,29 @@ export function createSteamClient(input: CreateSteamClientInput = {}) {
   }
 
   async function readJson(url: string): Promise<Record<string, unknown>> {
-    const response = await fetchImpl(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-    });
+    const timeout = AbortSignal.timeout(10_000);
+    const signal =
+      input.signal === undefined
+        ? timeout
+        : AbortSignal.any([input.signal, timeout]);
+    let response: Response;
+    try {
+      signal.throwIfAborted();
+      response = await fetchImpl(url, {
+        method: "GET",
+        redirect: "error",
+        signal,
+        headers: { Accept: "application/json" },
+      });
+    } catch {
+      input.signal?.throwIfAborted();
+      throw new SteamClientError(
+        "fail_widget",
+        "steam request did not complete",
+      );
+    }
     if (response.status !== 200) {
+      void response.body?.cancel().catch(() => undefined);
       throw new SteamClientError(
         "fail_widget",
         publicMessage(token ?? "", response.status, url),
@@ -112,11 +133,20 @@ export function createSteamClient(input: CreateSteamClientInput = {}) {
     }
     let parsed: unknown;
     try {
-      parsed = JSON.parse(await response.text()) as unknown;
+      parsed = JSON.parse(
+        new TextDecoder().decode(
+          await readBoundedBytes(response, HTTP_MAX_BYTES, signal),
+        ),
+      ) as unknown;
     } catch (cause: unknown) {
-      throw new SteamClientError("fail_widget", "steam invalid json", 200, {
-        cause,
-      });
+      input.signal?.throwIfAborted();
+      const message =
+        cause instanceof BodyLimitError
+          ? "steam body too large"
+          : cause instanceof SyntaxError
+            ? "steam invalid json"
+            : "steam response did not complete";
+      throw new SteamClientError("fail_widget", message, response.status);
     }
     if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new SteamClientError("fail_widget", "steam json object required");

@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { classifyCtftimeHttp, CtftimeClient, ctftimeUserUrl } from "./client.js";
+import {
+  CtftimeClient,
+  classifyCtftimeHttp,
+  ctftimeUserUrl,
+} from "./client.js";
 
 const SOURCE = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "client.ts"),
@@ -15,9 +19,9 @@ function json(body: unknown, status = 200): Response {
 
 describe("ctftime client (mocked HTTP)", () => {
   it("fetches when the token is missing and keeps rating 0", async () => {
-    expect(SOURCE).toContain('redirect: CTFTIME_REDIRECT');
+    expect(SOURCE).toContain("redirect: CTFTIME_REDIRECT");
     expect(SOURCE).not.toContain("Bearer");
-    const fetchMock = vi.fn(async () =>
+    const fetchMock = vi.fn<typeof fetch>(async () =>
       json({
         id: 7,
         nickname: "team",
@@ -30,7 +34,7 @@ describe("ctftime client (mocked HTTP)", () => {
     expect(dump.user).toEqual({ id: 7, nickname: "team", rating: 0 });
     expect(dump.events).toEqual([{ label: "Finals", time: "2026" }]);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(ctftimeUserUrl("7"));
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe("error");
+    expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("error");
     await client.fetchDump("7");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

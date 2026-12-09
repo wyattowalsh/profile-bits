@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./card-media": "./src/card-media.ts",
     "./static": "./src/static/index.ts",
     "./github": "./src/github/client.ts"
   },

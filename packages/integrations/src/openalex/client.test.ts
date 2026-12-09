@@ -19,7 +19,7 @@ function json(body: unknown, status = 200): Response {
 
 describe("openalex client (mocked HTTP)", () => {
   it("fetches when the token is missing and pins the author url", async () => {
-    expect(SOURCE).toContain('redirect: OPENALEX_REDIRECT');
+    expect(SOURCE).toContain("redirect: OPENALEX_REDIRECT");
     expect(SOURCE).toContain("AbortSignal.timeout");
     expect(SOURCE).toContain("OPENALEX_MAX_BYTES");
     expect(SOURCE).not.toContain("Bearer");
@@ -36,9 +36,11 @@ describe("openalex client (mocked HTTP)", () => {
     expect(dump.author.worksCount).toBe(0);
     expect(dump.author.citedByCount).toBe(4);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(openalexAuthorUrl("A1"));
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe("error");
     expect(
-      (fetchMock.mock.calls[0]?.[1] as RequestInit).headers,
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.redirect,
+    ).toBe("error");
+    expect(
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.headers,
     ).not.toHaveProperty("Authorization");
     await client.fetchDump("A1");
     expect(fetchMock).toHaveBeenCalledTimes(1);

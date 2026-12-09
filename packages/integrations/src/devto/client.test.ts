@@ -246,11 +246,25 @@ describe("devto client (mocked HTTP)", () => {
     });
     await expect(oversized.fetchDump("ben")).rejects.toThrow(/1 MiB/);
 
-    const huge = "x".repeat(DEVTO_MAX_BYTES + 1);
+    const cancel = vi.fn();
     const longBody = new DevtoClient({
-      fetch: vi.fn(async () => new Response(huge, { status: 200 })),
+      fetch: vi.fn(
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new Uint8Array(DEVTO_MAX_BYTES + 1));
+              },
+              cancel,
+            }),
+          ),
+      ),
     });
-    await expect(longBody.fetchDump("ben")).rejects.toThrow(/1 MiB/);
+    await expect(longBody.fetchDump("ben")).rejects.toMatchObject({
+      outcome: "fail_widget",
+      message: expect.stringContaining("1 MiB"),
+    });
+    expect(cancel).toHaveBeenCalledOnce();
 
     const redirected = new DevtoClient({
       fetch: vi.fn(async () => {

@@ -33,6 +33,7 @@ export {
   SPOTIFY_TOP_TRACKS_URL,
   type SpotifyClient,
   SpotifyClientError,
+  type SpotifyDumpRequest,
   type SpotifyFetch,
   type SpotifyRunContext,
 } from "./client.js";

@@ -6,6 +6,7 @@
  * 401/403/404/429 and an empty identity are fail_widget.
  * Missing token is not fail_job. No Authorization header.
  */
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import {
   assertBlueskyActionToken,
   blueskyAuthorizationHeader,
@@ -215,13 +216,14 @@ export class BlueskyClient {
         "bluesky must not send Authorization — fail_widget",
       );
     }
+    const signal = AbortSignal.timeout(BLUESKY_TIMEOUT_MS);
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
         method: "GET",
         headers,
         redirect: "error",
-        signal: AbortSignal.timeout(BLUESKY_TIMEOUT_MS),
+        signal,
       });
     } catch (cause: unknown) {
       throw new BlueskyClientError(
@@ -231,18 +233,23 @@ export class BlueskyClient {
       );
     }
     if (response.status !== 200) {
+      void response.body?.cancel().catch(() => undefined);
       throw new BlueskyClientError(
         `bluesky HTTP ${response.status} — fail_widget`,
         response.status,
       );
     }
-    const declared = response.headers.get("content-length");
-    if (declared != null && Number(declared) > BLUESKY_MAX_BYTES) {
-      throw new BlueskyClientError("bluesky body exceeds 1 MiB — fail_widget");
-    }
-    const body = await response.text();
-    if (byteLength(body) > BLUESKY_MAX_BYTES) {
-      throw new BlueskyClientError("bluesky body exceeds 1 MiB — fail_widget");
+    let body: string;
+    try {
+      body = new TextDecoder().decode(
+        await readBoundedBytes(response, BLUESKY_MAX_BYTES, signal),
+      );
+    } catch (cause) {
+      throw new BlueskyClientError(
+        cause instanceof BodyLimitError
+          ? "bluesky body exceeds 1 MiB — fail_widget"
+          : "bluesky response did not complete — fail_widget",
+      );
     }
     try {
       return JSON.parse(body) as unknown;
@@ -297,8 +304,4 @@ function cacheParams(parsed: URL): Record<string, string> {
     params[key] = value;
   }
   return params;
-}
-
-function byteLength(body: string): number {
-  return new TextEncoder().encode(body).byteLength;
 }

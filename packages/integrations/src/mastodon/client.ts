@@ -23,8 +23,10 @@ import {
   HttpSsrfError,
   isPublicUnicast,
   parseIpLiteral,
-  resolveValidatedAddresses,
 } from "../http/ssrf.ts";
+import type { pinnedHttpsGet } from "../pinned-https.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
+import { validatedHttpsGet } from "../validated-https.js";
 import {
   assertMastodonActionToken,
   mastodonAuthorizationHeader,
@@ -65,6 +67,8 @@ export type MastodonFetch = (
 export type MastodonRunContext = {
   token?: string;
   fetch?: MastodonFetch;
+  get?: typeof pinnedHttpsGet;
+  signal?: AbortSignal;
   lookup?: HttpLookup;
 };
 
@@ -120,9 +124,13 @@ export function assertMastodonHop(urlString: string): URL {
         { cause },
       );
     }
-    throw new MastodonClientError("mastodon unsafe url — fail_widget", undefined, {
-      cause,
-    });
+    throw new MastodonClientError(
+      "mastodon unsafe url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   const literal = parseIpLiteral(parsed.hostname);
   if (literal != null && !isPublicUnicast(literal.address)) {
@@ -211,13 +219,17 @@ export function createMastodonClient(
 }
 
 export class MastodonClient {
-  private readonly fetchImpl: MastodonFetch;
+  private readonly fetchImpl?: MastodonFetch;
+  private readonly get?: typeof pinnedHttpsGet;
+  private readonly signal?: AbortSignal;
   private readonly lookup: HttpLookup;
   private readonly restCache = new RequestCache();
   private readonly dumpCache = new Map<string, Promise<MastodonDump>>();
 
   constructor(context: MastodonRunContext = {}) {
-    this.fetchImpl = context.fetch ?? globalThis.fetch;
+    this.fetchImpl = context.fetch;
+    this.get = context.get;
+    this.signal = context.signal;
     this.lookup = context.lookup ?? defaultLookup;
     assertMastodonActionToken(context.token);
     if (mastodonRequiresAuthorization()) {
@@ -301,17 +313,22 @@ export class MastodonClient {
   private async getBody(start: string): Promise<string> {
     let current = assertMastodonHop(start);
     let redirects = 0;
-    const signal = AbortSignal.timeout(MASTODON_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(MASTODON_TIMEOUT_MS);
+    const signal =
+      this.signal === undefined
+        ? timeout
+        : AbortSignal.any([this.signal, timeout]);
     const headers = requestHeaders();
     try {
       for (;;) {
-        await guardResolved(current, this.lookup);
-        const response = await this.fetchImpl(current.href, {
-          method: "GET",
-          headers,
-          redirect: MASTODON_REDIRECT,
-          cache: "no-store",
+        const response = await validatedHttpsGet({
+          url: current,
+          lookup: this.lookup,
           signal,
+          headers,
+          fetch: this.fetchImpl,
+          get: this.get,
+          redirect: MASTODON_REDIRECT,
         });
         if (REDIRECT_STATUSES.has(response.status)) {
           await response.body?.cancel();
@@ -341,11 +358,33 @@ export class MastodonClient {
             response.status,
           );
         }
-        return await readCappedBody(response);
+        return new TextDecoder().decode(
+          await readBoundedBytes(response, MASTODON_MAX_BYTES, signal),
+        );
       }
     } catch (cause: unknown) {
       if (cause instanceof MastodonClientError) {
         throw cause;
+      }
+      if (cause instanceof BodyLimitError) {
+        throw new MastodonClientError(
+          "mastodon body exceeds 1 MiB — fail_widget",
+          undefined,
+          { cause },
+        );
+      }
+      if (cause instanceof HttpSsrfError) {
+        const reason =
+          cause.message.startsWith("blocked address") ||
+          cause.message === "metadata host" ||
+          cause.message === "dns returned no addresses"
+            ? "private host"
+            : "unsafe url";
+        throw new MastodonClientError(
+          `mastodon ${reason} — fail_widget`,
+          undefined,
+          { cause },
+        );
       }
       if (isRedirectFetchError(cause)) {
         throw new MastodonClientError(
@@ -382,78 +421,6 @@ function requestHeaders(): Record<string, string> {
     );
   }
   return headers;
-}
-
-async function guardResolved(url: URL, lookup: HttpLookup): Promise<void> {
-  try {
-    await resolveValidatedAddresses(url, lookup);
-  } catch (cause: unknown) {
-    if (cause instanceof MastodonClientError) {
-      throw cause;
-    }
-    const message = cause instanceof HttpSsrfError ? cause.message : "";
-    if (
-      message.startsWith("blocked address") ||
-      message === "metadata host" ||
-      message === "dns returned no addresses"
-    ) {
-      throw new MastodonClientError("mastodon private host — fail_widget", undefined, {
-        cause,
-      });
-    }
-    if (message === "https only") {
-      throw new MastodonClientError("mastodon https only — fail_widget", undefined, {
-        cause,
-      });
-    }
-    throw new MastodonClientError("mastodon unsafe url — fail_widget", undefined, {
-      cause,
-    });
-  }
-}
-
-async function readCappedBody(response: Response): Promise<string> {
-  const declared = response.headers.get("content-length");
-  if (declared != null && declared.trim() !== "") {
-    const length = Number(declared);
-    if (Number.isFinite(length) && length > MASTODON_MAX_BYTES) {
-      await response.body?.cancel();
-      throw new MastodonClientError("mastodon body exceeds 1 MiB — fail_widget");
-    }
-  }
-  if (response.body == null) {
-    return "";
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let cancelled = false;
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) {
-        break;
-      }
-      total += next.value.byteLength;
-      if (total > MASTODON_MAX_BYTES) {
-        cancelled = true;
-        await reader.cancel();
-        throw new MastodonClientError("mastodon body exceeds 1 MiB — fail_widget");
-      }
-      chunks.push(next.value);
-    }
-  } finally {
-    if (!cancelled) {
-      reader.releaseLock();
-    }
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(out);
 }
 
 function isRedirectFetchError(error: unknown): boolean {

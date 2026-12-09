@@ -21,20 +21,12 @@ export function parsePypiDump(input: {
   recent: unknown;
   project: unknown;
 }): PypiDump | null {
-  const recent = asDumpRecord(input.recent);
-  const project = asDumpRecord(input.project);
+  const recent = parsePypiRecent(input.recent);
+  const project = parsePypiProject(input.project);
   if (recent == null || project == null) {
     return null;
   }
   if (input.packageName.trim() === "") {
-    return null;
-  }
-  if (asDumpRecord(recent.data) == null) {
-    return null;
-  }
-  const info = asDumpRecord(project.info);
-  const name = info?.name;
-  if (typeof name !== "string" || name === "") {
     return null;
   }
   return {
@@ -42,4 +34,15 @@ export function parsePypiDump(input: {
     recent,
     project,
   };
+}
+
+export function parsePypiRecent(value: unknown): PypiDump["recent"] | null {
+  const recent = asDumpRecord(value);
+  return asDumpRecord(recent?.data) !== null ? recent : null;
+}
+
+export function parsePypiProject(value: unknown): PypiDump["project"] | null {
+  const project = asDumpRecord(value);
+  const name = asDumpRecord(project?.info)?.name;
+  return typeof name === "string" && name !== "" ? project : null;
 }

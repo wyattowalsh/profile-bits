@@ -660,6 +660,76 @@ describe("createGithubClient", () => {
     ]);
   });
 
+  it("loads only requested public pinned repositories and keeps their authored order", async () => {
+    const githubRepo = { __typename: "Repository", isPrivate: false };
+    const fetchImpl = mockFetch(async (input, init) => {
+      expect(authorization(init)).toBe(`Bearer ${PAT}`);
+      const path = pathnameOf(input);
+      if (path === `/users/${OCTOCAT}`) {
+        return jsonResponse(200, octocatUser());
+      }
+      if (path === `/users/${OCTOCAT}/repos`) {
+        return jsonResponse(200, [repo(1)]);
+      }
+      if (path === "/graphql") {
+        const { query } = parseGraphqlBody(init);
+        expect(query).toContain("types: [REPOSITORY]");
+        expect(query).toContain("visibility");
+        return jsonResponse(200, {
+          data: {
+            user: {
+              pinnedItems: {
+                nodes: [
+                  {
+                    ...githubRepo,
+                    name: "second-by-stars",
+                    visibility: "PUBLIC",
+                  },
+                  { ...githubRepo, name: "internal", visibility: "INTERNAL" },
+                  { ...githubRepo, name: "unknown" },
+                  {
+                    ...githubRepo,
+                    name: "first-by-stars",
+                    visibility: "PUBLIC",
+                  },
+                  {
+                    ...githubRepo,
+                    __typename: "Gist",
+                    name: "gist",
+                    visibility: "PUBLIC",
+                  },
+                ],
+              },
+            },
+          },
+        });
+      }
+      return jsonResponse(404, { message: "Not Found" });
+    });
+    const client = createGithubClient({
+      token: PAT,
+      configuredUser: OCTOCAT,
+      fetch: fetchImpl,
+      publicOnly: true,
+    });
+    const result = await client.loadPayload({
+      ...payloadInput(),
+      resources: ["pinnedItems"],
+    });
+    expect(result.pinnedItems).toMatchObject([
+      { name: "second-by-stars", visibility: "PUBLIC", isPrivate: false },
+      { name: "first-by-stars", visibility: "PUBLIC", isPrivate: false },
+    ]);
+    expect(result.languages).toEqual([]);
+    expect(result.calendar).toBeUndefined();
+    expect(result.publicEvents).toBeUndefined();
+    expect(fetchImpl.mock.calls.map(([url]) => pathnameOf(url))).toEqual([
+      `/users/${OCTOCAT}`,
+      `/users/${OCTOCAT}/repos`,
+      "/graphql",
+    ]);
+  });
+
   it("maps crawl 404 to fail_widget from rest/rate-limit", async () => {
     const fetchImpl = mockFetch(async (input, init) => {
       expect(authorization(init)).toBe(`Bearer ${PAT}`);

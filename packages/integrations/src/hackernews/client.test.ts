@@ -7,6 +7,7 @@ import {
   assertNotRestLanguages,
   assertPinnedHackernewsUrl,
   getSharedHackernewsClient,
+  HACKERNEWS_DUMP_TIMEOUT_MS,
   HACKERNEWS_MAX_BYTES,
   HACKERNEWS_ORIGIN,
   HACKERNEWS_STORY_LIMIT,
@@ -206,11 +207,25 @@ describe("hackernews client (mocked HTTP)", () => {
     });
     await expect(oversized.fetchDump("pg")).rejects.toThrow(/1 MiB/);
 
-    const huge = "x".repeat(HACKERNEWS_MAX_BYTES + 1);
+    const cancel = vi.fn();
     const longBody = new HackernewsClient({
-      fetch: vi.fn(async () => new Response(huge, { status: 200 })),
+      fetch: vi.fn(
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new Uint8Array(HACKERNEWS_MAX_BYTES + 1));
+              },
+              cancel,
+            }),
+          ),
+      ),
     });
-    await expect(longBody.fetchDump("pg")).rejects.toThrow(/1 MiB/);
+    await expect(longBody.fetchDump("pg")).rejects.toMatchObject({
+      outcome: "fail_widget",
+      message: expect.stringContaining("1 MiB"),
+    });
+    expect(cancel).toHaveBeenCalledOnce();
 
     const redirected = new HackernewsClient({
       fetch: vi.fn(async () => {
@@ -244,6 +259,116 @@ describe("hackernews client (mocked HTTP)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1 + HACKERNEWS_STORY_SCAN);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
     expect(urls).not.toContain(hackernewsItemUrl(HACKERNEWS_STORY_SCAN + 1));
+  });
+
+  it("returns completed stories when the shared dump deadline expires", async () => {
+    const deadline = new AbortController();
+    const normalTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((duration) =>
+        duration === HACKERNEWS_DUMP_TIMEOUT_MS
+          ? deadline.signal
+          : normalTimeout(duration),
+      );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: "pg", submitted: [1, 2, 3] }))
+      .mockResolvedValueOnce(jsonResponse(storyBody(1)))
+      .mockImplementationOnce((_url: string, init: RequestInit) => {
+        expect(init.signal?.aborted).toBe(false);
+        deadline.abort(
+          new DOMException("dump deadline expired", "TimeoutError"),
+        );
+        expect(init.signal?.aborted).toBe(true);
+        return new Promise<Response>(() => {});
+      });
+    try {
+      const dump = await new HackernewsClient({ fetch: fetchMock }).fetchDump(
+        "pg",
+      );
+      expect(dump.stories.map(({ id }) => id)).toEqual([1]);
+      expect(timeout.mock.calls).toEqual([
+        [HACKERNEWS_DUMP_TIMEOUT_MS],
+        [HACKERNEWS_TIMEOUT_MS],
+        [HACKERNEWS_TIMEOUT_MS],
+        [HACKERNEWS_TIMEOUT_MS],
+      ]);
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        hackernewsUserUrl("pg"),
+        hackernewsItemUrl(1),
+        hackernewsItemUrl(2),
+      ]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it("rejects when the shared deadline expires before a story completes", async () => {
+    const deadline = new AbortController();
+    const reason = new DOMException("dump deadline expired", "TimeoutError");
+    const normalTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((duration) =>
+        duration === HACKERNEWS_DUMP_TIMEOUT_MS
+          ? deadline.signal
+          : normalTimeout(duration),
+      );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: "pg", submitted: [1, 2] }))
+      .mockImplementationOnce(() => {
+        deadline.abort(reason);
+        return new Promise<Response>(() => {});
+      });
+    try {
+      const client = new HackernewsClient({ fetch: fetchMock });
+      await expect(client.fetchDump("pg")).rejects.toMatchObject({
+        outcome: "fail_widget",
+        message: "hackernews dump timed out — fail_widget",
+        cause: reason,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it("propagates caller cancellation even after a story has completed", async () => {
+    const caller = new AbortController();
+    const reason = new Error("caller canceled scan");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: "pg", submitted: [1, 2, 3] }))
+      .mockResolvedValueOnce(jsonResponse(storyBody(1)))
+      .mockImplementationOnce(() => {
+        caller.abort(reason);
+        return new Promise<Response>(() => {});
+      });
+    const client = new HackernewsClient({
+      fetch: fetchMock,
+      signal: caller.signal,
+    });
+    await expect(client.fetchDump("pg")).rejects.toBe(reason);
+    await expect(client.fetchDump("pg")).rejects.toBe(reason);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("preserves the first provider failure after a story has completed", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: "pg", submitted: [1, 2, 3] }))
+      .mockResolvedValueOnce(jsonResponse(storyBody(1)))
+      .mockResolvedValueOnce(
+        jsonResponse({ reason: "too many requests" }, 429),
+      );
+    const client = new HackernewsClient({ fetch: fetchMock });
+    await expect(client.fetchDump("pg")).rejects.toMatchObject({
+      outcome: "fail_widget",
+      status: 429,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("pins the origin and refuses REST /languages", () => {

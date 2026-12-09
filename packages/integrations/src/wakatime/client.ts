@@ -21,6 +21,7 @@ import {
   isPublicUnicast,
   parseIpLiteral,
 } from "../http/ssrf.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import { resolveStatsUrl, UnsafeApiDomainError } from "./api-domain.js";
 import { WakatimeRequestCache } from "./cache.js";
 import type { ExtraGetResult } from "./extra.js";
@@ -151,7 +152,7 @@ export type CreateWakatimeClientInput = {
   fetch?: typeof fetch;
   lookup?: DnsLookup;
   cache?: WakatimeRequestCache;
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   logger?: RunLogSink;
 };
 
@@ -160,6 +161,7 @@ export type WakatimeClient = {
     range: CodingRange;
     include: readonly CodingIncludeToken[];
     limit: number;
+    signal?: AbortSignal | undefined;
   }) => Promise<WakatimeDump>;
 };
 
@@ -194,11 +196,16 @@ export function createWakatimeClient(
 
   async function addressesFor(
     hostname: string,
+    signal?: AbortSignal,
   ): Promise<readonly HttpLookupAddress[]> {
+    signal?.throwIfAborted();
     if (resolved?.hostname === hostname) {
       return resolved.addresses;
     }
-    const addresses = await assertPublicResolvedAddresses(hostname, lookup);
+    const addresses = await waitWithSignal(
+      () => assertPublicResolvedAddresses(hostname, lookup),
+      signal,
+    );
     resolved = { hostname, addresses };
     return addresses;
   }
@@ -206,23 +213,30 @@ export function createWakatimeClient(
   async function extraGet(
     url: URL,
     params: Readonly<Record<string, string>>,
+    signal?: AbortSignal,
   ): Promise<ExtraGetResult> {
-    return cache.rest({ method: "GET", url: url.href, params }, async () => {
-      const addresses = await addressesFor(url.hostname);
-      return fetchExtraUncached({
-        url,
-        addresses,
-        token,
-        auth,
-        fetchImpl,
-        sleep,
-        logger,
-      });
-    });
+    return waitWithSignal(
+      () =>
+        cache.rest({ method: "GET", url: url.href, params }, async () => {
+          const addresses = await addressesFor(url.hostname, signal);
+          return fetchExtraUncached({
+            url,
+            addresses,
+            token,
+            auth,
+            fetchImpl,
+            sleep,
+            logger,
+            signal,
+          });
+        }),
+      signal,
+    );
   }
 
   return {
-    async fetchStats({ range }) {
+    async fetchStats({ range, signal }) {
+      signal?.throwIfAborted();
       let url: URL;
       try {
         url = resolveStatsUrl(input.apiDomain, range);
@@ -235,29 +249,33 @@ export function createWakatimeClient(
         }
         throw error;
       }
-      const envelope = await cache.rest(
-        { method: "GET", url: url.href, params: {} },
-        async () => {
-          const addresses = await addressesFor(url.hostname);
-          return fetchStatsUncached({
-            url,
-            addresses,
-            token,
-            auth,
-            fetchImpl,
-            sleep,
-            logger,
-          });
-        },
+      const envelope = await waitWithSignal(
+        () =>
+          cache.rest({ method: "GET", url: url.href, params: {} }, async () => {
+            const addresses = await addressesFor(url.hostname, signal);
+            return fetchStatsUncached({
+              url,
+              addresses,
+              token,
+              auth,
+              fetchImpl,
+              sleep,
+              logger,
+              signal,
+            });
+          }),
+        signal,
       );
+      signal?.throwIfAborted();
       if (!isWakatimeCloud(input.apiDomain)) {
         return envelope.data;
       }
       const extras = await loadCloudExtras({
         stats: envelope.data,
         range,
-        get: extraGet,
+        get: (url, params) => extraGet(url, params, signal),
       });
+      signal?.throwIfAborted();
       return mergeWakatimeDump(envelope.data, extras);
     },
   };
@@ -315,8 +333,9 @@ async function fetchStatsUncached(input: {
   token: string;
   auth: string;
   fetchImpl: typeof fetch | undefined;
-  sleep: (ms: number) => Promise<void>;
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   logger: RunLogSink | undefined;
+  signal: AbortSignal | undefined;
 }): Promise<WakatimeStatsEnvelope> {
   const secrets = [input.token, input.auth] as const;
   let lastOutcome: SkipFailOutcome = "fail_run";
@@ -326,16 +345,21 @@ async function fetchStatsUncached(input: {
     let status = 0;
     let body: unknown;
     try {
-      const signal = AbortSignal.timeout(WAKATIME_TIMEOUT_MS);
-      const response = await performGet(input.url, {
-        fetch: input.fetchImpl,
-        addresses: input.addresses,
+      const signal = requestSignal(input.signal);
+      const response = await waitWithSignal(
+        () =>
+          performGet(input.url, {
+            fetch: input.fetchImpl,
+            addresses: input.addresses,
+            signal,
+            auth: input.auth,
+          }),
         signal,
-        auth: input.auth,
-      });
+      );
       status = response.status;
-      body = parseJsonText(await readCappedBody(response));
+      body = parseJsonText(await readCappedBody(response, signal));
     } catch (error) {
+      input.signal?.throwIfAborted();
       const durationMs = elapsedMs(started);
       if (error instanceof WakatimeClientError) {
         emitWakatimeCall(input.logger, {
@@ -413,7 +437,7 @@ async function fetchStatsUncached(input: {
       );
     }
     const delay = WAKATIME_BACKOFF_MS[attempt - 1] ?? 800;
-    await input.sleep(delay);
+    await waitForRetry(input.sleep, delay, input.signal);
   }
   throw new WakatimeClientError(
     lastOutcome,
@@ -428,8 +452,9 @@ async function fetchExtraUncached(input: {
   token: string;
   auth: string;
   fetchImpl: typeof fetch | undefined;
-  sleep: (ms: number) => Promise<void>;
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   logger: RunLogSink | undefined;
+  signal: AbortSignal | undefined;
 }): Promise<ExtraGetResult> {
   const secrets = [input.token, input.auth] as const;
   for (let attempt = 1; attempt <= WAKATIME_MAX_ATTEMPTS; attempt += 1) {
@@ -437,16 +462,21 @@ async function fetchExtraUncached(input: {
     let status = 0;
     let body: unknown;
     try {
-      const signal = AbortSignal.timeout(WAKATIME_TIMEOUT_MS);
-      const response = await performGet(input.url, {
-        fetch: input.fetchImpl,
-        addresses: input.addresses,
+      const signal = requestSignal(input.signal);
+      const response = await waitWithSignal(
+        () =>
+          performGet(input.url, {
+            fetch: input.fetchImpl,
+            addresses: input.addresses,
+            signal,
+            auth: input.auth,
+          }),
         signal,
-        auth: input.auth,
-      });
+      );
       status = response.status;
-      body = parseJsonText(await readCappedBody(response));
+      body = parseJsonText(await readCappedBody(response, signal));
     } catch (error) {
+      input.signal?.throwIfAborted();
       const durationMs = elapsedMs(started);
       if (error instanceof WakatimeClientError) {
         if (error.outcome === "fail_run" || error.status === 401) {
@@ -537,9 +567,52 @@ async function fetchExtraUncached(input: {
       return { kind: "omit" };
     }
     const delay = WAKATIME_BACKOFF_MS[attempt - 1] ?? 800;
-    await input.sleep(delay);
+    await waitForRetry(input.sleep, delay, input.signal);
   }
   return { kind: "omit" };
+}
+
+function requestSignal(runSignal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(WAKATIME_TIMEOUT_MS);
+  return runSignal === undefined
+    ? timeout
+    : AbortSignal.any([runSignal, timeout]);
+}
+
+function waitForRetry(
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>,
+  delay: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  return signal === undefined
+    ? sleep(delay)
+    : waitWithSignal(() => sleep(delay, signal), signal);
+}
+
+async function waitWithSignal<T>(
+  start: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal === undefined) {
+    return start();
+  }
+  signal.throwIfAborted();
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    const result = Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return start();
+    });
+    return await Promise.race([result, aborted]);
+  } finally {
+    if (onAbort !== undefined) {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
 }
 
 function elapsedMs(started: number): number {
@@ -669,52 +742,26 @@ function pinnedHttpsGet(
       );
     };
     signal.addEventListener("abort", onAbort, { once: true });
+    req.once("close", () => signal.removeEventListener("abort", onAbort));
     req.on("error", reject);
     req.end();
   });
 }
 
-async function readCappedBody(response: WakatimeResponse): Promise<string> {
-  const lengthRaw = response.headers.get("content-length");
-  if (lengthRaw != null && lengthRaw !== "") {
-    const length = Number(lengthRaw);
-    if (Number.isFinite(length) && length > WAKATIME_MAX_BYTES) {
+async function readCappedBody(
+  response: WakatimeResponse,
+  signal: AbortSignal,
+): Promise<string> {
+  try {
+    return new TextDecoder().decode(
+      await readBoundedBytes(response, WAKATIME_MAX_BYTES, signal),
+    );
+  } catch (error) {
+    if (error instanceof BodyLimitError) {
       throw new WakatimeClientError("fail_widget", "body exceeds 1 MiB");
     }
+    throw error;
   }
-  const body = response.body;
-  if (body == null) {
-    return "";
-  }
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      if (value == null || value.byteLength === 0) {
-        continue;
-      }
-      total += value.byteLength;
-      if (total > WAKATIME_MAX_BYTES) {
-        await reader.cancel();
-        throw new WakatimeClientError("fail_widget", "body exceeds 1 MiB");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8").decode(bytes);
 }
 
 function parseJsonText(text: string): unknown {

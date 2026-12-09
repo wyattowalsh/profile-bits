@@ -312,6 +312,84 @@ describe("pypi client", () => {
     ).toBeNull();
   });
 
+  it("projects a complete info member across chunks and cancels before downloading releases", async () => {
+    const summary = 'Nested [] and braces {} in a string with \\" and café';
+    const payload = new TextEncoder().encode(
+      `{"last_serial":1,"info":${JSON.stringify({ name: "numpy", summary, nested: [{ version: "1" }] })},"releases":`,
+    );
+    const start = payload.indexOf(0xc3) + 1;
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(payload.slice(0, start));
+        controller.enqueue(payload.slice(start));
+      },
+      cancel,
+    });
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(stream, {
+          headers: { "content-length": String(PYPI_MAX_BYTES * 2) },
+        }),
+    );
+    const client = createPypiClient({ fetch: fetchMock });
+    await expect(client.fetchProject("numpy")).resolves.toEqual({
+      package: "numpy",
+      project: { info: { name: "numpy", summary, nested: [{ version: "1" }] } },
+    });
+    await client.fetchProject("numpy");
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      pypiProjectJsonUrl("numpy"),
+      expect.any(Object),
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(stream.locked).toBe(false);
+  });
+
+  it.each([
+    '{"info":{"name": "requests"}',
+    '{"info":{"name": "requests"}oops}',
+    '{"info":{"name": "requests"}}trailing',
+    '{"info":{"name": 1}}',
+    '{"releases":{}}',
+  ])("rejects malformed or absent project info in %s", async (body) => {
+    const client = createPypiClient({ fetch: async () => new Response(body) });
+    await expect(client.fetchProject("requests")).rejects.toBeInstanceOf(
+      PypiClientError,
+    );
+  });
+
+  it("caps decoded reads before an oversized info object completes", async () => {
+    const client = createPypiClient({
+      fetch: async () =>
+        new Response(
+          `{"info":{"name":"numpy","description":"${"x".repeat(PYPI_MAX_BYTES)}"}}`,
+        ),
+    });
+    await expect(client.fetchProject("numpy")).rejects.toThrow(
+      /body exceeds 1 MiB/,
+    );
+  });
+
+  it("cancels a pending projection on the run signal", async () => {
+    const cancel = vi.fn();
+    const signal = new AbortController();
+    const fetchMock = vi.fn(
+      async () => new Response(new ReadableStream({ cancel })),
+    );
+    const pending = createPypiClient({ fetch: fetchMock }).fetchProject(
+      "numpy",
+      signal.signal,
+    );
+    const rejected = expect(pending).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    signal.abort();
+    await rejected;
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("rejects urls that are not the pinned PyPI paths", () => {
     expect(() =>
       assertPinnedPypiUrl("http://pypi.org/pypi/requests/json"),

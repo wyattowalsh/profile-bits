@@ -8,8 +8,6 @@
 
 import type { LookupAddress } from "node:dns";
 import { promises as dnsPromises } from "node:dns";
-import { request as httpsRequest } from "node:https";
-import { Readable } from "node:stream";
 import {
   classifyHttp,
   HTTP_RESPONSE_MAX_BYTES,
@@ -20,6 +18,8 @@ import {
   type SkipFailOutcome,
 } from "@profile-bits/core";
 import { paramsFromUrl, RequestCache, type RestCacheAuth } from "../cache.js";
+import { pinnedHttpsGet } from "../pinned-https.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import { authorizationFromToken, authorizationHeaderValue } from "./auth.js";
 import { assertSafeYamlHeaders, buildHttpRequestHeaders } from "./headers.js";
 import { parseHttpJsonDump, parseRawBadgeJson } from "./payload.js";
@@ -124,6 +124,7 @@ export type CreateHttpClientInput = {
   token?: string | null;
   sleep?: (ms: number) => Promise<void>;
   logger?: RunLogSink;
+  signal?: AbortSignal | undefined;
 };
 
 export type HttpJsonRequest = {
@@ -152,6 +153,7 @@ export function createHttpClient(
 
   return {
     async fetchJson(request) {
+      input.signal?.throwIfAborted();
       try {
         assertSafeYamlHeaders(request.headers);
         const url = assertSafeHttpUrl(request.url);
@@ -188,6 +190,7 @@ export function createHttpClient(
               extraHeaders: request.headers,
               logger,
               chips,
+              signal: input.signal,
             }),
         );
       } catch (error: unknown) {
@@ -216,11 +219,13 @@ async function loadJson(
     extraHeaders?: Readonly<Record<string, string>>;
     logger?: RunLogSink;
     chips: boolean;
+    signal?: AbortSignal | undefined;
   },
 ): Promise<unknown> {
   const host = hostnameOnly(url);
   let lastStatus: number | undefined;
   for (let attempt = 1; attempt <= HTTP_MAX_ATTEMPTS; attempt += 1) {
+    deps.signal?.throwIfAborted();
     const started = Date.now();
     let result: {
       status: number;
@@ -266,9 +271,10 @@ async function loadJson(
       status: result.status,
     });
     if (classified === "fail_after_backoff" && attempt < HTTP_MAX_ATTEMPTS) {
-      await deps.sleep(
+      const wait = deps.sleep(
         httpRetryDelayMs(attempt - 1, result.headers.get("retry-after")),
       );
+      await (deps.signal === undefined ? wait : raceAbort(deps.signal, wait));
       continue;
     }
 
@@ -297,6 +303,7 @@ async function httpGet(
     timeoutMs: number;
     extraHeaders?: Readonly<Record<string, string>>;
     chips: boolean;
+    signal?: AbortSignal | undefined;
   },
 ): Promise<{
   status: number;
@@ -314,7 +321,11 @@ async function httpGet(
     deps.extraHeaders,
     { accept: HTTP_ACCEPT, userAgent: HTTP_USER_AGENT },
   );
-  const signal = AbortSignal.timeout(deps.timeoutMs);
+  const deadline = AbortSignal.timeout(deps.timeoutMs);
+  const signal =
+    deps.signal === undefined
+      ? deadline
+      : AbortSignal.any([deadline, deps.signal]);
 
   try {
     for (;;) {
@@ -484,74 +495,22 @@ async function readCappedBody(
   response: HttpFetchResponse,
   signal: AbortSignal,
 ): Promise<string> {
-  const lengthRaw = response.headers.get("content-length");
-  if (lengthRaw != null && lengthRaw !== "") {
-    const length = Number(lengthRaw);
-    if (Number.isFinite(length) && length > HTTP_RESPONSE_MAX_BYTES) {
-      throw new HttpSsrfError("body exceeds 1 MiB");
-    }
-  }
-  if (signal.aborted) {
-    await cancelRedirectBody(response);
-    throw new HttpSsrfError("timeout");
-  }
-  const body = response.body;
-  if (body == null) {
-    return "";
-  }
-  const reader = body.getReader();
-  const onAbort = (): void => {
-    void reader.cancel().then(undefined, () => undefined);
-  };
-  signal.addEventListener("abort", onAbort, { once: true });
-  const chunks: Uint8Array[] = [];
-  let total = 0;
   try {
-    if (signal.aborted) {
-      await reader.cancel();
-      throw new HttpSsrfError("timeout");
-    }
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (signal.aborted) {
-        throw new HttpSsrfError("timeout");
-      }
-      if (done) {
-        break;
-      }
-      if (value == null || value.byteLength === 0) {
-        continue;
-      }
-      total += value.byteLength;
-      if (total > HTTP_RESPONSE_MAX_BYTES) {
-        await reader.cancel();
-        throw new HttpSsrfError("body exceeds 1 MiB");
-      }
-      chunks.push(value);
-    }
-  } catch (error: unknown) {
-    if (error instanceof HttpSsrfError && error.message === "timeout") {
-      throw error;
+    const bytes = await readBoundedBytes(
+      response,
+      HTTP_RESPONSE_MAX_BYTES,
+      signal,
+    );
+    return new TextDecoder().decode(bytes);
+  } catch (error) {
+    if (error instanceof BodyLimitError) {
+      throw new HttpSsrfError("body exceeds 1 MiB", { cause: error });
     }
     if (signal.aborted) {
       throw new HttpSsrfError("timeout", { cause: error });
     }
     throw error;
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-    try {
-      reader.releaseLock();
-    } catch {
-      void 0;
-    }
   }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8").decode(bytes);
 }
 
 export function parseJsonBody(body: string): unknown {
@@ -753,102 +712,6 @@ function hopLayerError(error: unknown): never {
     throw new HttpSsrfError("timeout", { cause: error });
   }
   throw error;
-}
-
-function pinnedHttpsGet(
-  url: URL,
-  addresses: readonly HttpLookupAddress[],
-  signal: AbortSignal,
-  headers: Record<string, string>,
-): Promise<HttpFetchResponse> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(
-        signal.reason instanceof Error
-          ? signal.reason
-          : new HttpSsrfError("timeout"),
-      );
-      return;
-    }
-
-    let settled = false;
-    let req: ReturnType<typeof httpsRequest>;
-
-    const onAbort = (): void => {
-      req.destroy(
-        signal.reason instanceof Error
-          ? signal.reason
-          : new HttpSsrfError("timeout"),
-      );
-    };
-    const stopAbort = (): void => {
-      signal.removeEventListener("abort", onAbort);
-    };
-    const succeed = (response: HttpFetchResponse): void => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      stopAbort();
-      resolve(response);
-    };
-    const fail = (error: unknown): void => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      stopAbort();
-      reject(error);
-    };
-
-    req = httpsRequest(
-      url,
-      {
-        method: "GET",
-        servername: url.hostname,
-        headers,
-        signal,
-        lookup(hostname, options, callback) {
-          const all = typeof options === "object" && options.all === true;
-          if (all) {
-            callback(null, [...addresses] as LookupAddress[]);
-            return;
-          }
-          const family =
-            typeof options === "object" ? options.family : undefined;
-          const match =
-            family === 4 || family === 6
-              ? addresses.find((entry) => entry.family === family)
-              : addresses[0];
-          if (match == null) {
-            const error = new Error(`ENOTFOUND ${hostname}`);
-            callback(error, "", 4);
-            return;
-          }
-          callback(null, match.address, match.family);
-        },
-      },
-      (res) => {
-        succeed({
-          status: res.statusCode ?? 0,
-          headers: {
-            get(name) {
-              const raw = res.headers[name.toLowerCase()];
-              if (raw == null) {
-                return null;
-              }
-              return Array.isArray(raw) ? raw.join(", ") : raw;
-            },
-          },
-          body: Readable.toWeb(res) as ReadableStream<Uint8Array>,
-        });
-      },
-    );
-    signal.addEventListener("abort", onAbort, { once: true });
-    req.on("error", fail);
-    req.on("close", stopAbort);
-    req.end();
-  });
 }
 
 async function defaultSleep(ms: number): Promise<void> {

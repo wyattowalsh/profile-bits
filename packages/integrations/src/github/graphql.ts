@@ -16,6 +16,12 @@ import {
 } from "./payload.js";
 import { classifyGraphqlResponse, type RateLimitLogger } from "./rate-limit.js";
 import {
+  fetchGithubJson,
+  type GithubRequestBudget,
+  githubHeaders,
+  githubRequestBudget,
+} from "./request.js";
+import {
   GITHUB_API_ORIGIN,
   GITHUB_API_VERSION,
   GithubRestError,
@@ -26,6 +32,7 @@ export type { GithubContributionCalendar, GithubLanguageBytes };
 
 export const GITHUB_GRAPHQL_URL = `${GITHUB_API_ORIGIN}/graphql`;
 export const GITHUB_GRAPHQL_NODE_BATCH = 100;
+const MAX_LANGUAGE_PAGES_PER_BATCH = 100;
 
 function languagesNodesQuery(fields: string): string {
   return `query Languages($ids: [ID!]!) {
@@ -38,7 +45,7 @@ function languagesNodesQuery(fields: string): string {
       }
     }
   }
-  rateLimit { cost remaining }
+  rateLimit { cost remaining resetAt }
 }`;
 }
 
@@ -57,7 +64,7 @@ export const CONTRIBUTIONS_QUERY = `query Contributions($login: String!) {
       }
     }
   }
-  rateLimit { cost remaining }
+  rateLimit { cost remaining resetAt }
 }`;
 
 export type GithubGraphqlFetch = GithubRestFetch;
@@ -88,6 +95,7 @@ export async function fetchRepositoryLanguages(input: {
   publicOnly?: boolean;
   fetchImpl?: GithubGraphqlFetch;
   logger?: RateLimitLogger;
+  budget?: GithubRequestBudget;
 }): Promise<readonly GithubLanguageBytes[]> {
   assertToken(input.token);
   if (input.repositoryIds.length === 0) {
@@ -99,49 +107,166 @@ export async function fetchRepositoryLanguages(input: {
     ? PUBLIC_LANGUAGES_NODES_QUERY
     : LANGUAGES_NODES_QUERY;
   const totals = new Map<string, GithubLanguageAccumulator>();
+  const repositoryIds = [...new Set(input.repositoryIds)];
+  const request = {
+    cache: input.cache,
+    token,
+    fetchImpl,
+    logger: input.logger,
+    budget: input.budget ?? githubRequestBudget(),
+  };
 
-  for (
-    let i = 0;
-    i < input.repositoryIds.length;
-    i += GITHUB_GRAPHQL_NODE_BATCH
-  ) {
-    const ids = input.repositoryIds.slice(i, i + GITHUB_GRAPHQL_NODE_BATCH);
+  for (let i = 0; i < repositoryIds.length; i += GITHUB_GRAPHQL_NODE_BATCH) {
+    const ids = repositoryIds.slice(i, i + GITHUB_GRAPHQL_NODE_BATCH);
     const body = await graphqlPost({
-      cache: input.cache,
-      token,
-      fetchImpl,
+      ...request,
       query,
       variables: { ids },
       operation: "languages",
-      logger: input.logger,
     });
-    mergeGithubLanguageBytes(
-      totals,
-      input.publicOnly ? publicLanguageNodes(body, ids) : body,
+    const repositories = await completeLanguageBatch(
+      request,
+      body,
+      ids,
+      input.publicOnly === true,
     );
+    mergeGithubLanguageBytes(totals, { data: { nodes: repositories } });
   }
 
   return languageBytesFromTotals(totals);
 }
 
-function publicLanguageNodes(body: unknown, ids: readonly string[]): unknown {
-  const nodes = asRecord(asRecord(body)?.data)?.nodes;
-  if (!Array.isArray(nodes)) {
-    return undefined;
+type LanguagePages = {
+  id: string;
+  next: string | undefined;
+  pages: Record<string, unknown>[];
+  cursors: Set<string>;
+};
+
+async function completeLanguageBatch(
+  request: Omit<
+    Parameters<typeof graphqlPost>[0],
+    "query" | "variables" | "operation"
+  >,
+  first: unknown,
+  ids: readonly string[],
+  publicOnly: boolean,
+): Promise<readonly Record<string, unknown>[]> {
+  const initialNodes = asRecord(asRecord(first)?.data)?.nodes;
+  if (!Array.isArray(initialNodes)) {
+    throw invalidLanguagePage();
   }
-  const requestedIds = new Set(ids);
+  const requested = new Set(ids);
+  const repositories = new Map<string, LanguagePages>();
+  for (const value of initialNodes) {
+    const node = asRecord(value);
+    const id = node?.id;
+    if (
+      node == null ||
+      typeof id !== "string" ||
+      !requested.has(id) ||
+      repositories.has(id) ||
+      (publicOnly && node.visibility !== "PUBLIC")
+    ) {
+      continue;
+    }
+    const repository: LanguagePages = {
+      id,
+      pages: [],
+      cursors: new Set(),
+      next: undefined,
+    };
+    appendLanguagePage(repository, node);
+    repositories.set(id, repository);
+  }
+
+  let pending = [...repositories.values()].filter(
+    (repo) => repo.next !== undefined,
+  );
+  for (let page = 1; pending.length > 0; page += 1) {
+    if (page >= MAX_LANGUAGE_PAGES_PER_BATCH) {
+      throw invalidLanguagePage();
+    }
+    const next = await graphqlPost({
+      ...request,
+      ...languageContinuation(pending, publicOnly),
+      operation: "languages",
+    });
+    const data = asRecord(asRecord(next)?.data);
+    pending.forEach((repository, index) => {
+      const node = asRecord(data?.[`page${index}`]);
+      if (node?.id !== repository.id || asRecord(node.languages) == null) {
+        throw invalidLanguagePage();
+      }
+      if (publicOnly && node.visibility !== "PUBLIC") {
+        repositories.delete(repository.id);
+        repository.next = undefined;
+        return;
+      }
+      appendLanguagePage(repository, node);
+    });
+    pending = pending.filter((repo) => repo.next !== undefined);
+  }
+  return [...repositories.values()].flatMap((repo) => repo.pages);
+}
+
+function appendLanguagePage(
+  repository: LanguagePages,
+  node: Record<string, unknown>,
+): void {
+  const pageInfo = asRecord(asRecord(node.languages)?.pageInfo);
+  let cursor: string | undefined;
+  if (pageInfo?.hasNextPage === true) {
+    const next = pageInfo.endCursor;
+    if (
+      typeof next !== "string" ||
+      next === "" ||
+      repository.cursors.has(next)
+    ) {
+      throw invalidLanguagePage();
+    }
+    repository.cursors.add(next);
+    cursor = next;
+  }
+  repository.pages.push(node);
+  repository.next = cursor;
+}
+
+function languageContinuation(
+  repositories: readonly LanguagePages[],
+  publicOnly: boolean,
+): { query: string; variables: Record<string, string | undefined> } {
+  const variables: Record<string, string | undefined> = {};
+  const argumentsCode: string[] = [];
+  const aliases = repositories.map(({ id, next }, index) => {
+    variables[`id${index}`] = id;
+    variables[`after${index}`] = next;
+    argumentsCode.push(`$id${index}: ID!, $after${index}: String!`);
+    return `page${index}: node(id: $id${index}) {
+    ... on Repository {
+      id${publicOnly ? " visibility" : ""}
+      languages(first: 10, after: $after${index}, orderBy: { field: SIZE, direction: DESC }) {
+        edges { size node { name color id } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }`;
+  });
   return {
-    data: {
-      nodes: nodes.filter((value: unknown) => {
-        const node = asRecord(value);
-        return (
-          node?.visibility === "PUBLIC" &&
-          typeof node.id === "string" &&
-          requestedIds.has(node.id)
-        );
-      }),
-    },
+    query: `query LanguagePages(${argumentsCode.join(", ")}) {
+  ${aliases.join("\n  ")}
+  rateLimit { cost remaining resetAt }
+}`,
+    variables,
   };
+}
+
+function invalidLanguagePage(): GithubGraphqlError {
+  return new GithubGraphqlError(
+    "fail_run",
+    "GitHub language pagination response was invalid",
+    { status: 200 },
+  );
 }
 
 export async function fetchContributionCalendar(input: {
@@ -151,6 +276,7 @@ export async function fetchContributionCalendar(input: {
   canContributions: boolean;
   fetchImpl?: GithubGraphqlFetch;
   logger?: RateLimitLogger;
+  budget?: GithubRequestBudget;
 }): Promise<GithubContributionCalendar | undefined> {
   if (!input.canContributions) {
     return undefined;
@@ -164,6 +290,7 @@ export async function fetchContributionCalendar(input: {
     variables: { login: input.login },
     operation: "contributions",
     logger: input.logger,
+    budget: input.budget ?? githubRequestBudget(),
   });
   return parseGithubContributionCalendar(body);
 }
@@ -175,6 +302,7 @@ export async function fetchContributionTotal(input: {
   canContributions: boolean;
   fetchImpl?: GithubGraphqlFetch;
   logger?: RateLimitLogger;
+  budget?: GithubRequestBudget;
 }): Promise<number | undefined> {
   const calendar = await fetchContributionCalendar(input);
   return calendar?.totalContributions;
@@ -191,7 +319,7 @@ function assertToken(
   }
 }
 
-async function graphqlPost(input: {
+export async function graphqlPost(input: {
   cache: GithubRequestCache;
   token: string;
   fetchImpl: GithubGraphqlFetch;
@@ -199,40 +327,62 @@ async function graphqlPost(input: {
   variables: unknown;
   operation: string;
   logger?: RateLimitLogger;
+  budget: GithubRequestBudget;
 }): Promise<unknown> {
+  assertToken(input.token);
   return input.cache.graphql(
     { query: input.query, variables: input.variables },
     () => graphqlUncached(input),
   );
 }
 
-async function graphqlUncached(input: {
-  token: string;
-  fetchImpl: GithubGraphqlFetch;
-  query: string;
-  variables: unknown;
-  operation: string;
-  logger?: RateLimitLogger;
-}): Promise<unknown> {
-  const url = new URL(GITHUB_GRAPHQL_URL);
-  let response: Response;
+async function graphqlUncached(
+  input: Parameters<typeof graphqlPost>[0],
+): Promise<unknown> {
   try {
-    response = await input.fetchImpl(url, {
-      method: "POST",
-      redirect: "error",
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${input.token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": GITHUB_API_VERSION,
-        "User-Agent": "profile-bits",
-        "Content-Type": "application/json",
+    const result = await fetchGithubJson({
+      cache: input.cache,
+      url: new URL(GITHUB_GRAPHQL_URL),
+      fetchImpl: input.fetchImpl,
+      budget: input.budget,
+      init: {
+        method: "POST",
+        redirect: "error",
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${input.token}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": GITHUB_API_VERSION,
+          "User-Agent": "profile-bits",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          query: input.query,
+          variables: input.variables,
+        }),
       },
-      body: JSON.stringify({
-        query: input.query,
-        variables: input.variables,
-      }),
+      classify: (response, body) =>
+        classifyGraphqlResponse({
+          status: response.status,
+          headers: githubHeaders(response.headers),
+          body,
+          graphqlErrors: readGraphqlErrors(body),
+          remaining:
+            response.headers.get("x-ratelimit-remaining") === "0"
+              ? 0
+              : readRemaining(body),
+          operation: input.operation,
+          logger: input.logger,
+        }),
     });
+    if (result.outcome !== "render") {
+      throw new GithubGraphqlError(
+        result.outcome,
+        `GitHub GraphQL ${result.status} (${input.operation})`,
+        { status: result.status },
+      );
+    }
+    return result.body;
   } catch (error) {
     if (
       error instanceof GithubGraphqlError ||
@@ -246,25 +396,6 @@ async function graphqlUncached(input: {
       { cause: error },
     );
   }
-
-  const body = await readJson(response);
-  const remaining = readRemaining(body);
-  const outcome = classifyGraphqlResponse({
-    status: response.status,
-    body,
-    graphqlErrors: readGraphqlErrors(body),
-    remaining,
-    operation: input.operation,
-    logger: input.logger,
-  });
-  if (outcome !== "render") {
-    throw new GithubGraphqlError(
-      outcome,
-      `GitHub GraphQL ${response.status} (${input.operation})`,
-      { status: response.status },
-    );
-  }
-  return body;
 }
 
 function readGraphqlErrors(body: unknown): readonly unknown[] | null {
@@ -277,18 +408,6 @@ function readRemaining(body: unknown): number | null {
     asRecord(body)?.rateLimit ?? asRecord(asRecord(body)?.data)?.rateLimit;
   const remaining = asRecord(rate)?.remaining;
   return typeof remaining === "number" ? remaining : null;
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text.trim() === "") {
-    return undefined;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return { raw: text };
-  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

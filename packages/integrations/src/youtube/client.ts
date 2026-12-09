@@ -6,6 +6,7 @@
  * 10s abort, 1 MiB cap, redirect: "error".
  * 401/403/404/429 and an empty identity are fail_widget.
  */
+
 import {
   YOUTUBE_CHANNELS_PATH,
   YOUTUBE_HOST,
@@ -17,7 +18,11 @@ import {
   YOUTUBE_USER_AGENT,
 } from "../../../core/src/catalog/youtube.ts";
 import { applyQueryKey, queryKeyRestCacheKey } from "../query-key/index.js";
-import { assertYoutubeActionToken, youtubeAuthorizationHeader } from "./auth.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
+import {
+  assertYoutubeActionToken,
+  youtubeAuthorizationHeader,
+} from "./auth.js";
 import {
   parseYoutubeChannel,
   parseYoutubeUploads,
@@ -116,13 +121,19 @@ export function assertPinnedYoutubeUrl(urlString: string): URL {
     );
   }
   if (parsed.protocol !== "https:" || parsed.hostname !== YOUTUBE_HOST) {
-    throw new YoutubeClientError("fail_widget", "youtube pinned host — fail_widget");
+    throw new YoutubeClientError(
+      "fail_widget",
+      "youtube pinned host — fail_widget",
+    );
   }
   if (
     parsed.pathname !== YOUTUBE_CHANNELS_PATH &&
     parsed.pathname !== YOUTUBE_SEARCH_PATH
   ) {
-    throw new YoutubeClientError("fail_widget", "youtube pinned path — fail_widget");
+    throw new YoutubeClientError(
+      "fail_widget",
+      "youtube pinned path — fail_widget",
+    );
   }
   if (parsed.searchParams.has("key")) {
     throw new YoutubeClientError(
@@ -141,7 +152,9 @@ export function classifyYoutubeHttp(status: number): "render" | "fail_widget" {
   return "fail_widget";
 }
 
-export function createYoutubeClient(context: YoutubeRunContext = {}): YoutubeClient {
+export function createYoutubeClient(
+  context: YoutubeRunContext = {},
+): YoutubeClient {
   return new YoutubeClient(context);
 }
 
@@ -171,7 +184,9 @@ export class YoutubeClient {
     } catch (cause: unknown) {
       throw new YoutubeClientError(
         "fail_job",
-        cause instanceof Error ? cause.message : "youtube missing token — fail_job",
+        cause instanceof Error
+          ? cause.message
+          : "youtube missing token — fail_job",
         undefined,
         { cause },
       );
@@ -258,6 +273,7 @@ export class YoutubeClient {
         "youtube must not send Authorization — fail_widget",
       );
     }
+    const signal = AbortSignal.timeout(YOUTUBE_TIMEOUT_MS);
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
@@ -269,7 +285,7 @@ export class YoutubeClient {
         },
         redirect: YOUTUBE_REDIRECT,
         cache: "no-store",
-        signal: AbortSignal.timeout(YOUTUBE_TIMEOUT_MS),
+        signal,
       });
     } catch (cause: unknown) {
       throw new YoutubeClientError(
@@ -283,18 +299,24 @@ export class YoutubeClient {
       );
     }
     if (classifyYoutubeHttp(response.status) !== "render") {
-      await response.body?.cancel();
+      void response.body?.cancel().catch(() => undefined);
       throw new YoutubeClientError(
         "fail_widget",
         `youtube HTTP ${response.status} — fail_widget`,
         response.status,
       );
     }
-    const text = await response.text();
-    if (new TextEncoder().encode(text).byteLength > YOUTUBE_MAX_BYTES) {
+    let text: string;
+    try {
+      text = new TextDecoder().decode(
+        await readBoundedBytes(response, YOUTUBE_MAX_BYTES, signal),
+      );
+    } catch (cause) {
       throw new YoutubeClientError(
         "fail_widget",
-        "youtube body exceeds 1 MiB — fail_widget",
+        cause instanceof BodyLimitError
+          ? "youtube body exceeds 1 MiB — fail_widget"
+          : "youtube response did not complete — fail_widget",
       );
     }
     try {

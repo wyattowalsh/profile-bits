@@ -7,12 +7,13 @@
 
 import { isMissingToken } from "@profile-bits/core";
 import type { GithubRequestCache } from "./cache.js";
-import { GITHUB_GRAPHQL_URL, GithubGraphqlError } from "./graphql.js";
+import { GithubGraphqlError, graphqlPost } from "./graphql.js";
 import type { GithubPinnedItem, GithubPublicEvent } from "./payload.js";
-import { logGraphqlRateLimitCost, type RateLimitLogger } from "./rate-limit.js";
+import type { RateLimitLogger } from "./rate-limit.js";
+import { type GithubRequestBudget, githubRequestBudget } from "./request.js";
 import {
+  cachedGithubGet,
   GITHUB_API_ORIGIN,
-  GITHUB_API_VERSION,
   GithubRestError,
   type GithubRestFetch,
 } from "./rest.js";
@@ -28,13 +29,16 @@ export type GithubExtraFetchInput = {
   cache: GithubRequestCache;
   fetchImpl?: GithubRestFetch;
   logger?: RateLimitLogger;
+  budget?: GithubRequestBudget;
+  publicOnly?: boolean;
 };
 
 export const GITHUB_PUBLIC_EVENTS_PER_PAGE = 30;
 
-export const PINNED_ITEMS_QUERY = `query PinnedItems($login: String!) {
+function pinnedItemsQuery(publicOnly: boolean): string {
+  return `query PinnedItems($login: String!) {
   user(login: $login) {
-    pinnedItems(first: 6, types: [REPOSITORY, GIST]) {
+    pinnedItems(first: 6, types: [${publicOnly ? "REPOSITORY" : "REPOSITORY, GIST"}]) {
       nodes {
         __typename
         ... on Repository {
@@ -44,7 +48,7 @@ export const PINNED_ITEMS_QUERY = `query PinnedItems($login: String!) {
           url
           stargazerCount
           forkCount
-          isPrivate
+          isPrivate${publicOnly ? " visibility" : ""}
           primaryLanguage { name color }
         }
         ... on Gist {
@@ -55,8 +59,12 @@ export const PINNED_ITEMS_QUERY = `query PinnedItems($login: String!) {
       }
     }
   }
-  rateLimit { cost remaining }
+  rateLimit { cost remaining resetAt }
 }`;
+}
+
+export const PINNED_ITEMS_QUERY = pinnedItemsQuery(false);
+const PUBLIC_PINNED_ITEMS_QUERY = pinnedItemsQuery(true);
 
 /**
  * Fetch pinned items + public events. Failures other than empty-token
@@ -70,9 +78,10 @@ export async function fetchGithubExtraEndpoints(
   if (login === "") {
     return {};
   }
+  const request = { ...input, budget: input.budget ?? githubRequestBudget() };
   const [pinnedItems, publicEvents] = await Promise.all([
-    fetchGithubPinnedItems(input),
-    fetchGithubPublicEvents(input),
+    fetchGithubPinnedItems(request),
+    fetchGithubPublicEvents(request),
   ]);
   return {
     ...(pinnedItems === undefined ? {} : { pinnedItems }),
@@ -91,18 +100,20 @@ export async function fetchGithubPinnedItems(
   const token = input.token.trim();
   const fetchImpl = input.fetchImpl ?? fetch;
   try {
-    const body = await extraGraphqlPost({
+    const body = await graphqlPost({
       cache: input.cache,
       token,
       fetchImpl,
-      query: PINNED_ITEMS_QUERY,
+      query: input.publicOnly ? PUBLIC_PINNED_ITEMS_QUERY : PINNED_ITEMS_QUERY,
       variables: { login },
       logger: input.logger,
+      operation: "pinnedItems",
+      budget: input.budget ?? githubRequestBudget(),
     });
     if (body === undefined) {
       return undefined;
     }
-    return parseGithubPinnedItems(body);
+    return parseGithubPinnedItems(body, input.publicOnly);
   } catch (error) {
     rethrowFailJob(error);
     return undefined;
@@ -121,12 +132,13 @@ export async function fetchGithubPublicEvents(
   const fetchImpl = input.fetchImpl ?? fetch;
   const url = publicEventsUrl(login);
   try {
-    const body = await extraRestGet({
+    const body = await cachedGithubGet({
       cache: input.cache,
       url,
       params: { per_page: String(GITHUB_PUBLIC_EVENTS_PER_PAGE) },
       token,
       fetchImpl,
+      budget: input.budget ?? githubRequestBudget(),
     });
     if (body === undefined) {
       return undefined;
@@ -140,6 +152,7 @@ export async function fetchGithubPublicEvents(
 
 export function parseGithubPinnedItems(
   body: unknown,
+  publicOnly = false,
 ): readonly GithubPinnedItem[] | undefined {
   const data = asRecord(asRecord(body)?.data);
   const user = asRecord(data?.user);
@@ -152,6 +165,16 @@ export function parseGithubPinnedItems(
   }
   const items: GithubPinnedItem[] = [];
   for (const node of pinned.nodes) {
+    if (publicOnly) {
+      const record = asRecord(node);
+      if (
+        record?.__typename !== "Repository" ||
+        record.visibility !== "PUBLIC" ||
+        record.isPrivate !== false
+      ) {
+        continue;
+      }
+    }
     const item = parsePinnedNode(node);
     if (item != null) {
       items.push(item);
@@ -220,6 +243,14 @@ function parsePinnedNode(value: unknown): GithubPinnedItem | null {
     if (typeof record.isPrivate === "boolean") {
       item.isPrivate = record.isPrivate;
     }
+    const visibility = record.visibility;
+    if (
+      visibility === "PUBLIC" ||
+      visibility === "PRIVATE" ||
+      visibility === "INTERNAL"
+    ) {
+      item.visibility = visibility;
+    }
     const language = parsePrimaryLanguage(record.primaryLanguage);
     if (language !== undefined) {
       item.primaryLanguage = language;
@@ -269,111 +300,6 @@ function parsePublicEvent(value: unknown): GithubPublicEvent | null {
   };
 }
 
-function extraGraphqlPost(input: {
-  cache: GithubRequestCache;
-  token: string;
-  fetchImpl: GithubRestFetch;
-  query: string;
-  variables: unknown;
-  logger?: RateLimitLogger;
-}): Promise<unknown | undefined> {
-  return input.cache.graphql(
-    { query: input.query, variables: input.variables },
-    () => extraGraphqlUncached(input),
-  );
-}
-
-async function extraGraphqlUncached(input: {
-  token: string;
-  fetchImpl: GithubRestFetch;
-  query: string;
-  variables: unknown;
-  logger?: RateLimitLogger;
-}): Promise<unknown | undefined> {
-  const url = new URL(GITHUB_GRAPHQL_URL);
-  let response: Response;
-  try {
-    response = await input.fetchImpl(url, {
-      method: "POST",
-      redirect: "error",
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${input.token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": GITHUB_API_VERSION,
-        "User-Agent": "profile-bits",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        query: input.query,
-        variables: input.variables,
-      }),
-    });
-  } catch (error) {
-    rethrowFailJob(error);
-    return undefined;
-  }
-
-  const body = await readJson(response);
-  if (input.logger != null) {
-    logGraphqlRateLimitCost(input.logger, body, "pinnedItems");
-  }
-  if (response.status !== 200) {
-    return undefined;
-  }
-  const errors = asRecord(body)?.errors;
-  if (Array.isArray(errors) && errors.length > 0) {
-    return undefined;
-  }
-  return body;
-}
-
-function extraRestGet(input: {
-  cache: GithubRequestCache;
-  url: string;
-  params: Readonly<Record<string, string>>;
-  token: string;
-  fetchImpl: GithubRestFetch;
-}): Promise<unknown | undefined> {
-  assertNotLanguagesUrl(input.url);
-  return input.cache.rest(
-    { method: "GET", url: input.url, params: input.params },
-    () => extraRestGetUncached(input),
-  );
-}
-
-async function extraRestGetUncached(input: {
-  url: string;
-  params: Readonly<Record<string, string>>;
-  token: string;
-  fetchImpl: GithubRestFetch;
-}): Promise<unknown | undefined> {
-  assertNotLanguagesUrl(input.url);
-  const url = withSearchParams(input.url, input.params);
-  let response: Response;
-  try {
-    response = await input.fetchImpl(url, {
-      method: "GET",
-      redirect: "error",
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${input.token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": GITHUB_API_VERSION,
-        "User-Agent": "profile-bits",
-      },
-    });
-  } catch (error) {
-    rethrowFailJob(error);
-    return undefined;
-  }
-  if (response.status !== 200) {
-    await response.text().catch(() => undefined);
-    return undefined;
-  }
-  return readJson(response);
-}
-
 function assertToken(
   token: string | undefined | null,
 ): asserts token is string {
@@ -396,53 +322,6 @@ function rethrowFailJob(error: unknown): void {
 
 function publicEventsUrl(login: string): string {
   return `${GITHUB_API_ORIGIN}/users/${encodeURIComponent(login)}/events/public`;
-}
-
-function withSearchParams(
-  url: string,
-  params: Readonly<Record<string, string>>,
-): URL {
-  const target = new URL(url);
-  for (const [key, value] of Object.entries(params)) {
-    target.searchParams.set(key, value);
-  }
-  return target;
-}
-
-function assertNotLanguagesUrl(url: string): void {
-  const segments = githubPathname(url)
-    .split("/")
-    .filter((segment) => segment !== "");
-  if (
-    segments.length >= 4 &&
-    segments[0] === "repos" &&
-    segments[segments.length - 1] === "languages"
-  ) {
-    throw new GithubRestError(
-      "fail_run",
-      "REST /languages is forbidden; use GraphQL nodes(ids:)",
-    );
-  }
-}
-
-function githubPathname(url: string): string {
-  try {
-    return new URL(url, GITHUB_API_ORIGIN).pathname;
-  } catch {
-    return url;
-  }
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text.trim() === "") {
-    return undefined;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return { raw: text };
-  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

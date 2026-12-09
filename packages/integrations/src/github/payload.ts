@@ -94,6 +94,7 @@ export type GithubPinnedItem = {
   stargazerCount?: number;
   forkCount?: number;
   isPrivate?: boolean;
+  visibility?: "PUBLIC" | "PRIVATE" | "INTERNAL";
   primaryLanguage?: {
     name: string;
     color: string | null;

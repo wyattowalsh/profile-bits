@@ -36,6 +36,12 @@ export type GithubRateLimit = {
 export function classifyGithubRateLimit(
   input: GithubHttpClassificationInput,
 ): SkipFailOutcome {
+  if (
+    input.status === 403 &&
+    input.headers?.["x-ratelimit-remaining"] === "0"
+  ) {
+    return "fail_after_backoff";
+  }
   return classifyGithubHttp(input);
 }
 
@@ -51,7 +57,7 @@ export function classifyGraphqlResponse(
   if (logger != null) {
     logGraphqlRateLimitCost(logger, classification.body, operation);
   }
-  return classifyGithubHttp({ ...classification, graphql: true });
+  return classifyGithubRateLimit({ ...classification, graphql: true });
 }
 
 export function createGithubRateLimit(

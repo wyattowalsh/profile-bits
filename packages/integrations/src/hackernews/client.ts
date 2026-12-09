@@ -1,9 +1,10 @@
 /**
  * Hacker News Firebase REST. Auth none.
  * GET /v0/user/{id}.json, then /v0/item/{id}.json until 5 stories.
- * JSON.parse + zod. 10s abort, 1 MiB cap, redirect: "error".
+ * JSON.parse + zod. 10s per request, 15s per dump, 1 MiB cap, redirect: "error".
  * 401/403/404/429 and an empty user are fail_widget. Missing token is not fail_job.
  */
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import {
   assertHackernewsActionToken,
   hackernewsAuthorizationHeader,
@@ -20,6 +21,7 @@ import { HACKERNEWS_SCOPES } from "./scopes.js";
 
 export const HACKERNEWS_ORIGIN = "https://hacker-news.firebaseio.com";
 export const HACKERNEWS_TIMEOUT_MS = 10_000;
+export const HACKERNEWS_DUMP_TIMEOUT_MS = 15_000;
 export const HACKERNEWS_MAX_BYTES = 1_048_576;
 export const HACKERNEWS_STORY_LIMIT = 5;
 export const HACKERNEWS_STORY_SCAN = 20;
@@ -50,6 +52,7 @@ export type HackernewsRunContext = {
   token?: string;
   fetch?: HackernewsFetch;
   inputs?: HackernewsInputs;
+  signal?: AbortSignal;
 };
 
 export type RestCacheParts = {
@@ -59,6 +62,28 @@ export type RestCacheParts = {
 };
 
 const clients = new WeakMap<object, HackernewsClient>();
+
+async function waitForResponse<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+  try {
+    return await Promise.race([aborted, work]);
+  } finally {
+    if (onAbort !== undefined) {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+}
 
 export function restCacheKey(parts: RestCacheParts): string {
   return JSON.stringify({
@@ -143,17 +168,22 @@ export function createHackernewsClient(
 export class HackernewsClient {
   readonly scopes = HACKERNEWS_SCOPES;
   private readonly fetchImpl: HackernewsFetch;
+  private readonly signal: AbortSignal | undefined;
   private readonly restCache = new Map<string, Promise<unknown>>();
   private readonly dumpCache = new Map<string, Promise<HackernewsDump>>();
 
   constructor(context: HackernewsRunContext = {}) {
     this.fetchImpl = context.fetch ?? globalThis.fetch;
+    this.signal = context.signal;
     if (hackernewsRequiresAuthorization()) {
       assertHackernewsActionToken(context.token);
     }
   }
 
   fetchDump(user: string): Promise<HackernewsDump> {
+    if (this.signal?.aborted) {
+      return Promise.reject(this.signal.reason);
+    }
     const id = user.trim();
     if (id.length < 1) {
       return Promise.reject(
@@ -173,20 +203,40 @@ export class HackernewsClient {
   }
 
   private async loadDump(id: string): Promise<HackernewsDump> {
-    const raw = await this.requestJson(hackernewsUserUrl(id));
-    const user = parseHackernewsUser(raw);
-    if (user == null) {
-      throw new HackernewsClientError("hackernews empty user — fail_widget");
+    const deadline = AbortSignal.timeout(HACKERNEWS_DUMP_TIMEOUT_MS);
+    const budget =
+      this.signal === undefined
+        ? deadline
+        : AbortSignal.any([this.signal, deadline]);
+    try {
+      const raw = await this.requestJson(hackernewsUserUrl(id), budget);
+      const user = parseHackernewsUser(raw);
+      if (user == null) {
+        throw new HackernewsClientError("hackernews empty user — fail_widget");
+      }
+      const stories = await this.loadStories(user.submitted, budget, deadline);
+      this.signal?.throwIfAborted();
+      if (user.karma === undefined) {
+        return { user: { id: user.id }, stories };
+      }
+      return { user: { id: user.id, karma: user.karma }, stories };
+    } catch (error) {
+      this.signal?.throwIfAborted();
+      if (deadline.aborted && error === deadline.reason) {
+        throw new HackernewsClientError(
+          "hackernews dump timed out — fail_widget",
+          undefined,
+          { cause: error },
+        );
+      }
+      throw error;
     }
-    const stories = await this.loadStories(user.submitted);
-    if (user.karma === undefined) {
-      return { user: { id: user.id }, stories };
-    }
-    return { user: { id: user.id, karma: user.karma }, stories };
   }
 
   private async loadStories(
     submitted: readonly number[],
+    budget: AbortSignal,
+    deadline: AbortSignal,
   ): Promise<HackernewsStory[]> {
     const stories: HackernewsStory[] = [];
     const seen = new Set<number>();
@@ -198,7 +248,19 @@ export class HackernewsClient {
         continue;
       }
       seen.add(itemId);
-      const raw = await this.requestJson(hackernewsItemUrl(itemId));
+      let raw: unknown;
+      try {
+        raw = await this.requestJson(hackernewsItemUrl(itemId), budget);
+      } catch (error) {
+        if (
+          stories.length > 0 &&
+          deadline.aborted &&
+          error === deadline.reason
+        ) {
+          break;
+        }
+        throw error;
+      }
       const story = parseHackernewsStory(raw);
       if (story != null) {
         stories.push(story);
@@ -207,7 +269,8 @@ export class HackernewsClient {
     return stories;
   }
 
-  private requestJson(url: string): Promise<unknown> {
+  private requestJson(url: string, budget: AbortSignal): Promise<unknown> {
+    budget.throwIfAborted();
     const parsed = assertPinnedHackernewsUrl(url);
     const key = restCacheKey({
       method: "GET",
@@ -216,17 +279,19 @@ export class HackernewsClient {
     });
     const hit = this.restCache.get(key);
     if (hit !== undefined) {
-      return hit;
+      return waitForResponse(hit, budget);
     }
-    const pending = this.readJson(parsed.href).catch((error: unknown) => {
-      this.restCache.delete(key);
-      throw error;
-    });
+    const pending = this.readJson(parsed.href, budget).catch(
+      (error: unknown) => {
+        this.restCache.delete(key);
+        throw error;
+      },
+    );
     this.restCache.set(key, pending);
     return pending;
   }
 
-  private async readJson(url: string): Promise<unknown> {
+  private async readJson(url: string, budget: AbortSignal): Promise<unknown> {
     assertNotRestLanguages(url);
     const headers: Record<string, string> = {
       Accept: "application/json",
@@ -237,15 +302,23 @@ export class HackernewsClient {
         "hackernews must not send Authorization — fail_widget",
       );
     }
+    const signal = AbortSignal.any([
+      budget,
+      AbortSignal.timeout(HACKERNEWS_TIMEOUT_MS),
+    ]);
     let response: Response;
     try {
-      response = await this.fetchImpl(url, {
-        method: "GET",
-        headers,
-        redirect: "error",
-        signal: AbortSignal.timeout(HACKERNEWS_TIMEOUT_MS),
-      });
+      response = await waitForResponse(
+        this.fetchImpl(url, {
+          method: "GET",
+          headers,
+          redirect: "error",
+          signal,
+        }),
+        signal,
+      );
     } catch (cause: unknown) {
+      budget.throwIfAborted();
       throw new HackernewsClientError(
         "hackernews request failed — fail_widget",
         undefined,
@@ -253,21 +326,23 @@ export class HackernewsClient {
       );
     }
     if (response.status !== 200) {
+      void response.body?.cancel().catch(() => undefined);
       throw new HackernewsClientError(
         `hackernews HTTP ${response.status} — fail_widget`,
         response.status,
       );
     }
-    const declared = response.headers.get("content-length");
-    if (declared != null && Number(declared) > HACKERNEWS_MAX_BYTES) {
-      throw new HackernewsClientError(
-        "hackernews body exceeds 1 MiB — fail_widget",
+    let body: string;
+    try {
+      body = new TextDecoder().decode(
+        await readBoundedBytes(response, HACKERNEWS_MAX_BYTES, signal),
       );
-    }
-    const body = await response.text();
-    if (byteLength(body) > HACKERNEWS_MAX_BYTES) {
+    } catch (cause) {
+      budget.throwIfAborted();
       throw new HackernewsClientError(
-        "hackernews body exceeds 1 MiB — fail_widget",
+        cause instanceof BodyLimitError
+          ? "hackernews body exceeds 1 MiB — fail_widget"
+          : "hackernews response did not complete — fail_widget",
       );
     }
     try {
@@ -280,8 +355,4 @@ export class HackernewsClient {
       );
     }
   }
-}
-
-function byteLength(body: string): number {
-  return new TextEncoder().encode(body).byteLength;
 }

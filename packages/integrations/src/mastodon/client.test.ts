@@ -3,6 +3,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyHttp } from "@profile-bits/core";
 import { describe, expect, it, vi } from "vitest";
+import {
+  MASTODON_MAX_REDIRECTS,
+  MASTODON_REDIRECT,
+} from "../../../core/src/catalog/mastodon.ts";
 import { HTTP_MAX_REDIRECTS } from "../http/ssrf.ts";
 import {
   assertMastodonActionToken,
@@ -17,14 +21,10 @@ import {
   getSharedMastodonClient,
   MASTODON_MAX_BYTES,
   MASTODON_TIMEOUT_MS,
+  MastodonClient,
   mastodonLookupUrl,
   mastodonStatusesUrl,
-  MastodonClient,
 } from "./client.js";
-import {
-  MASTODON_MAX_REDIRECTS,
-  MASTODON_REDIRECT,
-} from "../../../core/src/catalog/mastodon.ts";
 
 const CLIENT_SOURCE = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "client.ts"),
@@ -88,10 +88,11 @@ describe("mastodon client (mocked HTTP)", () => {
     expect(mastodonRequiresAuthorization()).toBe(false);
     expect(mastodonAuthorizationHeader()).toEqual({});
     expect(() => assertMastodonActionToken(undefined)).not.toThrow();
-    expect(() => new MastodonClient({ token: "", fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new MastodonClient({ token: "", fetch: vi.fn() }),
+    ).not.toThrow();
     expect(MASTODON_REDIRECT).toBe("manual");
     expect(CLIENT_SOURCE).toContain("redirect: MASTODON_REDIRECT");
-    expect(CLIENT_SOURCE).toContain("resolveValidatedAddresses");
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).not.toContain('"fail_job"');
     expect(CLIENT_SOURCE).not.toContain("Bearer");
@@ -102,7 +103,9 @@ describe("mastodon client (mocked HTTP)", () => {
     const run = {};
     const fetchMock = router();
     const first = getSharedMastodonClient(run, { fetch: fetchMock, lookup });
-    expect(getSharedMastodonClient(run, { fetch: vi.fn(), lookup })).toBe(first);
+    expect(getSharedMastodonClient(run, { fetch: vi.fn(), lookup })).toBe(
+      first,
+    );
     expect(createMastodonClient({ fetch: fetchMock, lookup })).not.toBe(first);
   });
 
@@ -150,29 +153,38 @@ describe("mastodon client (mocked HTTP)", () => {
   it("fails the widget for an empty identity before any request", async () => {
     const fetchMock = vi.fn();
     const client = new MastodonClient({ fetch: fetchMock, lookup });
-    await expect(client.fetchDump("   ", "mastodon.social")).rejects.toMatchObject({
+    await expect(
+      client.fetchDump("   ", "mastodon.social"),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
       message: "mastodon empty user — fail_widget",
     });
-    await expect(client.fetchDump("Gargron", "http://mastodon.social")).rejects.toMatchObject({
+    await expect(
+      client.fetchDump("Gargron", "http://mastodon.social"),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifyMastodonHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({}, status));
-    const client = new MastodonClient({ fetch: fetchMock, lookup });
-    await expect(client.fetchDump("Gargron", "mastodon.social")).rejects.toMatchObject({
-      outcome: "fail_widget",
-      status,
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifyMastodonHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () => jsonResponse({}, status));
+      const client = new MastodonClient({ fetch: fetchMock, lookup });
+      await expect(
+        client.fetchDump("Gargron", "mastodon.social"),
+      ).rejects.toMatchObject({
+        outcome: "fail_widget",
+        status,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("rejects a private host, an http url, and a body over 1 MiB", async () => {
     const fetchMock = vi.fn();
@@ -180,15 +192,22 @@ describe("mastodon client (mocked HTTP)", () => {
       fetch: fetchMock,
       lookup: async () => [{ address: "127.0.0.1", family: 4 }],
     });
-    await expect(blocked.fetchDump("ada", "social.example")).rejects.toMatchObject({
+    await expect(
+      blocked.fetchDump("ada", "social.example"),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
       message: "mastodon private host — fail_widget",
     });
     await expect(
-      new MastodonClient({ fetch: fetchMock, lookup }).fetchDump("ada", "10.0.0.1"),
+      new MastodonClient({ fetch: fetchMock, lookup }).fetchDump(
+        "ada",
+        "10.0.0.1",
+      ),
     ).rejects.toMatchObject({ outcome: "fail_widget" });
     expect(() =>
-      assertMastodonHop("http://mastodon.social/api/v1/accounts/lookup?acct=ada"),
+      assertMastodonHop(
+        "http://mastodon.social/api/v1/accounts/lookup?acct=ada",
+      ),
     ).toThrow(/https only/);
     expect(fetchMock).not.toHaveBeenCalled();
     const oversized = new MastodonClient({
@@ -203,7 +222,9 @@ describe("mastodon client (mocked HTTP)", () => {
       /1 MiB/,
     );
     expect(() =>
-      assertNotRestLanguages("https://api.github.com/repos/octocat/hello/languages"),
+      assertNotRestLanguages(
+        "https://api.github.com/repos/octocat/hello/languages",
+      ),
     ).toThrow(/REST \/languages/);
   });
 
@@ -219,7 +240,8 @@ describe("mastodon client (mocked HTTP)", () => {
         return new Response(null, {
           status: 302,
           headers: {
-            location: "https://mastodon.social/api/v1/accounts/lookup?acct=Gargron",
+            location:
+              "https://mastodon.social/api/v1/accounts/lookup?acct=Gargron",
           },
         });
       }
@@ -230,14 +252,20 @@ describe("mastodon client (mocked HTTP)", () => {
     expect(dump.profile.handle).toBe("Gargron");
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
-    const loop = vi.fn(async () =>
-      new Response(null, {
-        status: 302,
-        headers: { location: "https://mastodon.social/api/v1/accounts/lookup?acct=a" },
-      }),
+    const loop = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: {
+            location: "https://mastodon.social/api/v1/accounts/lookup?acct=a",
+          },
+        }),
     );
     await expect(
-      new MastodonClient({ fetch: loop, lookup }).fetchDump("a", "mastodon.social"),
+      new MastodonClient({ fetch: loop, lookup }).fetchDump(
+        "a",
+        "mastodon.social",
+      ),
     ).rejects.toMatchObject({
       outcome: "fail_widget",
       message: "mastodon too many redirects — fail_widget",

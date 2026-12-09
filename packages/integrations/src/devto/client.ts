@@ -5,6 +5,7 @@
  * JSON.parse + zod. 10s abort, 1 MiB cap, redirect: "error".
  * 401/403/404/429 and an empty identity are fail_widget. No Authorization.
  */
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import {
   assertDevtoActionToken,
   devtoAuthorizationHeader,
@@ -253,13 +254,14 @@ export class DevtoClient {
         "devto must not send Authorization — fail_widget",
       );
     }
+    const signal = AbortSignal.timeout(DEVTO_TIMEOUT_MS);
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
         method: "GET",
         headers,
         redirect: "error",
-        signal: AbortSignal.timeout(DEVTO_TIMEOUT_MS),
+        signal,
       });
     } catch (cause: unknown) {
       throw new DevtoClientError(
@@ -269,18 +271,23 @@ export class DevtoClient {
       );
     }
     if (response.status !== 200) {
+      void response.body?.cancel().catch(() => undefined);
       throw new DevtoClientError(
         `devto HTTP ${response.status} — fail_widget`,
         response.status,
       );
     }
-    const declared = response.headers.get("content-length");
-    if (declared != null && Number(declared) > DEVTO_MAX_BYTES) {
-      throw new DevtoClientError("devto body exceeds 1 MiB — fail_widget");
-    }
-    const body = await response.text();
-    if (byteLength(body) > DEVTO_MAX_BYTES) {
-      throw new DevtoClientError("devto body exceeds 1 MiB — fail_widget");
+    let body: string;
+    try {
+      body = new TextDecoder().decode(
+        await readBoundedBytes(response, DEVTO_MAX_BYTES, signal),
+      );
+    } catch (cause) {
+      throw new DevtoClientError(
+        cause instanceof BodyLimitError
+          ? "devto body exceeds 1 MiB — fail_widget"
+          : "devto response did not complete — fail_widget",
+      );
     }
     try {
       return JSON.parse(body) as unknown;
@@ -290,8 +297,4 @@ export class DevtoClient {
       });
     }
   }
-}
-
-function byteLength(body: string): number {
-  return new TextEncoder().encode(body).byteLength;
 }

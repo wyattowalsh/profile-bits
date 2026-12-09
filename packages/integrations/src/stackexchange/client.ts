@@ -6,6 +6,7 @@
  * 10s abort, 1 MiB cap, redirect: "error".
  * 401/403/404/429 and an empty identity are fail_widget.
  */
+
 import {
   STACKEXCHANGE_HOST,
   STACKEXCHANGE_MAX_BYTES,
@@ -17,6 +18,7 @@ import {
   STACKEXCHANGE_USERS_PATH,
 } from "../../../core/src/catalog/stackexchange.ts";
 import { applyQueryKey, queryKeyRestCacheKey } from "../query-key/index.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import {
   assertStackexchangeActionToken,
   stackexchangeAuthorizationHeader,
@@ -81,7 +83,10 @@ export function normalizeStackexchangeId(id: string): string | undefined {
 }
 
 export function stackUserUrl(id: string): string {
-  const url = new URL(`${STACKEXCHANGE_USERS_PATH}/${id}`, STACKEXCHANGE_ORIGIN);
+  const url = new URL(
+    `${STACKEXCHANGE_USERS_PATH}/${id}`,
+    STACKEXCHANGE_ORIGIN,
+  );
   url.searchParams.set("site", STACKEXCHANGE_SITE);
   assertPinnedStackUrl(url.href);
   return url.href;
@@ -215,7 +220,9 @@ export class StackexchangeClient {
         "stackexchange empty id — fail_widget",
       );
     }
-    const answers = parseStackAnswers(await this.requestJson(stackAnswersUrl(id)));
+    const answers = parseStackAnswers(
+      await this.requestJson(stackAnswersUrl(id)),
+    );
     if (answers == null) {
       throw new StackexchangeClientError(
         "fail_widget",
@@ -256,6 +263,7 @@ export class StackexchangeClient {
       );
     }
     assertNotRestLanguages(url);
+    const signal = AbortSignal.timeout(STACKEXCHANGE_TIMEOUT_MS);
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
@@ -267,7 +275,7 @@ export class StackexchangeClient {
         },
         redirect: STACKEXCHANGE_REDIRECT,
         cache: "no-store",
-        signal: AbortSignal.timeout(STACKEXCHANGE_TIMEOUT_MS),
+        signal,
       });
     } catch (cause: unknown) {
       if (cause instanceof StackexchangeClientError) {
@@ -275,20 +283,37 @@ export class StackexchangeClient {
       }
       throw new StackexchangeClientError(
         "fail_widget",
-        redact(cause instanceof Error ? cause.message : "stackexchange request failed", this.token),
+        redact(
+          cause instanceof Error
+            ? cause.message
+            : "stackexchange request failed",
+          this.token,
+        ),
         undefined,
         { cause },
       );
     }
     if (classifyStackexchangeHttp(response.status) !== "render") {
-      await response.body?.cancel();
+      void response.body?.cancel().catch(() => undefined);
       throw new StackexchangeClientError(
         "fail_widget",
         `stackexchange HTTP ${response.status} — fail_widget`,
         response.status,
       );
     }
-    const body = await readCapped(response, this.token);
+    let body: string;
+    try {
+      body = new TextDecoder().decode(
+        await readBoundedBytes(response, STACKEXCHANGE_MAX_BYTES, signal),
+      );
+    } catch (cause) {
+      throw new StackexchangeClientError(
+        "fail_widget",
+        cause instanceof BodyLimitError
+          ? "stackexchange body exceeds 1 MiB — fail_widget"
+          : "stackexchange response did not complete — fail_widget",
+      );
+    }
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
@@ -304,23 +329,4 @@ export class StackexchangeClient {
 
 function redact(message: string, token: string): string {
   return token === "" ? message : message.split(token).join("[redacted]");
-}
-
-async function readCapped(response: Response, token: string): Promise<string> {
-  const declared = response.headers.get("content-length");
-  if (declared != null && Number(declared) > STACKEXCHANGE_MAX_BYTES) {
-    await response.body?.cancel();
-    throw new StackexchangeClientError(
-      "fail_widget",
-      "stackexchange body exceeds 1 MiB — fail_widget",
-    );
-  }
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > STACKEXCHANGE_MAX_BYTES) {
-    throw new StackexchangeClientError(
-      "fail_widget",
-      redact("stackexchange body exceeds 1 MiB — fail_widget", token),
-    );
-  }
-  return text;
 }

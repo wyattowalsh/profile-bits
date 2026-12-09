@@ -21,12 +21,17 @@ export function parseNpmDump(input: {
   downloads: unknown;
   registry: unknown;
 }): NpmDump | null {
-  const downloads = asDumpRecord(input.downloads);
-  const registry = asDumpRecord(input.registry);
+  const downloads = parseNpmDownloads(input.downloads);
+  const registry = parseNpmRegistry(input.registry);
   if (downloads == null || registry == null) {
     return null;
   }
-  const points = downloads.downloads;
+  return { package: input.packageName, downloads, registry };
+}
+
+export function parseNpmDownloads(value: unknown): NpmDump["downloads"] | null {
+  const downloads = asDumpRecord(value);
+  const points = downloads?.downloads;
   if (!Array.isArray(points)) {
     return null;
   }
@@ -46,12 +51,12 @@ export function parseNpmDump(input: {
       return null;
     }
   }
-  if (typeof registry.name !== "string" || registry.name === "") {
-    return null;
-  }
-  return {
-    package: input.packageName,
-    downloads,
-    registry,
-  };
+  return downloads;
+}
+
+export function parseNpmRegistry(value: unknown): NpmDump["registry"] | null {
+  const registry = asDumpRecord(value);
+  return typeof registry?.name === "string" && registry.name !== ""
+    ? registry
+    : null;
 }

@@ -22,6 +22,12 @@ import {
   parseGithubUser,
 } from "./payload.js";
 import { classifyGithubRateLimit } from "./rate-limit.js";
+import {
+  fetchGithubJson,
+  type GithubRequestBudget,
+  githubHeaders,
+  githubRequestBudget,
+} from "./request.js";
 
 export type {
   GithubOwnerRepository,
@@ -55,6 +61,7 @@ export type GithubRestCrawlInput = {
   includeArchived?: boolean;
   fetchImpl?: GithubRestFetch;
   logger?: RunLogSink;
+  budget?: GithubRequestBudget;
 };
 
 export type GithubRepoFetchInput = {
@@ -64,6 +71,7 @@ export type GithubRepoFetchInput = {
   publicOnly?: boolean;
   fetchImpl?: GithubRestFetch;
   logger?: RunLogSink;
+  budget?: GithubRequestBudget;
 };
 
 export class GithubRestError extends Error {
@@ -110,6 +118,7 @@ export async function crawlGithubRest(
   const token = rawToken.trim();
   const fetchImpl = input.fetchImpl ?? fetch;
   const logger = input.logger;
+  const budget = input.budget ?? githubRequestBudget();
 
   if (decideIncludePrivate({ includePrivate, canPrivate }) === "fail_widget") {
     throw new GithubRestError(
@@ -126,6 +135,7 @@ export async function crawlGithubRest(
       token,
       fetchImpl,
       logger,
+      budget,
     }),
   );
   if (user == null) {
@@ -140,6 +150,7 @@ export async function crawlGithubRest(
     cache: input.cache,
     fetchImpl,
     logger,
+    budget,
     publicOnly,
     includePrivate,
     canPrivate,
@@ -179,6 +190,7 @@ export async function fetchGithubRepo(
     token,
     fetchImpl,
     logger: input.logger,
+    budget: input.budget ?? githubRequestBudget(),
   });
   if (input.publicOnly === true && !isPublicRepository(body)) {
     throw new GithubRestError("fail_widget", "GitHub repository not found", {
@@ -212,6 +224,7 @@ async function listOwnerRepositories(input: {
   cache: GithubRequestCache;
   fetchImpl: GithubRestFetch;
   logger?: RunLogSink;
+  budget: GithubRequestBudget;
   publicOnly: boolean;
   includePrivate: boolean;
   canPrivate: boolean;
@@ -236,6 +249,7 @@ async function listOwnerRepositories(input: {
       token: input.token,
       fetchImpl: input.fetchImpl,
       logger: input.logger,
+      budget: input.budget,
     });
     if (!Array.isArray(body)) {
       throw new GithubRestError(
@@ -286,35 +300,40 @@ function keepRepo(
   return true;
 }
 
-async function cachedGithubGet(input: {
+export async function cachedGithubGet(input: {
   cache: GithubRequestCache;
   url: string;
   params: Readonly<Record<string, string>>;
   token: string;
   fetchImpl: GithubRestFetch;
   logger?: RunLogSink;
+  budget: GithubRequestBudget;
 }): Promise<unknown> {
   assertNotLanguagesUrl(input.url);
+  if (isMissingToken(input.token)) {
+    throw new GithubRestError(
+      "fail_job",
+      "github_token is missing; refusing unauthenticated GitHub REST",
+    );
+  }
   return input.cache.rest(
     { method: "GET", url: input.url, params: input.params },
     () => githubGetUncached(input),
   );
 }
 
-async function githubGetUncached(input: {
-  url: string;
-  params: Readonly<Record<string, string>>;
-  token: string;
-  fetchImpl: GithubRestFetch;
-  logger?: RunLogSink;
-}): Promise<unknown> {
-  assertNotLanguagesUrl(input.url);
+async function githubGetUncached(
+  input: Parameters<typeof cachedGithubGet>[0],
+): Promise<unknown> {
   const url = withSearchParams(input.url, input.params);
   const startedMs = performance.now();
   try {
-    let response: Response;
-    try {
-      response = await input.fetchImpl(url, {
+    const { status, body, outcome } = await fetchGithubJson({
+      cache: input.cache,
+      url,
+      fetchImpl: input.fetchImpl,
+      budget: input.budget,
+      init: {
         method: "GET",
         redirect: "error",
         cache: "no-store",
@@ -324,44 +343,40 @@ async function githubGetUncached(input: {
           "X-GitHub-Api-Version": GITHUB_API_VERSION,
           "User-Agent": "profile-bits",
         },
-      });
-    } catch (error) {
-      if (error instanceof GithubRestError) {
-        throw error;
-      }
-      throw new GithubRestError(
-        "fail_run",
-        "GitHub REST request failed before a response",
-        { cause: error },
-      );
-    }
-
-    const body = await readJson(response);
-    const outcome = classifyGithubRateLimit({
-      status: response.status,
-      body,
-      headers: headersRecord(response.headers),
+      },
+      classify: (response, responseBody) =>
+        classifyGithubRateLimit({
+          status: response.status,
+          body: responseBody,
+          headers: githubHeaders(response.headers),
+        }),
     });
     if (outcome !== "render") {
       throw new GithubRestError(
         outcome,
-        `GitHub REST ${response.status} for ${url.pathname}`,
-        { status: response.status },
+        `GitHub REST ${status} for ${url.pathname}`,
+        { status },
       );
     }
     emitRestGetLog(input.logger, url, startedMs, {
       outcome: "ok",
-      status: response.status,
+      status,
     });
     return body;
   } catch (error) {
-    if (error instanceof GithubRestError) {
-      emitRestGetLog(input.logger, url, startedMs, {
-        outcome: error.outcome,
-        status: error.status,
-      });
-    }
-    throw error;
+    const failure =
+      error instanceof GithubRestError
+        ? error
+        : new GithubRestError(
+            "fail_run",
+            "GitHub REST request did not complete",
+            { cause: error },
+          );
+    emitRestGetLog(input.logger, url, startedMs, {
+      outcome: failure.outcome,
+      status: failure.status,
+    });
+    throw failure;
   }
 }
 
@@ -456,24 +471,4 @@ function githubPathname(url: string): string {
   } catch {
     return url;
   }
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text.trim() === "") {
-    return undefined;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return { raw: text };
-  }
-}
-
-function headersRecord(headers: Headers): Record<string, string> {
-  const record: Record<string, string> = {};
-  headers.forEach((value, key) => {
-    record[key] = value;
-  });
-  return record;
 }

@@ -5,6 +5,8 @@
  */
 import type { HtmlScrapeDump } from "../html-scrape/client.js";
 import { scrapeHtml } from "../html-scrape/client.js";
+import { HTTP_MAX_BYTES } from "../http/ssrf.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
 import { leetcodeAuthorizationHeader } from "./auth.js";
 import {
   dumpFromHtml,
@@ -85,6 +87,7 @@ export type LeetcodeFetch = (
 
 export type CreateLeetcodeClientInput = {
   fetch?: LeetcodeFetch;
+  signal?: AbortSignal;
   scrape?: (url: string) => Promise<HtmlScrapeDump>;
 };
 
@@ -136,12 +139,39 @@ export function createLeetcodeClient(input: CreateLeetcodeClientInput = {}) {
     if ("Authorization" in headers) {
       throw new LeetcodeClientError("leetcode must not send Authorization");
     }
-    const response = await fetchImpl(LEETCODE_GRAPHQL_URL, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ query: LEETCODE_QUERY, variables }),
-    });
-    const body = await response.text();
+    const timeout = AbortSignal.timeout(10_000);
+    const signal =
+      input.signal === undefined
+        ? timeout
+        : AbortSignal.any([input.signal, timeout]);
+    let response: Response;
+    let body: string;
+    try {
+      signal.throwIfAborted();
+      response = await fetchImpl(LEETCODE_GRAPHQL_URL, {
+        method: "POST",
+        headers,
+        redirect: "error",
+        signal,
+        body: JSON.stringify({ query: LEETCODE_QUERY, variables }),
+      });
+      if (response.status === 403) {
+        void response.body?.cancel().catch(() => undefined);
+      }
+      body =
+        response.status === 403
+          ? ""
+          : new TextDecoder().decode(
+              await readBoundedBytes(response, HTTP_MAX_BYTES, signal),
+            );
+    } catch (cause) {
+      input.signal?.throwIfAborted();
+      const message =
+        cause instanceof BodyLimitError
+          ? "leetcode body too large"
+          : "leetcode request did not complete";
+      throw new LeetcodeClientError(message, undefined, { cause });
+    }
     const contentType = response.headers.get("content-type") ?? "";
     if (isChallenge(response.status, contentType, body)) {
       return loadHtml(username);
@@ -180,12 +210,15 @@ export function createLeetcodeClient(input: CreateLeetcodeClientInput = {}) {
   }
 
   async function loadHtml(username: string): Promise<LeetcodeDump> {
+    input.signal?.throwIfAborted();
     const url = leetcodeProfileUrl(username);
     assertLeetcodeHost(url);
     let scrape: HtmlScrapeDump;
     try {
       scrape = await scrapeImpl(url);
+      input.signal?.throwIfAborted();
     } catch (cause: unknown) {
+      input.signal?.throwIfAborted();
       throw new LeetcodeClientError(
         "leetcode HTML scrape failed — fail_widget",
         403,

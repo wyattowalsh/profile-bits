@@ -33,6 +33,13 @@ export function graphqlCacheKey(parts: GraphqlCacheParts): string {
 export class GithubRequestCache {
   private readonly restEntries = new Map<string, Promise<unknown>>();
   private readonly graphqlEntries = new Map<string, Promise<unknown>>();
+  private requestTail: Promise<unknown> = Promise.resolve();
+
+  serialize<T>(load: () => Promise<T>): Promise<T> {
+    const pending = this.requestTail.then(load);
+    this.requestTail = pending.catch(() => undefined);
+    return pending;
+  }
 
   rest<T>(parts: RestCacheParts, load: () => Promise<T> | T): Promise<T> {
     return coalesce(this.restEntries, restCacheKey(parts), load);

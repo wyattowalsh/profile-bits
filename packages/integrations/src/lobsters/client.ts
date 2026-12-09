@@ -111,7 +111,7 @@ export function createLobstersClient(
   const fetchImpl = input.fetch ?? globalThis.fetch;
   const cache = new RequestCache();
 
-  async function getJson(url: string): Promise<Record<string, unknown>> {
+  async function getJson(url: string): Promise<object> {
     const value = await getJsonValue(fetchImpl, cache, url);
     if (value == null || typeof value !== "object" || Array.isArray(value)) {
       throw new LobstersClientError(

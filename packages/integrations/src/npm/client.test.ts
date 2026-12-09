@@ -10,6 +10,7 @@ import {
   NpmClientError,
   normalizeNpmPackageName,
   npmDownloadsUrl,
+  npmLatestUrl,
   npmRegistryUrl,
 } from "./client.js";
 
@@ -236,5 +237,29 @@ describe("npm client", () => {
       outcome: "fail_widget",
       status: 200,
     });
+  });
+
+  it("fetches only the compact latest document for the metadata widget", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(200, {
+        name: "@types/node",
+        version: "24.0.0",
+        license: "MIT",
+        description: "Type definitions",
+      }),
+    );
+    const client = createNpmClient({ fetch: fetchImpl });
+    await expect(client.fetchPackage("@types/node")).resolves.toMatchObject({
+      package: "@types/node",
+      registry: { version: "24.0.0" },
+    });
+    await client.fetchPackage("@types/node");
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(
+      npmLatestUrl("@types/node"),
+      expect.any(Object),
+    );
+    expect(npmLatestUrl("@types/node")).toBe(
+      "https://registry.npmjs.org/%40types%2Fnode/latest",
+    );
   });
 });

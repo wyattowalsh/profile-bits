@@ -6,6 +6,8 @@
  * Missing token still fetches with no Authorization.
  * redirect: "manual", https, public unicast, hop cap 5. No live DNS.
  */
+
+import { lookup as dnsLookup } from "node:dns/promises";
 import {
   GITLAB_DEFAULT_HOST,
   GITLAB_MAX_BYTES,
@@ -14,15 +16,16 @@ import {
   GITLAB_USER_AGENT,
   GITLAB_USERS_PATH,
 } from "../../../core/src/catalog/gitlab.ts";
-import { lookup as dnsLookup } from "node:dns/promises";
-import { RequestCache, restCacheKey, type RestCacheParts } from "../cache.js";
+import { RequestCache, type RestCacheParts, restCacheKey } from "../cache.js";
 import {
   assertSafeHttpUrl,
   HTTP_MAX_REDIRECTS,
-  HttpSsrfError,
   type HttpLookup,
-  resolveValidatedAddresses,
+  HttpSsrfError,
 } from "../http/ssrf.js";
+import type { pinnedHttpsGet } from "../pinned-https.js";
+import { BodyLimitError, readBoundedBytes } from "../transport.js";
+import { validatedHttpsGet } from "../validated-https.js";
 import { gitlabPrivateTokenHeader } from "./auth.js";
 import {
   type GitlabDump,
@@ -65,6 +68,8 @@ export type GitlabFetch = (
 export type GitlabRunContext = {
   token?: string | null;
   fetch?: GitlabFetch;
+  get?: typeof pinnedHttpsGet;
+  signal?: AbortSignal;
   lookup?: HttpLookup;
   host?: string;
 };
@@ -112,7 +117,10 @@ export function gitlabUsersUrl(host: string, user: string): string {
 }
 
 export function gitlabProjectsUrl(host: string, id: number): string {
-  const url = new URL(`/api/v4/users/${String(id)}/projects`, `https://${host}`);
+  const url = new URL(
+    `/api/v4/users/${String(id)}/projects`,
+    `https://${host}`,
+  );
   assertGitlabApiUrl(url.href, host);
   return url.href;
 }
@@ -167,7 +175,9 @@ export function createGitlabClient(
 }
 
 export class GitlabClient {
-  private readonly fetchImpl: GitlabFetch;
+  private readonly fetchImpl?: GitlabFetch;
+  private readonly get?: typeof pinnedHttpsGet;
+  private readonly signal?: AbortSignal;
   private readonly lookup: HttpLookup;
   private readonly token: string;
   private readonly host: string;
@@ -182,7 +192,9 @@ export class GitlabClient {
     this.host = host;
     this.token = context.token?.trim() ?? "";
     this.lookup = context.lookup ?? defaultGitlabLookup;
-    this.fetchImpl = context.fetch ?? globalThis.fetch;
+    this.fetchImpl = context.fetch;
+    this.get = context.get;
+    this.signal = context.signal;
   }
 
   fetchDump(user: string): Promise<GitlabDump> {
@@ -262,21 +274,26 @@ export class GitlabClient {
     let current = assertGitlabApiUrl(url, this.host);
     let redirects = 0;
     let sendAuth = this.token !== "";
-    const signal = AbortSignal.timeout(GITLAB_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(GITLAB_TIMEOUT_MS);
+    const signal =
+      this.signal === undefined
+        ? timeout
+        : AbortSignal.any([this.signal, timeout]);
     try {
       for (;;) {
-        await resolveValidatedAddresses(current, lookup);
         const headers: Record<string, string> = {
           Accept: "application/json",
           "User-Agent": GITLAB_USER_AGENT,
           ...gitlabPrivateTokenHeader(sendAuth ? this.token : undefined),
         };
-        const response = await this.fetchImpl(current.href, {
-          method: "GET",
-          headers,
-          redirect: GITLAB_REDIRECT,
-          cache: "no-store",
+        const response = await validatedHttpsGet({
+          url: current,
+          lookup,
           signal,
+          headers,
+          fetch: this.fetchImpl,
+          get: this.get,
+          redirect: GITLAB_REDIRECT,
         });
         if (REDIRECT_STATUSES.has(response.status)) {
           await response.body?.cancel();
@@ -308,7 +325,9 @@ export class GitlabClient {
             response.status,
           );
         }
-        const body = await readCappedBody(response);
+        const body = new TextDecoder().decode(
+          await readBoundedBytes(response, GITLAB_MAX_BYTES, signal),
+        );
         return JSON.parse(body) as unknown;
       }
     } catch (cause: unknown) {
@@ -316,9 +335,13 @@ export class GitlabClient {
         throw cause;
       }
       if (cause instanceof SyntaxError) {
-        throw new GitlabClientError("gitlab invalid json — fail_widget", undefined, {
-          cause,
-        });
+        throw new GitlabClientError(
+          "gitlab invalid json — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       throw wrapGitlabCause(cause);
     }
@@ -326,73 +349,34 @@ export class GitlabClient {
 }
 
 function wrapGitlabCause(cause: unknown): GitlabClientError {
-  if (cause instanceof GitlabClientError) {
-    return cause;
+  if (cause instanceof BodyLimitError) {
+    return new GitlabClientError(
+      "gitlab body exceeds 1 MiB — fail_widget",
+      undefined,
+      { cause },
+    );
   }
   if (cause instanceof HttpSsrfError) {
-    return new GitlabClientError(`gitlab ${cause.message} — fail_widget`, undefined, {
-      cause,
-    });
+    return new GitlabClientError(
+      `gitlab ${cause.message} — fail_widget`,
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (isTimeoutError(cause)) {
     return new GitlabClientError("gitlab timeout — fail_widget", undefined, {
       cause,
     });
   }
-  const message = cause instanceof Error ? cause.message : "gitlab request failed";
+  const message =
+    cause instanceof Error ? cause.message : "gitlab request failed";
   return new GitlabClientError(
     message.includes("fail_widget") ? message : `${message} — fail_widget`,
     undefined,
     { cause },
   );
-}
-
-async function readCappedBody(response: Response): Promise<string> {
-  const declared = response.headers.get("content-length");
-  if (declared != null && declared.trim() !== "") {
-    const length = Number(declared);
-    if (Number.isFinite(length) && length > GITLAB_MAX_BYTES) {
-      await response.body?.cancel();
-      throw new GitlabClientError("gitlab body exceeds 1 MiB — fail_widget");
-    }
-  }
-  if (response.body == null) {
-    return "";
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let cancelled = false;
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) {
-        break;
-      }
-      total += next.value.byteLength;
-      if (total > GITLAB_MAX_BYTES) {
-        cancelled = true;
-        await reader.cancel();
-        throw new GitlabClientError("gitlab body exceeds 1 MiB — fail_widget");
-      }
-      chunks.push(next.value);
-    }
-  } finally {
-    if (!cancelled) {
-      reader.releaseLock();
-    }
-  }
-  return new TextDecoder().decode(concatBytes(chunks, total));
-}
-
-function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
 }
 
 function isTimeoutError(error: unknown): boolean {

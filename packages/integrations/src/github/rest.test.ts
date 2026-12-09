@@ -8,6 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GithubRequestCache } from "./cache.js";
 import { classifyGithubRateLimit } from "./rate-limit.js";
+import { githubRequestBudget } from "./request.js";
 import {
   crawlGithubRest,
   fetchGithubRepo,
@@ -111,6 +112,70 @@ function serializedLogs(events: readonly RunLogEvent[]): string {
 }
 
 describe("crawlGithubRest", () => {
+  it("honors a primary reset and never retries a terminal authentication response", async () => {
+    const primary = jsonResponse(403, { message: "API rate limit exceeded" });
+    primary.headers.set("X-RateLimit-Remaining", "0");
+    primary.headers.set("X-RateLimit-Reset", "3");
+    const unauthorized = jsonResponse(401, { message: "Bad credentials" });
+    unauthorized.headers.set("Retry-After", "0");
+    const fetchImpl = vi
+      .fn<GithubRestFetch>()
+      .mockResolvedValueOnce(primary)
+      .mockResolvedValueOnce(unauthorized);
+    let now = 1_000;
+    const wait = vi.fn(async (delay: number) => {
+      now += delay;
+    });
+    const budget = githubRequestBudget({
+      timeoutMs: 3_000,
+      now: () => now,
+      wait,
+    });
+    await expect(
+      crawlGithubRest({
+        login: OCTOCAT,
+        token: TOKEN,
+        cache: new GithubRequestCache(),
+        fetchImpl,
+        budget,
+      }),
+    ).rejects.toMatchObject({ outcome: "fail_run", status: 401 });
+    expect(wait).toHaveBeenCalledExactlyOnceWith(2_000, budget.signal);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(
+      fetchImpl.mock.calls.map(([url, init]) => [
+        url.href,
+        authorization(init),
+      ]),
+    ).toEqual([
+      [USER_URL, `Bearer ${TOKEN}`],
+      [USER_URL, `Bearer ${TOKEN}`],
+    ]);
+  });
+
+  it("preserves a rate-limit result when Retry-After does not fit the deadline", async () => {
+    const first = jsonResponse(429, { message: "rate limited" });
+    first.headers.set("Retry-After", "3");
+    const fetchImpl = vi.fn<GithubRestFetch>().mockResolvedValueOnce(first);
+    const wait = vi.fn(async () => {});
+    const budget = githubRequestBudget({
+      timeoutMs: 3_000,
+      now: () => 0,
+      wait,
+    });
+    await expect(
+      crawlGithubRest({
+        login: OCTOCAT,
+        token: TOKEN,
+        cache: new GithubRequestCache(),
+        fetchImpl,
+        budget,
+      }),
+    ).rejects.toMatchObject({ outcome: "fail_after_backoff", status: 429 });
+    expect(wait).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("fails the job on empty/whitespace token and never fetches (never unauth)", async () => {
     const fetchImpl = mockFetch(async () => {
       throw new Error("fetch must not run for a missing token");

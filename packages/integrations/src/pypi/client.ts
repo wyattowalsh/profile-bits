@@ -15,9 +15,20 @@ import {
   PYPI_TIMEOUT_MS,
 } from "../../../core/src/catalog/pypi.ts";
 import { RequestCache, type RestCacheParts } from "../cache.js";
+import {
+  BodyLimitError,
+  readBoundedBytes,
+  readBoundedPrefix,
+} from "../transport.js";
 import { pypiAuthorizationHeader } from "./auth.js";
-import { type PypiDump, parsePypiDump } from "./payload.js";
+import {
+  type PypiDump,
+  parsePypiDump,
+  parsePypiProject,
+  parsePypiRecent,
+} from "./payload.js";
 import { normalizePypiProject } from "./project.js";
+import { projectInfoPrefixReader } from "./project-info.js";
 
 export const PYPI_USER_AGENT = "profile-bits";
 
@@ -44,7 +55,15 @@ export type CreatePypiClientInput = {
 };
 
 export type PypiClient = {
-  fetchDump: (projectName: string) => Promise<PypiDump>;
+  fetchDump: (projectName: string, signal?: AbortSignal) => Promise<PypiDump>;
+  fetchRecent: (
+    projectName: string,
+    signal?: AbortSignal,
+  ) => Promise<Pick<PypiDump, "package" | "recent">>;
+  fetchProject: (
+    projectName: string,
+    signal?: AbortSignal,
+  ) => Promise<Pick<PypiDump, "package" | "project">>;
 };
 
 const clients = new WeakMap<object, PypiClient>();
@@ -111,13 +130,30 @@ export function classifyPypiHttp(status: number): "render" | "fail_widget" {
   return "fail_widget";
 }
 
+function requirePypiProjectName(value: string): string {
+  if (value.trim() === "") {
+    throw new PypiClientError("pypi missing package — fail_widget");
+  }
+  const name = normalizePypiProject(value);
+  if (name === undefined) {
+    throw new PypiClientError("pypi invalid package — fail_widget");
+  }
+  return name;
+}
+
 export function createPypiClient(
   input: CreatePypiClientInput = {},
 ): PypiClient {
   const fetchImpl = input.fetch ?? globalThis.fetch;
   const cache = new RequestCache();
+  const projectInfoCache = new RequestCache();
 
-  async function getJson(url: string): Promise<Record<string, unknown>> {
+  async function getJson(
+    url: string,
+    signal?: AbortSignal,
+    projection?: "info",
+  ): Promise<Record<string, unknown>> {
+    signal?.throwIfAborted();
     const parsed = assertPinnedPypiUrl(url);
     const parts: RestCacheParts = {
       method: "GET",
@@ -129,22 +165,40 @@ export function createPypiClient(
         "User-Agent": PYPI_USER_AGENT,
       },
     };
-    return cache.get(parts, () => sendJson(fetchImpl, parsed.href));
+    const selectedCache = projection === "info" ? projectInfoCache : cache;
+    return selectedCache.get(parts, () =>
+      sendJson(fetchImpl, parsed.href, signal, projection),
+    );
   }
 
   return {
-    async fetchDump(projectName: string): Promise<PypiDump> {
-      const trimmed = projectName.trim();
-      if (trimmed === "") {
-        throw new PypiClientError("pypi missing package — fail_widget");
+    async fetchRecent(projectName, signal) {
+      const name = requirePypiProjectName(projectName);
+      const recent = parsePypiRecent(
+        await getJson(pypiRecentUrl(name), signal),
+      );
+      if (recent === null) {
+        throw new PypiClientError("pypi invalid downloads — fail_widget");
       }
-      const name = normalizePypiProject(trimmed);
-      if (name === undefined) {
-        throw new PypiClientError("pypi invalid package — fail_widget");
+      return { package: name, recent };
+    },
+    async fetchProject(projectName, signal) {
+      const name = requirePypiProjectName(projectName);
+      const project = parsePypiProject(
+        await getJson(pypiProjectJsonUrl(name), signal, "info"),
+      );
+      if (project === null) {
+        throw new PypiClientError(
+          "pypi invalid project metadata — fail_widget",
+        );
       }
+      return { package: name, project };
+    },
+    async fetchDump(projectName, signal) {
+      const name = requirePypiProjectName(projectName);
       const [recent, project] = await Promise.all([
-        getJson(pypiRecentUrl(name)),
-        getJson(pypiProjectJsonUrl(name)),
+        getJson(pypiRecentUrl(name), signal),
+        getJson(pypiProjectJsonUrl(name), signal),
       ]);
       const dump = parsePypiDump({ packageName: name, recent, project });
       if (dump == null) {
@@ -158,6 +212,8 @@ export function createPypiClient(
 async function sendJson(
   fetchImpl: PypiFetch,
   url: string,
+  parentSignal?: AbortSignal,
+  projection?: "info",
 ): Promise<Record<string, unknown>> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -167,16 +223,23 @@ async function sendJson(
   if ("Authorization" in headers) {
     throw new PypiClientError("pypi must not send Authorization — fail_widget");
   }
+  const timeout = AbortSignal.timeout(PYPI_TIMEOUT_MS);
+  const signal =
+    parentSignal === undefined
+      ? timeout
+      : AbortSignal.any([parentSignal, timeout]);
   let response: Response;
   try {
+    signal.throwIfAborted();
     response = await fetchImpl(url, {
       method: "GET",
       redirect: PYPI_REDIRECT,
       cache: "no-store",
       headers,
-      signal: AbortSignal.timeout(PYPI_TIMEOUT_MS),
+      signal,
     });
   } catch (cause: unknown) {
+    parentSignal?.throwIfAborted();
     if (cause instanceof PypiClientError) {
       throw cause;
     }
@@ -202,11 +265,28 @@ async function sendJson(
       response.status,
     );
   }
-  const body = await readCappedBody(response);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(body) as unknown;
+    if (projection === "info") {
+      parsed = await readBoundedPrefix(
+        response,
+        PYPI_MAX_BYTES,
+        projectInfoPrefixReader(),
+        signal,
+      );
+    } else {
+      const bytes = await readBoundedBytes(response, PYPI_MAX_BYTES, signal);
+      parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    }
   } catch (cause: unknown) {
+    parentSignal?.throwIfAborted();
+    if (cause instanceof BodyLimitError) {
+      throw new PypiClientError(
+        "pypi body exceeds 1 MiB — fail_widget",
+        response.status,
+        { cause },
+      );
+    }
     throw new PypiClientError(
       "pypi invalid json — fail_widget",
       response.status,
@@ -220,54 +300,6 @@ async function sendJson(
     );
   }
   return parsed as Record<string, unknown>;
-}
-
-async function readCappedBody(response: Response): Promise<string> {
-  const declared = response.headers.get("content-length");
-  if (declared != null && declared.trim() !== "") {
-    const length = Number(declared);
-    if (Number.isFinite(length) && length > PYPI_MAX_BYTES) {
-      await response.body?.cancel();
-      throw new PypiClientError("pypi body exceeds 1 MiB — fail_widget");
-    }
-  }
-  if (response.body == null) {
-    return "";
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let cancelled = false;
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) {
-        break;
-      }
-      total += next.value.byteLength;
-      if (total > PYPI_MAX_BYTES) {
-        cancelled = true;
-        await reader.cancel();
-        throw new PypiClientError("pypi body exceeds 1 MiB — fail_widget");
-      }
-      chunks.push(next.value);
-    }
-  } finally {
-    if (!cancelled) {
-      reader.releaseLock();
-    }
-  }
-  return new TextDecoder().decode(concatBytes(chunks, total));
-}
-
-function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
 }
 
 function isRedirectFetchError(error: unknown): boolean {

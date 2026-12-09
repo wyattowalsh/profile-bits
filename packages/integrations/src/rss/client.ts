@@ -52,6 +52,7 @@ export type CreateRssClientInput = {
   lookup?: RssLookup;
   sleep?: (ms: number) => Promise<void>;
   logger?: RunLogSink;
+  signal?: AbortSignal | undefined;
 };
 
 export type RssClient = {
@@ -73,12 +74,19 @@ export function createRssClient(input: CreateRssClientInput = {}): RssClient {
 
   return {
     async fetchFeed(urlString) {
+      input.signal?.throwIfAborted();
       const url = parseFeedUrl(urlString);
       if (isGithubOwnedHost(url.hostname)) {
         throw new RssClientError("fail_widget", "github-owned host");
       }
       return cache.get({ method: "GET", url: url.href, params: {} }, () =>
-        loadFeed(url.href, { fetch: fetchImpl, lookup, sleep, logger }),
+        loadFeed(url.href, {
+          fetch: fetchImpl,
+          lookup,
+          sleep,
+          logger,
+          signal: input.signal,
+        }),
       );
     },
   };
@@ -106,14 +114,20 @@ async function loadFeed(
     lookup?: RssLookup;
     sleep: (ms: number) => Promise<void>;
     logger?: RunLogSink;
+    signal?: AbortSignal | undefined;
   },
 ): Promise<RssFeedDump> {
   let lastStatus: number | undefined;
   for (let attempt = 1; attempt <= RSS_MAX_ATTEMPTS; attempt += 1) {
+    deps.signal?.throwIfAborted();
     const started = Date.now();
     let result: Awaited<ReturnType<typeof ssrfGet>>;
     try {
-      result = await ssrfGet(url, { fetch: deps.fetch, lookup: deps.lookup });
+      result = await ssrfGet(url, {
+        fetch: deps.fetch,
+        lookup: deps.lookup,
+        signal: deps.signal,
+      });
     } catch (error: unknown) {
       emitRssCall(deps.logger, url, started, { outcome: "fail_widget" });
       throw wrapFailWidget(error);

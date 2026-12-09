@@ -217,11 +217,25 @@ describe("bluesky client (mocked HTTP)", () => {
     });
     await expect(oversized.fetchDump(ACTOR)).rejects.toThrow(/1 MiB/);
 
-    const huge = "x".repeat(BLUESKY_MAX_BYTES + 1);
+    const cancel = vi.fn();
     const longBody = new BlueskyClient({
-      fetch: vi.fn(async () => new Response(huge, { status: 200 })),
+      fetch: vi.fn(
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new Uint8Array(BLUESKY_MAX_BYTES + 1));
+              },
+              cancel,
+            }),
+          ),
+      ),
     });
-    await expect(longBody.fetchDump(ACTOR)).rejects.toThrow(/1 MiB/);
+    await expect(longBody.fetchDump(ACTOR)).rejects.toMatchObject({
+      outcome: "fail_widget",
+      message: expect.stringContaining("1 MiB"),
+    });
+    expect(cancel).toHaveBeenCalledOnce();
 
     const redirected = new BlueskyClient({
       fetch: vi.fn(async () => {

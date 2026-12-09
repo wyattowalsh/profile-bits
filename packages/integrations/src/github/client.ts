@@ -23,7 +23,7 @@ import {
   type GithubProbeResult,
   mapGithubCapabilities,
 } from "./capabilities.js";
-import { fetchGithubExtraEndpoints } from "./extra.js";
+import { fetchGithubPinnedItems, fetchGithubPublicEvents } from "./extra.js";
 import {
   fetchContributionCalendar,
   fetchRepositoryLanguages,
@@ -34,12 +34,13 @@ import {
   type GithubDumpPayload,
   type GithubRestCrawlResult,
 } from "./payload.js";
-import { classifyGithubRateLimit, type RateLimitLogger } from "./rate-limit.js";
+import type { RateLimitLogger } from "./rate-limit.js";
+import { type GithubRequestBudget, githubRequestBudget } from "./request.js";
 import {
+  cachedGithubGet,
   crawlGithubRest,
   fetchGithubRepo,
   GITHUB_API_ORIGIN,
-  GITHUB_API_VERSION,
   GithubRestError,
   type GithubRestFetch,
 } from "./rest.js";
@@ -57,7 +58,15 @@ export type CreateGithubClientInput = {
   cache?: GithubRequestCache;
   logger?: RateLimitLogger;
   runLog?: RunLogSink;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 };
+
+export type GithubPayloadResource =
+  | "languages"
+  | "contributions"
+  | "pinnedItems"
+  | "publicEvents";
 
 export type GithubPayloadInput = {
   user: string;
@@ -66,6 +75,8 @@ export type GithubPayloadInput = {
   includePrivate: boolean;
   includeForks: boolean;
   includeArchived: boolean;
+  /** Omit for the complete legacy dump, or select optional provider resources. */
+  resources?: readonly GithubPayloadResource[];
 };
 
 /** REST crawl plus GraphQL language bytes; calendar iff capable. */
@@ -137,6 +148,7 @@ export function createGithubClient(
     canGist: tokenClass === "user_pat",
   };
   let probe: Promise<GithubProbeResult> | undefined;
+  let runBudget: GithubRequestBudget | undefined;
 
   const client: GithubClient = {
     get tokenClass() {
@@ -168,6 +180,8 @@ export function createGithubClient(
     payloadInput: GithubPayloadInput,
   ): Promise<GithubWidgetPayload> {
     const login = resolveLogin(payloadInput.user, configuredUser);
+    const budget = getBudget();
+    budget.signal.throwIfAborted();
     const runCapabilities = publicOnly
       ? undefined
       : await probeCapabilities(login);
@@ -185,6 +199,7 @@ export function createGithubClient(
           publicOnly,
           fetchImpl,
           logger: runLog,
+          budget,
         });
         return {
           ...emptyGithubCrawl(login),
@@ -222,43 +237,53 @@ export function createGithubClient(
         includeArchived: payloadInput.includeArchived,
         fetchImpl,
         logger: runLog,
+        budget,
       });
-      const [languages, calendar, extra] = await Promise.all([
-        fetchRepositoryLanguages({
-          repositoryIds: crawl.repositoryIds,
-          token,
-          cache,
-          publicOnly,
-          fetchImpl,
-          logger,
-        }),
-        fetchContributionCalendar({
-          login,
-          token,
-          cache,
-          canContributions: runCapabilities?.canContributions === true,
-          fetchImpl,
-          logger,
-        }),
-        publicOnly
+      const request = {
+        login,
+        token,
+        cache,
+        publicOnly,
+        fetchImpl,
+        logger,
+        budget,
+      };
+      const wants = (resource: GithubPayloadResource): boolean =>
+        payloadInput.resources?.includes(resource) ?? !publicOnly;
+      const [languages, calendar, pinnedItems, publicEvents] =
+        await Promise.all([
+          payloadInput.resources === undefined || wants("languages")
+            ? fetchRepositoryLanguages({
+                ...request,
+                repositoryIds: crawl.repositoryIds,
+              })
+            : [],
+          wants("contributions")
+            ? fetchContributionCalendar({
+                ...request,
+                canContributions: runCapabilities?.canContributions === true,
+              })
+            : undefined,
+          wants("pinnedItems")
+            ? fetchGithubPinnedItems({
+                ...request,
+                publicOnly: publicOnly || payloadInput.resources !== undefined,
+              })
+            : undefined,
+          !publicOnly && wants("publicEvents")
+            ? fetchGithubPublicEvents(request)
+            : undefined,
+        ]);
+      budget.signal.throwIfAborted();
+      return {
+        ...crawl,
+        languages,
+        ...(calendar === undefined
           ? {}
-          : fetchGithubExtraEndpoints({
-              login,
-              token,
-              cache,
-              fetchImpl,
-              logger,
-            }),
-      ]);
-      return calendar === undefined
-        ? { ...crawl, languages, ...extra }
-        : {
-            ...crawl,
-            languages,
-            contributions: calendar.totalContributions,
-            calendar,
-            ...extra,
-          };
+          : { contributions: calendar.totalContributions, calendar }),
+        ...(pinnedItems === undefined ? {} : { pinnedItems }),
+        ...(publicEvents === undefined ? {} : { publicEvents }),
+      };
     } catch (error) {
       throw wrapGithubDataError(
         error,
@@ -268,11 +293,21 @@ export function createGithubClient(
   }
 
   function ensureProbe(): Promise<GithubProbeResult> {
-    probe ??= cache.rest(
-      { method: "GET", url: GITHUB_PROBE_URL, params: {} },
-      () => fetchIdentityProbe({ token, fetchImpl }),
-    );
+    probe ??= fetchIdentityProbe({
+      token,
+      cache,
+      fetchImpl,
+      budget: getBudget(),
+    });
     return probe;
+  }
+
+  function getBudget(): GithubRequestBudget {
+    runBudget ??= githubRequestBudget({
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+    return runBudget;
   }
 }
 
@@ -323,59 +358,28 @@ function resolveLogin(payloadUser: string, configuredUser: string): string {
 
 async function fetchIdentityProbe(input: {
   token: string;
+  cache: GithubRequestCache;
   fetchImpl: GithubRestFetch;
+  budget: GithubRequestBudget;
 }): Promise<GithubProbeResult> {
-  const url = new URL(GITHUB_PROBE_URL);
-  let response: Response;
   try {
-    response = await input.fetchImpl(url, {
-      method: "GET",
-      redirect: "error",
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${input.token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": GITHUB_API_VERSION,
-        "User-Agent": "profile-bits",
-      },
+    const body = await cachedGithubGet({
+      ...input,
+      url: GITHUB_PROBE_URL,
+      params: {},
     });
-  } catch (error) {
-    if (
-      error instanceof GithubClientError ||
-      error instanceof GithubRestError
-    ) {
-      throw error;
+    const parsed = parseProbe(body);
+    if (parsed == null) {
+      throw new GithubClientError(
+        "fail_run",
+        "GitHub identity probe response was invalid",
+        { status: 200 },
+      );
     }
-    throw new GithubClientError(
-      "fail_run",
-      "GitHub identity probe failed before a response",
-      { cause: error },
-    );
+    return parsed;
+  } catch (error) {
+    throw wrapGithubDataError(error, "GitHub identity probe did not complete");
   }
-
-  const body = await readJson(response);
-  const outcome = classifyGithubRateLimit({
-    status: response.status,
-    body,
-    headers: headersRecord(response.headers),
-  });
-  if (outcome !== "render") {
-    throw new GithubClientError(
-      outcome,
-      `GitHub identity probe ${response.status}`,
-      { status: response.status },
-    );
-  }
-
-  const parsed = parseProbe(body);
-  if (parsed == null) {
-    throw new GithubClientError(
-      "fail_run",
-      "GitHub identity probe response was invalid",
-      { status: 200 },
-    );
-  }
-  return parsed;
 }
 
 function parseProbe(
@@ -393,26 +397,6 @@ function parseProbe(
     login: record.login,
     type: typeof record.type === "string" ? record.type : "",
   };
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text.trim() === "") {
-    return undefined;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return { raw: text };
-  }
-}
-
-function headersRecord(headers: Headers): Record<string, string> {
-  const record: Record<string, string> = {};
-  headers.forEach((value, key) => {
-    record[key] = value;
-  });
-  return record;
 }
 
 function wrapGithubDataError(
