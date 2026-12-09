@@ -48,6 +48,8 @@ Widget options live in yaml. Root `action.yml` is **thin**. There are **no** fla
 | `plugin_github` | Optional. Yaml **beats** `plugin_github` when the config file exists. Without a config file, `true` enables github pack defaults (`stats`, `languages`; `demo` and `repo` stay opt-in). |
 | `wakatime_token` | Optional. No default. Required only when yaml enables `plugins.wakatime`. Empty / whitespace with the pack on **fails the job**. |
 | `http_token_env` | Optional. Env **name** (not a token value). No default. Unset sends no `Authorization`. |
+| `spotify_token` | Spotify OAuth refresh token for enabled Spotify widgets. |
+| `steam_token` | Steam API key for enabled Steam widgets. |
 | `format` | Optional override (`svg`, `png`, `jpeg`, `webp`, `ico`, `gif`, `apng`). |
 | `theme` | Optional named theme id override. `theme: custom` as an Action input fails. |
 | `output_pair` | Optional override. `true` writes unsuffixed `filename` (light) and `filename-dark` (dark). `false` writes the **selected** flavor only. |
@@ -101,14 +103,9 @@ Github with no widget list defaults to `stats` + `languages`. `demo` and `repo` 
 
 ## First-party packs
 
-| Plugin | Widgets |
-| --- | --- |
-| `github` | `demo`, `stats`, `languages`, `repo` |
-| `wakatime` | `coding` |
-| `rss` | `feed` |
-| `http` | `json`, `chips` |
+The source repository documents the registered packs, widgets, and credentials. [Plugin map](https://github.com/wyattowalsh/profile-bits/blob/main/README.md#plugin-map)
 
-Enable extra packs in yaml, not as Marketplace flatten. Empty `plugins.wakatime: {}` enables `coding` (`wakatime_token` required). `rss` needs `widgets.feed.url` (`https`). `plugins.http: {}` is widget-less; `json` needs https `url`; `chips` needs `preset` + `types` (no `url` / `headers` / `bits` on chips).
+Enable extra packs in YAML. Empty `plugins.wakatime: {}` enables `coding` and requires `wakatime_token`. RSS widget entries require an HTTPS feed URL. `plugins.http: {}` enables zero widgets. HTTP `json` requires an HTTPS `url`, and `chips` requires `preset` and `types`.
 
 ## README embeds
 
@@ -127,5 +124,7 @@ With `output_pair: false` (default), `stats.svg` is the **selected flavor**. Wit
 - `commit`: commit widget files under `output_dir` only.
 - `pull-request`: open a pull request with widget files (`contents: write` and `pull-requests: write`).
 - `gist`: SVG only, and the token must be able to create gists (`canGist`). Installation `GITHUB_TOKEN` cannot write gists.
+
+Git delivery stops if a generated destination contains staged or working edits that conflict with the new widget. Keep those edits or select a different `filename` or `output_dir` before rerunning. An interrupted Gist delivery can leave the complete local files before the remote update begins.
 
 Gist is not a CDN. `dry_run: true` leaves the repo and gist unchanged.

@@ -2,7 +2,7 @@
 
 First-party packs follow live `FIRST_PARTY_PLUGIN_IDS` in `packages/core/src/types.ts`: **`github`**, **`wakatime`**, **`rss`**, **`http`**, **`spotify`**, **`leetcode`**, **`chess`**, and **`steam`**. GitHub widgets: **`demo`** (opt-in / playground smoke), **`stats`** and **`languages`** (defaults when the plugin is on with no widget list), **`repo`**, **`top-repos`**, and **`contributions`** (opt-in). WakaTime widgets: **`coding`** (default) plus opt-in **`editors`**, **`projects`**, **`os`**, **`langs`**. Rss widgets: **`feed`** (default; required https `url`) and opt-in **`latest`**. Http widgets: **`json`** (required https `url`) and **`chips`** (required `preset` + `types`; no `url`/`headers`/`bits`); `plugins.http: {}` is widget-less. Spotify widgets: **`now-playing`** (default) and opt-in **`top`**. LeetCode widgets: **`solved`** (default) and opt-in **`heatmap`**. Chess widgets: **`ratings`** (default) and opt-in **`game`** (integrations `chesscom` and `lichess`; widget id is not `stats`). Steam widgets: **`player`** (default) and opt-in **`recent`**.
 
-A new widget is not a new plugin. A new integration is not a new plugin. Do not invent first-party packs beyond live `FIRST_PARTY_PLUGIN_IDS`.
+A new widget is not a new plugin. A new integration is not a new plugin. The next pack wave may add `packages/plugins/src/<id>/**`, `packages/core/src/catalog/<id>.ts`, and `packages/core/src/catalog/<id>.test.ts` for one `<id>` from the maintainer-approved catalog finish-line plan. Do not invent an id. Do not paste that list here. Skip an id that already has that catalog file. That wave must not edit `types.ts`, `config.ts`, or `parse-config.ts`. GitHub defaults stay `stats` and `languages`. RSS `latest` stays opt-in. `plugins.http: {}` stays widget-less. No new pack bools. No flattened `plugin_<plugin>_<widget>_<option>` Action inputs.
 
 ## Widgets
 
@@ -14,7 +14,7 @@ A new widget is not a new plugin. A new integration is not a new plugin. Do not 
 
 ## Forbidden
 
-- Do **not** edit `packages/core/**` except an OpenSpec change that already owns `packages/core/src/types.ts`. Live `FIRST_PARTY_*` already includes spotify, leetcode, chess, steam, and their widgets and integrations. Do not append ids beyond that catalog from a widget edit.
+- Do **not** edit `packages/core/**` except `packages/core/src/catalog/<id>.ts` and `packages/core/src/catalog/<id>.test.ts` for the pack wave above. That wave must not edit `packages/core/src/types.ts`, `packages/core/src/config.ts`, or `packages/core/src/parse-config.ts`. Do not append ids from a widget edit.
 - Do **not** edit root `action.yml` (thin codegen owns it).
 - Do **not** add flattened `plugin_*_*_*` Action inputs. No `plugin_wakatime`, `plugin_rss`, or `plugin_http` bool.
 - Do **not** delete `src/author-skill-templates.test.ts`; it greps `.agents` templates + `ci.yml` via `import.meta.url`.

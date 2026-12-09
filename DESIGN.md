@@ -90,7 +90,7 @@ GitHub profile README widgets that read as dense GitHub-native stats cards: Geis
 
 ## Overview
 
-A **plugin** is a pack of widgets plus declared integrations (1..N widgets, 0..N integrations) — not a single card and not a single API. First-party packs are `github`, `wakatime`, `rss`, and `http`. Users never put `bits:` in yaml. Widgets consume cached integration payloads; they do not speak HTTP. `@profile-bits/renderer` is the only Takumi import site.
+A **plugin** is a pack of widgets plus declared integrations (1..N widgets, 0..N integrations). The [runtime pack table](README.md#plugin-map) lists the first-party packs. Widgets consume cached integration payloads, and `@profile-bits/renderer` owns the Takumi boundary. YAML config selects widgets and their options.
 
 Default canvas is `theme: dark` (`CONFIG_THEME_DEFAULT`). Light is the named pair `light-*`, not a second product.
 
@@ -153,7 +153,7 @@ Do not mix pill chips with a second radius language on the same card.
 
 ## Components
 
-v0 bits (`BIT_EXPORTS`): `Theme`, `Frame`, `Stack`, `Row`, `Text`, `Muted`, `Stat`, `Bar`, `Chip`, `Avatar`, `Divider`. Takumi-safe: `div` / `span` / `img` + `tw` / `style` / `className` only. No `react-dom`, `useEffect`, portals, or `document`.
+`BIT_EXPORTS` is the shared bit inventory. The original set includes `Theme`, `Frame`, `Stack`, `Row`, `Text`, `Muted`, `Stat`, `Bar`, `Chip`, `Avatar`, and `Divider`. The [bits authoring guide](packages/bits/AGENTS.md#additional-card-bits) lists the additional card primitives. Use `div`, `span`, and `img` with `tw`, `style`, or `className` for Takumi layouts.
 
 | Bit | Contract |
 | --- | --- |
@@ -232,21 +232,16 @@ Live catalog is `packages/core/src/types.ts` (`FIRST_PARTY_*`, `WIDGET_INTEGRATI
 
 Pack defaults: github on with no widget list → `stats` + `languages` (`demo` and `repo` opt-in). Wakatime on with no widget list → `coding`. `plugins.http: {}` is widget-less; `json` only when `widgets.json` is present (https `url`); `chips` only when `widgets.chips` is present (`preset` + `types`). Rss `feed` requires https `url`.
 
-Docs catalog: `/generate/catalog` lists all four packs and eight widgets. `/generate/{github,wakatime,rss,http}` pack pages (and `[widget]`) show that pack's `bitsUsed`. `/generate/bits` shows Frozen 11 samples, not names-only. `/generate/themes` lists `NAMED_THEME_IDS` via `listFamilies` (47 named ids). `/generate/catalog` is a first-party visual gallery, not a marketplace.
+The [runtime pack table](README.md#plugin-map) describes the 18 registered packs and 43 widgets. `/generate/catalog` derives its list from registered IDs. Pack pages show `bitsUsed`. `/generate/showcase` presents paired fixture cards and readable context. `/generate/bits` shows rendered component samples and `/generate/themes` derives available palettes through `listFamilies`.
 
 ### Code vs archived spec vs in-flight
 
 | Layer | What it says |
 | --- | --- |
-| Live types | Four packs, eight widgets, five integrations (table above). |
-| Archived `openspec/specs/plugin-contract` | Four packs; github includes opt-in `repo`. Follow live types if they diverge. |
-| Archived `openspec/specs/playground` | github-only codegen plus fixtures-only `/playground/http`. **Lag.** Follow in-flight `docs-full-catalog-playground`. |
-| `engine.ts` `EnabledWidget` | `demo` \| `stats` \| `languages` \| `repo` \| `coding` \| `feed` \| `json` \| `chips`. |
-| `enabledWidgets` | Github widgets (including opt-in `repo`) + wakatime `coding` + rss `feed` + http `json` / `chips`. |
-| `main.ts` | `runEngine(loaded, { renderWidget, … })`. `renderWidget` is a required port. |
-| On-disk adapters | `render-github.ts`, `render-wakatime.ts`, `render-feed.ts`, `render-http.ts`. `composeRenderWidgets` routes `json` \|\| `chips` → http; `feed` → rss; remaining ids → `createRenderWidgetFromClients` (`coding` → wakatime; github `demo` / `stats` / `languages` / `repo`). |
-| Playground | `/playground/{github,wakatime,rss,http}` and `[widget]`. Plugin selector lists four packs. Github routes use `PREVIEW_GITHUB_WIDGET_IDS` (`demo` / `stats` / `languages` / `repo`). `PREVIEW_WIDGET_IDS` is the eight-id POST union. Do not dump `coding` / `feed` / `json` / `chips` onto github ids. |
-| Docs catalog | `/generate/catalog` four packs / eight widgets. Pack `bitsUsed`. `POST /api/preview` is not an embed API. |
+| Config and runtime | `FIRST_PARTY_*` enumerates supported YAML. Action resolves the workspace once and dispatches its registered providers. Pack-only sources outside the registry require qualification before registration. |
+| Output | Shared output descriptors name Action, CLI and preview artifacts, including light/dark pairs. Git publication compares destination bytes. |
+| Playground | `/playground/{plugin}` and `[widget]` validate membership using registered pack metadata. `POST /api/preview` is not a stable embed API. |
+| Preview | Fixture-first by default. The server limits request bytes, in-flight work, response bytes and the live GitHub cache. The showcase always uses fixtures. |
 
 Hex palettes SSOT is `packages/themes` (named flavors). Renderer `themes.ts` consumes that catalog; do not copy flavor hex into plugins or bits.
 

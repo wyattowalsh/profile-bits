@@ -1,6 +1,6 @@
 # profile-bits
 
-GitHub profile widget generator. A **plugin** is a pack of widgets plus declared integrations (1..N widgets, 0..N integrations) — not a single card and not a single API. First-party packs follow live `FIRST_PARTY_PLUGIN_IDS`: `github` (`demo`, `stats`, `languages`, `repo`, `top-repos`, `contributions`), `wakatime` (`coding`, `editors`, `projects`, `os`, `langs`), `rss` (`feed`, `latest`), `http` (`json`, `chips`), `spotify` (`now-playing`, `top`), `leetcode` (`solved`, `heatmap`), `chess` (`ratings`, `game`; integrations `chesscom` and `lichess`), and `steam` (`player`, `recent`). Do not invent packs beyond that live catalog. `repo` is opt-in like `demo` (github pack defaults stay `stats` + `languages`). Spotify defaults `now-playing`, LeetCode defaults `solved`, chess defaults `ratings`, steam defaults `player`.
+GitHub profile widget generator. A **plugin** is a pack of widgets plus declared integrations (1..N widgets, 0..N integrations) — not a single card and not a single API. Shipped packs follow live `FIRST_PARTY_PLUGIN_IDS`: `github` (`demo`, `stats`, `languages`, `repo`, `top-repos`, `contributions`), `wakatime` (`coding`, `editors`, `projects`, `os`, `langs`), `rss` (`feed`, `latest`), `http` (`json`, `chips`), `spotify` (`now-playing`, `top`), `leetcode` (`solved`, `heatmap`), `chess` (`ratings`, `game`; integrations `chesscom` and `lichess`), and `steam` (`player`, `recent`). `repo` is opt-in like `demo` (github pack defaults stay `stats` + `languages`). Spotify defaults `now-playing`, LeetCode defaults `solved`, chess defaults `ratings`, steam defaults `player`. RSS `latest` stays opt-in. HTTP `{}` stays widget-less. The next pack wave may add `packages/core/src/catalog/<id>.ts`, its colocated test, plus that pack's `packages/integrations/src/<id>/**` and `packages/plugins/src/<id>/**` trees. Take `<id>` from the maintainer-approved catalog finish-line plan. Do not invent an id. Do not paste that list here. Skip an id that already has that catalog file. That wave must not edit `types.ts`, `config.ts`, or `parse-config.ts`. No new pack bools. No flattened `plugin_<plugin>_<widget>_<option>` Action inputs.
 
 README delivery is the **Action** (commit widget files). The docs playground is layout preview only, not a public embed API.
 
@@ -15,7 +15,7 @@ README delivery is the **Action** (commit widget files). The docs playground is 
 | Vitest | 4 |
 | Biome | 2.5 |
 
-Use **pnpm** for all JS. Do not add npm/yarn scripts or first-party plugin packs beyond live `FIRST_PARTY_PLUGIN_IDS`.
+Use **pnpm** for all JS. Do not add npm/yarn scripts. Pack files past live `FIRST_PARTY_PLUGIN_IDS` follow the catalog carve-out in the opening paragraph.
 
 ## OpenSpec is truth
 
@@ -94,3 +94,15 @@ npx skills add ./.agents/profile-bits
 ```
 
 MUST NOT pass `--all`. MUST NOT create `.claude/`. Agents MUST NOT run `skills add` here (committed `120000` harness links). Do NOT run `skills add` yourself.
+
+## Learned User Preferences
+
+- Fan out subagents to the maximum for both planning and implementation on non-trivial work.
+- When asked to finish or commit, make atomic conventional commits after the slice is validated. Push only when that request explicitly says to push.
+- Keep the authoring plugin as a single tree under `.agents`. Do not recreate a separate `agent-plugin/` directory.
+
+## Learned Workspace Facts
+
+- Consumer workflows pin `wyattowalsh/profile-bits@v1` on orphan `release/v1`. Never `@main` or `wyatt/profile-bits`.
+- `/playground` is the codegen playground. The visual gallery and palette application live on `/generate`.
+- Docs playground and gallery previews render non-empty fixtures for shipped widgets.

@@ -41,7 +41,7 @@ GitHub profile README widgets as dense GitHub-native stats cards.
 
 <!-- BADGES:END -->
 
-A **plugin** is a pack of widgets plus declared integrations (1..N widgets, 0..N integrations) — not a single card and not a single API. First-party packs: `github`, `wakatime`, `rss`, `http`. Rendered with [Takumi](https://takumi.kane.tw/) **480×160** stills (Geist, 1px borders, dark default).
+A **plugin** is a pack of widgets plus declared integrations (1..N widgets, 0..N integrations). Profile Bits renders **480×160** stills by default. [Registered packs and widgets](#plugin-map) · [Takumi renderer](https://takumi.kane.tw/)
 
 README delivery is the **Action committing widget files**. Paste relative `![](./profile-bits/…)` embeds yourself. The Action does **not** patch `README.md`.
 
@@ -87,6 +87,8 @@ Fixture-rendered samples (octocat / WakaTime / RSS / HTTP fixtures — no live t
 ## Quick start
 
 Config SSOT is committed `.github/profile-bits.yml` (`additionalProperties: false`). Widget options live there. Thin Action `with:` keys only.
+
+The hosted `@v1` tag is pending release qualification. To render locally, use Node 24 and pnpm 11.24.0, run `pnpm install --frozen-lockfile`, and follow [Local CLI](#local-cli). For examples, open the [profile card gallery](examples/profile-gallery.md).
 
 > [!WARNING]
 > Never unauthenticated GitHub. Empty / `""` / whitespace `github_token` **fails the job**. Omit the input to use `${{ github.token }}`; do not pass an empty secret.
@@ -165,7 +167,7 @@ Unknown keys fail parse. Github on with no widget list defaults to `stats` + `la
 <details>
 <summary>Optional packs — <code>wakatime</code> / <code>rss</code> / <code>http</code> (real keys only)</summary>
 
-Additive under `plugins`. Do not invent a fifth pack or a user plugin loader.
+Add these entries under `plugins`. The complete set of accepted keys appears in the [plugin map](#plugin-map).
 
 ```yaml
 plugins:
@@ -273,21 +275,28 @@ just render -- --output-action gist
 
 ## Plugin map
 
-Live catalog: [`packages/core/src/types.ts`](packages/core/src/types.ts) (`FIRST_PARTY_*`). Do not invent extra first-party packs.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/plugin-map-light.png">
-    <img src=".github/assets/plugin-map.png" alt="First-party packs: github, wakatime, rss, http" width="720">
-  </picture>
-</p>
+The [live catalog](packages/core/src/types.ts) registers 18 packs and 43 widgets for config validation, Action and CLI rendering, and fixture previews. Provider code outside this registry is library-only and its examples require registration before use in a consumer workflow.
 
 | Plugin | Widgets | Integration | Auth |
 | --- | --- | --- | --- |
-| `github` | `demo`, `stats`, `languages`, `repo` | `static` / `github` | none / optional |
-| `wakatime` | `coding` | `wakatime` | required |
-| `rss` | `feed` | `rss` | none |
+| `github` | `demo`, `stats`, `languages`, `repo`, `top-repos`, `contributions` | `static` / `github` | GitHub token required by Action |
+| `wakatime` | `coding`, `editors`, `projects`, `os`, `langs` | `wakatime` | required |
+| `rss` | `feed`, `latest` | `rss` | none |
 | `http` | `json`, `chips` | `http` | optional |
+| `spotify` | `now-playing`, `top` | `spotify` | required |
+| `leetcode` | `solved`, `heatmap` | `leetcode` | none |
+| `chess` | `ratings`, `game` | `chesscom` / `lichess` | none |
+| `steam` | `player`, `recent` | `steam` | required |
+| `hackernews` | `hn-karma`, `hn-stories` | `hackernews` | none |
+| `codewars` | `codewars-honor`, `codewars-kata` | `codewars` | none |
+| `lobsters` | `lobsters-karma`, `lobsters-stories` | `lobsters` | none |
+| `crates` | `crates-downloads`, `crates-crate` | `crates` | none |
+| `reddit` | `reddit-karma`, `reddit-posts` | `reddit` | none |
+| `npm` | `npm-downloads`, `npm-package` | `npm` | none |
+| `pypi` | `pypi-downloads`, `pypi-project` | `pypi` | none |
+| `bluesky` | `bsky-profile`, `bsky-posts` | `bluesky` | none |
+| `devto` | `devto-articles`, `devto-reactions` | `devto` | none |
+| `codeforces` | `codeforces-rating`, `codeforces-contests` | `codeforces` | none |
 
 - Github pack defaults (no widget list): `stats` + `languages`. `demo` and `repo` are opt-in (`repo` needs `owner/name`). `repo` is a GitHub REST card, not http `chips`.
 - Wakatime pack defaults: `coding`.

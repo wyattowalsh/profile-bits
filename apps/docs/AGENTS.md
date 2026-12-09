@@ -1,6 +1,6 @@
 # @profile-bits/docs
 
-Fumadocs + shadcn playground (`/playground`, `/playground/{github,wakatime,rss,http}` and `[widget]`). Catalog `/generate/catalog` lists all four packs and eight widgets (`demo`, `stats`, `languages`, `repo`, `coding`, `feed`, `json`, `chips`). Emits thin Action YAML, `.github/profile-bits.yml`, and README markdown for the user to paste. `/playground` redirects to `/playground/github`.
+Fumadocs + shadcn playground (`/playground/{plugin}` and `[widget]`). `/generate/catalog` derives its packs and widgets from the core registry. `/generate/showcase` presents fixture-backed project, article, and activity cards. The playground emits thin Action YAML, `.github/profile-bits.yml`, and README Markdown for the user to apply. `/playground` redirects to `/playground/github`.
 
 ## Preview
 
@@ -11,7 +11,7 @@ Fumadocs + shadcn playground (`/playground`, `/playground/{github,wakatime,rss,h
 - Playground **wakatime** is `/playground/wakatime` (`coding`). Fixtures `last_7_days` unless a server WakaTime preview token is set.
 - Playground **rss** is `/playground/rss` (`feed`). Wrap rss fixture XML via `rss-fixtures.ts` (`parseRssXml(loadFixture(...))`; not a second static JSON pack). Live feed only for a typed https URL through the SSRF client. Do not add `feed` to github widget ids.
 - Playground **http** is a first-class pack in the shared PlaygroundShell (`json` and `chips` tuners; keep `/playground/http`). Fixtures remain the no-network default (`chipFixture` / committed json sample). Live vendor fetch uses the http origin allowlist / SSRF path only. Do not proxy arbitrary vendor images or embed live `shieldcn.dev` / `img.shields.io` URLs in the README rail.
-- `PREVIEW_PLUGIN_IDS` is `github`, `wakatime`, `rss`, `http`. Github routes use `PREVIEW_GITHUB_WIDGET_IDS`: `demo` / `stats` / `languages` / `repo`. `PREVIEW_WIDGET_IDS` is the eight-id POST union. Do not add `coding`, `feed`, `json`, or `chips` to github widget ids. Do not add `repo` to the http playground. Plugin-scope github still renders demo+stats+languages only; `repo` is explicit widget scope. Empty repo card copy is “No repo data”, distinct from chips “No data”.
+- `PREVIEW_PLUGIN_IDS`, `PREVIEW_WIDGET_IDS`, and pack-scoped widget validation follow registered core IDs. The default GitHub pack preview shows demo, stats, and languages. Explicit selection can include the other registered GitHub widgets. Empty repo card copy is “No repo data”, distinct from chips “No data”.
 - Keep `github_token`, `wakatime_token`, `http_token_env`, and `http_token` in `PREVIEW_TOKEN_QUERY_KEYS` so permalinks cannot round-trip secrets.
 - Playground is not a Camo/sanitize oracle.
 
@@ -19,9 +19,8 @@ Fumadocs + shadcn playground (`/playground`, `/playground/{github,wakatime,rss,h
 
 ## Catalog / library
 
-- `/generate/catalog` lists packs `github`, `wakatime`, `rss`, and `http` and widgets `demo`, `stats`, `languages`, `repo`, `coding`, `feed`, `json`, and `chips`. It is a first-party visual gallery, not a plugin marketplace.
-- `/generate/{github,wakatime,rss,http}` (and `[widget]`) show that pack's `bitsUsed`. Do not index `githubWidgetRegistry` for `coding` / `feed` / `json` / `chips`.
-- `/generate/bits` shows Frozen 11 samples, not names-only. `/generate/themes` lists `NAMED_THEME_IDS` via `listFamilies`.
+- `/generate/catalog` lists registered pack and widget routes. Pack pages show each pack's `bitsUsed`. `/generate/showcase` uses only local fixtures and supplies text alternatives and links to configure each card.
+- `/generate/bits` shows rendered samples from the exported inventory. `/generate/themes` lists `NAMED_THEME_IDS` via `listFamilies`.
 
 ## Theme chrome
 
