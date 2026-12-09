@@ -61,6 +61,9 @@ function CodingBody({ model }: { model: CodingViewModel }) {
             />
           ) : null}
         </Row>
+        {model.windowLabel !== undefined ? (
+          <Muted size={10}>{model.windowLabel}</Muted>
+        ) : null}
         {model.slices.map((slice) => (
           <Stack gap={1} key={slice.key}>
             <Muted>{slice.key}</Muted>

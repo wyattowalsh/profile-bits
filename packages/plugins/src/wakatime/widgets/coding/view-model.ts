@@ -24,10 +24,67 @@ export type CodingViewSlice = {
 export type CodingViewModel = {
   empty: boolean;
   totalText: string;
+  windowLabel?: string;
   slices: CodingViewSlice[];
   totals?: readonly SecondsStat[];
   series?: readonly number[];
 };
+
+function reportedTime(value: string | undefined): number | undefined {
+  if (
+    value === undefined ||
+    !/^\d{4}-\d\d-\d\d(?:$|T.*(?:Z|[+-]\d\d:\d\d)$)/i.test(value)
+  ) {
+    return undefined;
+  }
+  const date = value.slice(0, 10);
+  const midnight = new Date(`${date}T00:00:00Z`);
+  if (
+    !Number.isFinite(midnight.getTime()) ||
+    midnight.toISOString().slice(0, 10) !== date
+  ) {
+    return undefined;
+  }
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : undefined;
+}
+
+function codingWindow(payload: CodingPayload): string | undefined {
+  const range = payload.human_readable_range?.trim();
+  const start = reportedTime(payload.start);
+  const end = reportedTime(payload.end);
+  if (start === undefined || end === undefined || start > end) {
+    return range || undefined;
+  }
+
+  const timeZone = payload.timezone || "UTC";
+  let formatter: Intl.DateTimeFormat;
+  try {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  } catch {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }
+  // A date-only provider value already names a local calendar date.
+  const from =
+    payload.start?.length === 10 ? payload.start : formatter.format(start);
+  const to = payload.end?.length === 10 ? payload.end : formatter.format(end);
+  const utc =
+    formatter.resolvedOptions().timeZone === "UTC" &&
+    payload.start?.length !== 10 &&
+    payload.end?.length !== 10;
+  const dates = `${from} – ${to}${utc ? " UTC" : ""}`;
+  return range ? `${range} · ${dates}` : dates;
+}
 
 function toRows(
   items: readonly WakatimeSliceItem[],
@@ -69,10 +126,12 @@ export function toCodingViewModel(
     slices.push({ key, rows: toRows(source, limit) });
   }
   const empty = slices.every((slice) => slice.rows.length === 0);
+  const windowLabel = empty ? undefined : codingWindow(payload);
   return {
     empty,
     totalText: empty ? NO_CODING_DATA : payload.human_readable_total,
     slices: empty ? [] : slices,
+    ...(windowLabel === undefined ? {} : { windowLabel }),
     ...(empty ? {} : dumpBits(payload)),
   };
 }

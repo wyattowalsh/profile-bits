@@ -56,6 +56,61 @@ describe("topReposViewModel dump select", () => {
     ]);
   });
 
+  it("keeps only explicitly public pinned repositories in their authored order", () => {
+    const repository = {
+      kind: "repository",
+      isPrivate: false,
+      visibility: "PUBLIC",
+    };
+    const dump = {
+      repositories: [{ name: "ranked", stargazersCount: 9000 }],
+      pinnedItems: [
+        { ...repository, name: "unknown", visibility: undefined },
+        { ...repository, name: "no-private-flag", isPrivate: undefined },
+        { ...repository, name: "private", isPrivate: true },
+        { ...repository, name: "internal", visibility: "INTERNAL" },
+        { ...repository, name: "gist", kind: "gist" },
+        { ...repository, name: " " },
+        {
+          ...repository,
+          name: "curated-first",
+          primaryLanguage: { name: "TypeScript" },
+          stargazerCount: 0,
+          forkCount: 0,
+        },
+        {
+          ...repository,
+          nameWithOwner: "octocat/many-stars",
+          stargazerCount: 1500,
+        },
+      ],
+    };
+
+    expect(topReposViewModel(dump, { source: "pinned" })).toEqual({
+      source: "pinned",
+      empty: false,
+      items: [
+        { title: "curated-first", meta: "TypeScript · 0 stars · 0 forks" },
+        { title: "octocat/many-stars", meta: "1.5k stars" },
+      ],
+    });
+    expect(
+      topReposViewModel(dump, { source: "pinned", limit: 1 }).items,
+    ).toHaveLength(1);
+    expect(topReposViewModel(dump).items).toEqual([
+      { title: "ranked", meta: "9.0k stars" },
+    ]);
+    expect(
+      topReposViewModel(
+        { repositories: dump.repositories },
+        { source: "pinned" },
+      ),
+    ).toMatchObject({
+      items: [],
+      empty: true,
+    });
+  });
+
   it("empty payload is an empty card, not a crash", () => {
     expect(topReposViewModel({}).empty).toBe(true);
     expect(topReposViewModel({ repositories: [] }).items).toEqual([]);

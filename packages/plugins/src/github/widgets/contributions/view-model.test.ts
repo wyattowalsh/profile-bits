@@ -75,6 +75,21 @@ describe("contributionsViewModel dump select", () => {
 });
 
 describe("contributionStreaks", () => {
+  it("keeps yesterday's streak until a full day passes and never presents stale data as current", () => {
+    const days = [
+      { date: "2026-11-01", count: 1 },
+      { date: "2026-11-02", count: 2 },
+      { date: "2026-11-03", count: 0 },
+    ];
+    expect(contributionStreaks(days, "2026-11-03")).toEqual({
+      current: 2,
+      longest: 2,
+    });
+    expect(contributionStreaks(days, "2026-12-09")).toEqual({
+      current: 0,
+      longest: 2,
+    });
+  });
   it("counts current and longest streaks with date adjacency", () => {
     expect(
       contributionStreaks(

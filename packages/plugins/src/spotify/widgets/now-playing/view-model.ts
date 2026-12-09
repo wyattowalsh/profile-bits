@@ -7,6 +7,7 @@ export type NowPlayingViewModel = {
   title: string;
   artists: string;
   album: string;
+  statusLabel?: string;
   coverUrl?: string;
 };
 
@@ -20,6 +21,10 @@ export function nowPlayingViewModel(payload: unknown): NowPlayingViewModel {
     title: track.title,
     artists: track.artists,
     album: track.album,
+    statusLabel:
+      track.playedAt === undefined
+        ? track.status
+        : `${track.status} · ${track.playedAt} UTC`,
     ...(track.coverUrl !== "" ? { coverUrl: track.coverUrl } : {}),
   };
 }

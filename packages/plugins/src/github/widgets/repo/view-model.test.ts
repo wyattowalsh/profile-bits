@@ -12,6 +12,8 @@ describe("repoViewModel dump select", () => {
 
     expect(model.empty).toBe(false);
     expect(model.fullName).toBe("octocat/Hello-World");
+    expect(model.description).toBe("My first repository on GitHub!");
+    expect(model.topics).toEqual(["octocat", "atom", "electron"]);
     expect(model.avatarUrl).toBe(
       "https://avatars.githubusercontent.com/u/583231?v=4",
     );

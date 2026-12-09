@@ -36,4 +36,23 @@ describe("packageViewModel", () => {
       title: NO_PACKAGE,
     });
   });
+
+  it("reads the published version and metadata from a latest-version response", () => {
+    expect(
+      packageViewModel({
+        registry: {
+          name: "@types/node",
+          version: "24.0.0",
+          license: { type: "MIT" },
+          description: "Type definitions",
+        },
+      }),
+    ).toEqual({
+      empty: false,
+      title: "@types/node",
+      version: "24.0.0",
+      license: "MIT",
+      description: "Type definitions",
+    });
+  });
 });

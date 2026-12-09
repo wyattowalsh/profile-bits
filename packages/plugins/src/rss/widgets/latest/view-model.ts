@@ -1,4 +1,5 @@
 import type { RssFeedDump } from "@profile-bits/integrations";
+import { boundedCardText } from "../../../card-text.js";
 
 /** Leftover triple plus optional dump `updated` for Time. */
 export type LatestReaderItem = {
@@ -6,6 +7,8 @@ export type LatestReaderItem = {
   readonly url: string;
   readonly published_at: string | null;
   readonly updated?: string | null;
+  readonly summary?: string | null;
+  readonly categories?: readonly { term: string; label: string | null }[];
 };
 
 export type LatestReaderSource = RssFeedDump | readonly LatestReaderItem[];
@@ -14,6 +17,9 @@ export type LatestItem = {
   readonly title: string;
   readonly url: string;
   readonly at: string | null;
+  readonly summary?: string;
+  readonly source?: string;
+  readonly topics?: readonly string[];
 };
 
 /**
@@ -83,11 +89,55 @@ export function latestRelativeNow(
 }
 
 export function readLatestItem(item: LatestReaderItem): LatestItem {
+  const summary = articleSummary(item.summary);
+  const topics = [
+    ...new Set(
+      (item.categories ?? [])
+        .map(({ term, label }) => boundedCardText(label || term, 25))
+        .filter(Boolean),
+    ),
+  ].slice(0, 3);
+  const source = articleUrl(item.url)?.hostname;
   return Object.freeze({
-    title: item.title,
+    title: boundedCardText(item.title, 90),
     url: item.url,
     at: latestAt(item),
+    ...(summary === undefined ? {} : { summary }),
+    ...(source === undefined ? {} : { source }),
+    ...(topics.length === 0 ? {} : { topics: Object.freeze(topics) }),
   });
+}
+
+function articleUrl(input: string): URL | undefined {
+  try {
+    const url = new URL(input);
+    if (url.protocol === "https:" && !url.username && !url.password) {
+      url.hash = "";
+      return url;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function articleSummary(raw: string | null | undefined): string | undefined {
+  if (!raw || /<\s*(?:script|style|iframe)\b/iu.test(raw)) return undefined;
+  const text = boundedCardText(
+    raw.replace(/<[^<>]*>/gu, " ").replace(
+      /&(?:amp|lt|gt|quot|nbsp);/gu,
+      (entity) =>
+        ({
+          "&amp;": "&",
+          "&lt;": "<",
+          "&gt;": ">",
+          "&quot;": '"',
+          "&nbsp;": " ",
+        })[entity] ?? " ",
+    ),
+    130,
+  );
+  return text || undefined;
 }
 
 function compareLatest(
@@ -105,7 +155,17 @@ export function sliceLatestItems(
   const items: readonly LatestReaderItem[] = isFeedDump(dumpOrItems)
     ? dumpOrItems.items
     : dumpOrItems;
-  return items.toSorted(compareLatest).slice(0, limit).map(readLatestItem);
+  const seen = new Set<string>();
+  return items
+    .toSorted(compareLatest)
+    .filter((item) => {
+      const key = articleUrl(item.url)?.href ?? (item.url || item.title);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, limit)
+    .map(readLatestItem);
 }
 
 /** Recency slice. Relative stays off until a caller passes a real `now`. */

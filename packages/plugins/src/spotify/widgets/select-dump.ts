@@ -45,7 +45,7 @@ export function readTrack(value: unknown): DumpTrack | null {
   const nested = asDumpRecord(record.track) ?? asDumpRecord(record.item);
   const track = nested ?? record;
   const title = stringField(track.name);
-  if (title === "") {
+  if (title.trim() === "") {
     return null;
   }
   const album = asDumpRecord(track.album);
@@ -97,18 +97,39 @@ export function topTracks(payload: unknown, limit: number): DumpTrack[] {
   return tracks;
 }
 
-export function nowPlayingTrack(payload: unknown): DumpTrack | null {
-  const current = dumpCurrentlyPlaying(payload);
+type PlaybackTrack = DumpTrack & {
+  status: "Playing" | "Paused" | "Playback" | "Recently played";
+  playedAt?: string;
+};
+
+export function nowPlayingTrack(payload: unknown): PlaybackTrack | null {
+  const current = asDumpRecord(dumpCurrentlyPlaying(payload));
   if (current != null) {
     const fromCurrent = readTrack(current);
     if (fromCurrent != null) {
-      return fromCurrent;
+      const status =
+        current.is_playing === true
+          ? "Playing"
+          : current.is_playing === false
+            ? "Paused"
+            : "Playback";
+      return { ...fromCurrent, status };
     }
   }
   for (const item of dumpRecentlyPlayedItems(payload)) {
     const track = readTrack(item);
     if (track != null) {
-      return track;
+      const stamp = stringField(asDumpRecord(item)?.played_at);
+      const playedAt = /^\d{4}-\d\d-\d\dT/.test(stamp)
+        ? Date.parse(stamp)
+        : Number.NaN;
+      return {
+        ...track,
+        status: "Recently played",
+        ...(Number.isFinite(playedAt)
+          ? { playedAt: new Date(playedAt).toISOString().slice(0, 10) }
+          : {}),
+      };
     }
   }
   return null;

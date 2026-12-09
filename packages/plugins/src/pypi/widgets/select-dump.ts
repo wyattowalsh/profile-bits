@@ -4,7 +4,16 @@
  * Identity is the project name, not a top-level `user`.
  */
 
-const RECENT_KEYS = ["last_day", "last_week", "last_month"] as const;
+const RECENT_WINDOWS = [
+  { key: "last_day", label: "Last day" },
+  { key: "last_week", label: "Last week" },
+  { key: "last_month", label: "Last month" },
+] as const;
+
+export type DownloadPeriod = {
+  label: (typeof RECENT_WINDOWS)[number]["label"];
+  value: number;
+};
 
 export type ProjectStat = {
   label: string;
@@ -13,7 +22,7 @@ export type ProjectStat = {
 
 export type DownloadsSelection = {
   name: string;
-  values: readonly number[];
+  periods: readonly DownloadPeriod[];
 };
 
 export type ProjectSelection = {
@@ -60,20 +69,20 @@ function projectName(payload: unknown): string | null {
 }
 
 /** Day, then week, then month. Omitted counts are not invented as zero. */
-export function recentDownloadValues(data: unknown): number[] {
+function recentDownloadPeriods(data: unknown): DownloadPeriod[] {
   const record = asDumpRecord(data);
   if (record == null) {
     return [];
   }
-  const values: number[] = [];
-  for (const key of RECENT_KEYS) {
+  const periods: DownloadPeriod[] = [];
+  for (const { key, label } of RECENT_WINDOWS) {
     const value = record[key];
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
       continue;
     }
-    values.push(value);
+    periods.push({ label, value });
   }
-  return values;
+  return periods;
 }
 
 export function pypiDownloads(payload: unknown): DownloadsSelection | null {
@@ -81,11 +90,11 @@ export function pypiDownloads(payload: unknown): DownloadsSelection | null {
   if (name == null) {
     return null;
   }
-  const values = recentDownloadValues(recentData(payload));
-  if (values.length === 0) {
+  const periods = recentDownloadPeriods(recentData(payload));
+  if (periods.length === 0) {
     return null;
   }
-  return { name, values };
+  return { name, periods };
 }
 
 function optionalText(value: unknown): string | undefined {

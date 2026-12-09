@@ -64,6 +64,7 @@ function LatestBody({
       </div>
     );
   }
+  const editorial = items.length === 1 ? items[0] : undefined;
   return (
     <div
       tw="w-full h-full flex"
@@ -79,6 +80,31 @@ function LatestBody({
       <Stack gap={8}>
         {items.map((item, index) => {
           const clock = latestRelativeNow(item.at, now);
+          if (editorial === item) {
+            return (
+              <Stack key={item.url} gap={6}>
+                <Row gap={8}>
+                  {item.source ? <Muted>{item.source}</Muted> : null}
+                  {item.at === null ? null : (
+                    <Time
+                      value={item.at}
+                      {...(timezone === undefined ? {} : { timezone })}
+                    />
+                  )}
+                  {item.at !== null && clock !== null ? (
+                    <Relative value={item.at} now={clock} />
+                  ) : null}
+                </Row>
+                <Text size={16} weight={600}>
+                  {item.title}
+                </Text>
+                {item.summary ? <Muted>{item.summary}</Muted> : null}
+                {item.topics ? (
+                  <Muted size={11}>{item.topics.join(" · ")}</Muted>
+                ) : null}
+              </Stack>
+            );
+          }
           return (
             <Row gap={8} key={`${item.url}:${item.title}:${String(index)}`}>
               <Text size={14} weight={600}>

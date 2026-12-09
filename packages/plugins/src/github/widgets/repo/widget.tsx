@@ -22,12 +22,16 @@ export type RepoChip = {
 export function RepoWidget({
   fullName,
   avatarUrl,
+  description,
+  topics,
   chips,
   empty = false,
   theme = "dark",
 }: {
   fullName: string;
   avatarUrl?: string;
+  description?: string;
+  topics?: readonly string[];
   chips: readonly RepoChip[];
   empty?: boolean;
   theme?: WidgetTheme;
@@ -40,13 +44,17 @@ export function RepoWidget({
             <Muted>{NO_REPO_DATA}</Muted>
           </Stack>
         ) : (
-          <Stack gap={8}>
+          <Stack gap={6}>
             <Row gap={10}>
               {avatarUrl !== undefined && avatarUrl !== "" ? (
                 <Avatar src={avatarUrl} size={36} />
               ) : null}
               <Text size={16}>{fullName}</Text>
             </Row>
+            {description ? <Muted>{description}</Muted> : null}
+            {topics && topics.length > 0 ? (
+              <Muted size={11}>{topics.join(" · ")}</Muted>
+            ) : null}
             <Divider />
             <Row gap={12}>
               {chips.map((chip) => (

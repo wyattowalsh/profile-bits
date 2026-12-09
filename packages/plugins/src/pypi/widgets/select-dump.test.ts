@@ -27,7 +27,11 @@ describe("pypi select-dump", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     expect(pypiDownloads(DUMP)).toEqual({
       name: "requests",
-      values: [10, 0, 80],
+      periods: [
+        { label: "Last day", value: 10 },
+        { label: "Last week", value: 0 },
+        { label: "Last month", value: 80 },
+      ],
     });
     expect(pypiProject(DUMP)).toEqual({
       name: "requests",
@@ -50,7 +54,13 @@ describe("pypi select-dump", () => {
         recent: { data: { last_day: 0, last_month: 4 } },
         project: { info: { name: "requests" } },
       }),
-    ).toEqual({ name: "requests", values: [0, 4] });
+    ).toEqual({
+      name: "requests",
+      periods: [
+        { label: "Last day", value: 0 },
+        { label: "Last month", value: 4 },
+      ],
+    });
     expect(
       pypiProject({
         project: { info: { name: "requests", version: "1.0.0" } },

@@ -16,8 +16,7 @@ export function buildTopReposCard(input: {
   const model = topReposViewModel(input.payload, input.options ?? {});
   return fromJsxResult(
     createElement(TopReposWidget, {
-      items: model.items,
-      empty: model.empty,
+      ...model,
       ...(input.theme === undefined ? {} : { theme: input.theme }),
     }),
   );

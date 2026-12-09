@@ -22,14 +22,10 @@ export function dblpPubsViewModel(payload: unknown): DblpPubsViewModel {
     empty: false,
     title: "",
     items: publications.slice(0, LIMIT).map((pub) => {
-      const item: DblpPubItem = { title: pub.title };
       const meta = [pub.venue, pub.year]
         .filter((part): part is string => part !== undefined)
         .join(" ");
-      if (meta.length > 0) {
-        item.meta = meta;
-      }
-      return item;
+      return { title: pub.title, ...(meta.length === 0 ? {} : { meta }) };
     }),
   };
 }

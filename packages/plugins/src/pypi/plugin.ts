@@ -29,7 +29,7 @@ export function deriveIntegrationUnion(
   return [...union].sort();
 }
 
-/** Pack-level union. Downloads uses Sparkline. Project uses Stat. */
+/** Pack-level union shared by the downloads and project cards. */
 export const PYPI_BITS_USED = [
   "Theme",
   "Frame",
@@ -37,7 +37,6 @@ export const PYPI_BITS_USED = [
   "Row",
   "Text",
   "Muted",
-  "Sparkline",
   "Stat",
 ] as const;
 

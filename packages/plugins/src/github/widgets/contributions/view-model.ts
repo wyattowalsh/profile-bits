@@ -24,6 +24,7 @@ export type ContributionStreaks = {
 
 export function contributionsViewModel(
   payload: unknown,
+  asOf = utcAsOf(),
 ): ContributionsViewModel {
   const calendar = dumpCalendar(payload);
   const login =
@@ -44,7 +45,7 @@ export function contributionsViewModel(
       weekday: day.weekday,
     })),
   }));
-  const streaks = contributionStreaks(flattenDays(weeks), utcAsOf());
+  const streaks = contributionStreaks(flattenDays(weeks), asOf);
   return {
     login,
     chips: [
@@ -82,12 +83,26 @@ export function contributionStreaks(
     }
   }
   let current = 0;
-  for (let index = past.length - 1; index >= 0; index -= 1) {
+  const latest = past.at(-1);
+  const end =
+    latest?.date === asOf && finiteCount(latest.count) === 0
+      ? past.length - 2
+      : past.length - 1;
+  const reference = utcDay(asOf);
+  const lastPositive = utcDay(past[end]?.date ?? "");
+  if (
+    reference === undefined ||
+    lastPositive === undefined ||
+    reference - lastPositive > MS_PER_DAY
+  ) {
+    return { current, longest };
+  }
+  for (let index = end; index >= 0; index -= 1) {
     const day = past[index];
     if (day === undefined || finiteCount(day.count) <= 0) {
       break;
     }
-    const next = past[index + 1];
+    const next = index === end ? undefined : past[index + 1];
     if (current > 0 && next !== undefined && !daysAdjacent(day, next)) {
       break;
     }

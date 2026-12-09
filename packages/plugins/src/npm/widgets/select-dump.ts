@@ -62,7 +62,7 @@ export function npmPackageFacts(payload: unknown): NpmPackageFacts | null {
       ? registry.name
       : undefined;
   const tags = asDumpRecord(registry["dist-tags"]);
-  const latest = tags?.latest;
+  const latest = tags?.latest ?? registry.version;
   const version =
     typeof latest === "string" && latest !== "" ? latest : undefined;
   if (name === undefined && version === undefined) {

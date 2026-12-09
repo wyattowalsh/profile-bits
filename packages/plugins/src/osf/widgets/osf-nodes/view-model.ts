@@ -21,12 +21,9 @@ export function osfNodesViewModel(payload: unknown): OsfNodesViewModel {
   return {
     empty: false,
     title: "",
-    items: nodes.slice(0, LIMIT).map((node) => {
-      const item: OsfNodeItem = { title: node.title };
-      if (node.category !== undefined) {
-        item.meta = node.category;
-      }
-      return item;
-    }),
+    items: nodes.slice(0, LIMIT).map((node) => ({
+      title: node.title,
+      ...(node.category === undefined ? {} : { meta: node.category }),
+    })),
   };
 }

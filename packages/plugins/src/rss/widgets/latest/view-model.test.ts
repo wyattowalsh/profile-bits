@@ -37,6 +37,7 @@ describe("latest view-model", () => {
       title: "Both",
       url: "https://example.com/both",
       at: "2026-08-17T00:00:00.000Z",
+      source: "example.com",
     });
   });
 
@@ -53,7 +54,12 @@ describe("latest view-model", () => {
   it("orders oldest-first leftover items by recency then slices to limit 1", () => {
     const sliced = sliceLatestItems([OLD, NEW], 1);
     expect(sliced).toEqual([
-      { title: "New", url: "https://example.com/new", at: NEW.published_at },
+      {
+        title: "New",
+        url: "https://example.com/new",
+        at: NEW.published_at,
+        source: "example.com",
+      },
     ]);
     expect(sliceLatestItems([OLD, NEW], 2).map((item) => item.title)).toEqual([
       "New",
@@ -78,12 +84,38 @@ describe("latest view-model", () => {
         title: "Atom Item 1",
         url: "https://example.com/atom/1",
         at: "2026-08-16T11:00:00.000Z",
+        source: "example.com",
+        summary: "Atom summary 1",
       },
     ]);
     expect(sliced[0]).not.toHaveProperty("id");
     expect(sliced[0]).not.toHaveProperty("content");
     expect(dump.items).toHaveLength(8);
     expect(dump.items[0]).toBe(first);
+  });
+
+  it("deduplicates article permalinks and renders only safe plain-text summary fields", () => {
+    const fresh = {
+      ...NEW,
+      url: `${NEW.url}#summary`,
+      summary: "<p>One &amp; two</p>",
+      categories: [{ term: "release", label: null }],
+    };
+    expect(sliceLatestItems([fresh, NEW, OLD], 3)).toEqual([
+      expect.objectContaining({
+        summary: "One & two",
+        source: "example.com",
+        topics: ["release"],
+      }),
+      expect.objectContaining({ title: "Old" }),
+    ]);
+    expect(
+      readLatestItem({
+        ...OLD,
+        url: "javascript:alert(1)",
+        summary: "<script>hidden</script>",
+      }),
+    ).not.toHaveProperty("summary");
   });
 
   it("slices RSS 2.0 dump items to limit without asking the client to drop fields", () => {

@@ -31,6 +31,7 @@ describe("toCodingViewModel", () => {
 
     expect(model.empty).toBe(false);
     expect(model.totalText).toBe("3 hrs 25 mins");
+    expect(model.windowLabel).toBe("Last 7 Days · Aug 19, 2026 – Aug 26, 2026");
     expect(model.totals).toBeUndefined();
     expect(model.series).toBeUndefined();
     expect(model.slices.map((slice) => slice.key)).toEqual([
@@ -75,8 +76,40 @@ describe("toCodingViewModel", () => {
       model.slices.find((slice) => slice.key === "editors"),
     ).toBeUndefined();
     expect(model.totalText).toBe("10 secs");
+    expect(model.windowLabel).toBeUndefined();
     expect(model.totals).toBeUndefined();
     expect(model.series).toBeUndefined();
+  });
+
+  it.each([
+    [
+      { start: "2026-12-09", end: "2026-12-10", timezone: "America/New_York" },
+      "2026-12-09 – 2026-12-10",
+    ],
+    [
+      {
+        start: "2026-12-09T00:00:00Z",
+        end: "2026-12-10T00:00:00Z",
+        timezone: "Invalid/Timezone",
+      },
+      "Dec 9, 2026 – Dec 10, 2026 UTC",
+    ],
+    [
+      { start: "bad", end: "2026-12-10", human_readable_range: "Last 30 Days" },
+      "Last 30 Days",
+    ],
+  ])("uses only the provider's valid calendar window %j", (range, expected) => {
+    const model = toCodingViewModel(
+      {
+        ...range,
+        total_seconds: 1,
+        human_readable_total: "1 sec",
+        languages: [{ name: "TypeScript", total_seconds: 1 }],
+      },
+      ["languages"],
+      1,
+    );
+    expect(model.windowLabel).toBe(expected);
   });
 
   it("surfaces dump totals and the summary series without replacing the range total", () => {

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { TopReposOptions } from "@profile-bits/core";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -29,13 +30,13 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-async function cardTexts(payload: unknown): Promise<string[]> {
-  const model = topReposViewModel(payload);
+async function cardTexts(
+  payload: unknown,
+  options?: Partial<TopReposOptions>,
+): Promise<string[]> {
+  const model = topReposViewModel(payload, options);
   const node = (await fromJsx(
-    createElement(TopReposWidget, {
-      items: model.items,
-      empty: model.empty,
-    }),
+    createElement(TopReposWidget, model),
   )) as TakumiNode;
   return collectTexts(node);
 }
@@ -112,6 +113,34 @@ describe("top-repos widget", () => {
     expect(element.props.items).toEqual(model.items);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it("labels pinned cards and uses the same pinned selection in preview", async () => {
+    const payload = {
+      pinnedItems: [
+        {
+          kind: "repository",
+          name: "selected",
+          isPrivate: false,
+          visibility: "PUBLIC",
+        },
+      ],
+    };
+    const options = { source: "pinned" } as const;
+    const element = githubPreviewElement({
+      widget: "top-repos",
+      payload,
+      options: { "top-repos": options },
+    });
+
+    expect(collectTexts((await fromJsx(element)) as TakumiNode)).toEqual([
+      "Pinned repositories",
+      "selected",
+    ]);
+    expect(await cardTexts({}, options)).toEqual([
+      "Pinned repositories",
+      "No pinned repositories",
+    ]);
   });
 
   it("github top-repos readers contain no HTTP and never REST /languages", () => {

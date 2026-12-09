@@ -1,4 +1,5 @@
 import type { RepoIncludeToken, RepoOptions } from "@profile-bits/core";
+import { boundedCardText } from "../../../card-text.js";
 import {
   asDumpRecord,
   dumpRepository,
@@ -19,6 +20,8 @@ const LABELS: Record<RepoIncludeToken, string> = {
 export type RepoViewModel = {
   fullName: string;
   avatarUrl?: string;
+  description?: string;
+  topics?: string[];
   chips: RepoChip[];
   empty: boolean;
 };
@@ -47,9 +50,24 @@ export function repoViewModel(
     }
     chips.push({ label: LABELS[token], value });
   }
-  return avatarUrl !== undefined && avatarUrl !== ""
-    ? { fullName, avatarUrl, chips, empty: false }
-    : { fullName, chips, empty: false };
+  const description = boundedCardText(stringField(repository.description), 90);
+  const topics = Array.isArray(repository.topics)
+    ? [
+        ...new Set(
+          repository.topics
+            .map((topic) => boundedCardText(stringField(topic), 22))
+            .filter(Boolean),
+        ),
+      ].slice(0, 3)
+    : [];
+  return {
+    fullName,
+    chips,
+    empty: false,
+    ...(avatarUrl ? { avatarUrl } : {}),
+    ...(description ? { description } : {}),
+    ...(topics.length > 0 ? { topics } : {}),
+  };
 }
 
 function valueForToken(

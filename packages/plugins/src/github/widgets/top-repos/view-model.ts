@@ -3,6 +3,7 @@ import {
   type TopReposOptions,
 } from "@profile-bits/core";
 import {
+  asDumpRecord,
   dumpRepositories,
   numberOrUndef,
   stringField,
@@ -12,6 +13,7 @@ import type { TopReposItem } from "./widget.js";
 export type TopReposViewModel = {
   items: TopReposItem[];
   empty: boolean;
+  source: TopReposOptions["source"];
 };
 
 type RankedRepo = {
@@ -25,22 +27,61 @@ export function topReposViewModel(
   options: Partial<TopReposOptions> = {},
 ): TopReposViewModel {
   const limit = options.limit ?? TOP_REPOS_LIMIT_DEFAULT;
+  if (options.source === "pinned") {
+    const items = pinnedRepos(payload, limit);
+    return { items, empty: items.length === 0, source: "pinned" };
+  }
   const ranked = dumpRepositories(payload)
     .map(toRanked)
     .filter((row): row is RankedRepo => row != null)
     .toSorted(compareRepos)
     .slice(0, limit);
 
-  if (ranked.length === 0) {
-    return { items: [], empty: true };
-  }
   return {
     items: ranked.map((row) => ({
       title: row.title,
       meta: `${formatCount(row.stars)} stars`,
     })),
-    empty: false,
+    empty: ranked.length === 0,
+    source: "stars",
   };
+}
+
+function pinnedRepos(payload: unknown, limit: number): TopReposItem[] {
+  const nodes = asDumpRecord(payload)?.pinnedItems;
+  if (!Array.isArray(nodes)) {
+    return [];
+  }
+  const items: TopReposItem[] = [];
+  for (const node of nodes) {
+    const repo = asDumpRecord(node);
+    if (
+      repo?.kind !== "repository" ||
+      repo.visibility !== "PUBLIC" ||
+      repo.isPrivate !== false
+    ) {
+      continue;
+    }
+    const title =
+      stringField(repo.name).trim() || stringField(repo.nameWithOwner).trim();
+    if (title === "") {
+      continue;
+    }
+    const language = stringField(
+      asDumpRecord(repo.primaryLanguage)?.name,
+    ).trim();
+    const stars = numberOrUndef(repo.stargazerCount);
+    const forks = numberOrUndef(repo.forkCount);
+    const meta = [language];
+    if (stars !== undefined) {
+      meta.push(`${formatCount(stars)} stars`);
+    }
+    if (forks !== undefined) {
+      meta.push(`${formatCount(forks)} forks`);
+    }
+    items.push({ title, meta: meta.filter(Boolean).join(" · ") });
+  }
+  return items.slice(0, limit);
 }
 
 function toRanked(repo: Record<string, unknown>): RankedRepo | null {

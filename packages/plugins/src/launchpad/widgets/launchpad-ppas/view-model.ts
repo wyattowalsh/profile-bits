@@ -23,14 +23,9 @@ export function launchpadPpasViewModel(
   return {
     empty: false,
     title: "",
-    items: ppas.slice(0, LIMIT).map((ppa) => {
-      const item: LaunchpadPpaItem = {
-        title: ppa.displayName ?? ppa.name,
-      };
-      if (ppa.description !== undefined) {
-        item.meta = ppa.description;
-      }
-      return item;
-    }),
+    items: ppas.slice(0, LIMIT).map((ppa) => ({
+      title: ppa.displayName ?? ppa.name,
+      ...(ppa.description === undefined ? {} : { meta: ppa.description }),
+    })),
   };
 }

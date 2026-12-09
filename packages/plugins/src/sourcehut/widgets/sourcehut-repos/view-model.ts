@@ -25,12 +25,8 @@ export function sourcehutReposViewModel(
     empty: false,
     title: "",
     items: repos.slice(0, LIMIT).map((repo) => {
-      const item: SourcehutRepoItem = { title: repo.name };
       const meta = repo.description ?? repo.visibility;
-      if (meta !== undefined) {
-        item.meta = meta;
-      }
-      return item;
+      return { title: repo.name, ...(meta === undefined ? {} : { meta }) };
     }),
   };
 }

@@ -1,3 +1,4 @@
+import type { TopReposOptions } from "@profile-bits/core";
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
@@ -24,6 +25,7 @@ export type GithubPreviewTarget = {
     | "contributions";
   theme?: WidgetTheme;
   payload?: unknown;
+  asOf?: string | undefined;
   options?: {
     demo?: { text?: string; subtitle?: string };
     stats?: {
@@ -55,9 +57,7 @@ export type GithubPreviewTarget = {
       avatar?: boolean;
       repo?: string;
     };
-    "top-repos"?: {
-      limit?: number;
-    };
+    "top-repos"?: Partial<Pick<TopReposOptions, "limit" | "source">>;
   };
   canContributions?: boolean;
 };
@@ -97,14 +97,10 @@ export function githubPreviewElement(input: GithubPreviewTarget) {
       input.payload,
       input.options?.["top-repos"] ?? {},
     );
-    return createElement(TopReposWidget, {
-      items: model.items,
-      empty: model.empty,
-      theme,
-    });
+    return createElement(TopReposWidget, { ...model, theme });
   }
   if (input.widget === "contributions") {
-    const model = contributionsViewModel(input.payload);
+    const model = contributionsViewModel(input.payload, input.asOf);
     return createElement(ContributionsWidget, {
       login: model.login,
       chips: model.chips,

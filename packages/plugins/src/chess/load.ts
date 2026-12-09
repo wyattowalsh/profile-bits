@@ -16,6 +16,7 @@ export type ChessLoadedDump =
 
 export type ChessLoadDeps = {
   fetch?: ChesscomFetch & LichessFetch;
+  signal?: AbortSignal | undefined;
 };
 
 /**
@@ -26,17 +27,17 @@ export async function loadChessDump(
   user: string,
   deps: ChessLoadDeps = {},
 ): Promise<ChessLoadedDump> {
-  const chesscom = createChesscomClient(
-    deps.fetch === undefined ? {} : { fetch: deps.fetch },
-  );
+  const options = {
+    ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+    ...(deps.signal === undefined ? {} : { signal: deps.signal }),
+  };
+  const chesscom = createChesscomClient(options);
   try {
     const dump = await chesscom.fetchDump(user);
     return { source: "chesscom", dump };
   } catch (error: unknown) {
     if (error instanceof ChesscomClientError && error.status === 404) {
-      const lichess = createLichessClient(
-        deps.fetch === undefined ? {} : { fetch: deps.fetch },
-      );
+      const lichess = createLichessClient(options);
       const dump = await lichess.fetchDump(user);
       return { source: "lichess", dump };
     }

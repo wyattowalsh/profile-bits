@@ -43,7 +43,6 @@ describe("pypiPlugin pack registry", () => {
     expect(pypiPlugin.defaults.widgets).not.toContain("pypi-project");
     expect(pypiPlugin.docsPath).toBe("pypi");
     expect(pypiPlugin.bitsUsed).toEqual(PYPI_BITS_USED);
-    expect(pypiPlugin.bitsUsed).toContain("Sparkline");
     expect(pypiPlugin.bitsUsed).toContain("Stat");
     expect(pypiPlugin.integrations).toEqual(
       deriveIntegrationUnion(PYPI_WIDGET_INTEGRATIONS, pypiPlugin.widgets),

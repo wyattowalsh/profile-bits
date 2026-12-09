@@ -15,6 +15,7 @@ export function NowPlayingWidget({
   title,
   artists,
   album,
+  statusLabel,
   coverUrl,
   theme = "dark",
 }: NowPlayingViewModel & { theme?: WidgetTheme }) {
@@ -29,6 +30,9 @@ export function NowPlayingWidget({
               <Image src={coverUrl} alt={album} width={64} height={64} />
             ) : null}
             <Stack gap={4}>
+              {statusLabel !== undefined ? (
+                <Muted size={11}>{statusLabel}</Muted>
+              ) : null}
               <Text size={16}>{title}</Text>
               {artists !== "" ? <Muted size={12}>{artists}</Muted> : null}
               {album !== "" ? <Muted size={12}>{album}</Muted> : null}
