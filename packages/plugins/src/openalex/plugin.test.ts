@@ -8,8 +8,8 @@ import {
   OPENALEX_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/openalex.ts";
 import {
-  OPENALEX_BITS_USED,
   deriveIntegrationUnion,
+  OPENALEX_BITS_USED,
   openalexPlugin,
 } from "./plugin.js";
 
@@ -73,10 +73,16 @@ describe("openalexPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/openalex-works/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/openalex-works/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/openalex-citations/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/openalex-citations/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Table")).toBe(true);

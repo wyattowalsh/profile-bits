@@ -5,7 +5,7 @@ import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderCitationsSvg } from "./render.js";
-import { NO_CITATIONS, citationsViewModel } from "./view-model.js";
+import { citationsViewModel, NO_CITATIONS } from "./view-model.js";
 import { CitationsWidget } from "./widget.js";
 
 const WIDGET_SOURCE = readFileSync(
@@ -30,7 +30,9 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { author: { id: "A1", displayName: "Ada", worksCount: 0, citedByCount: 4 } };
+const PAYLOAD = {
+  author: { id: "A1", displayName: "Ada", worksCount: 0, citedByCount: 4 },
+};
 
 describe("openalex-citations render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -51,10 +53,13 @@ describe("openalex-citations render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const node = (await fromJsx(
-      createElement(CitationsWidget, citationsViewModel({ author: { id: 'A1' } })),
+      createElement(
+        CitationsWidget,
+        citationsViewModel({ author: { id: "A1" } }),
+      ),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_CITATIONS);
-    const svg = await renderCitationsSvg({ payload: { author: { id: 'A1' } } });
+    const svg = await renderCitationsSvg({ payload: { author: { id: "A1" } } });
     expect(svg).toMatch(/height="160"/);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

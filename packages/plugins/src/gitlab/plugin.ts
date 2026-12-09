@@ -10,9 +10,9 @@ import {
   GITLAB_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/gitlab.ts";
 
-export { GITLAB_WIDGET_INTEGRATIONS };
 export { renderActivitySvg } from "./widgets/gitlab-activity/render.js";
 export { renderProjectsSvg } from "./widgets/gitlab-projects/render.js";
+export { GITLAB_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

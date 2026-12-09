@@ -10,9 +10,9 @@ import {
   MUSICBRAINZ_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/musicbrainz.ts";
 
-export { MUSICBRAINZ_WIDGET_INTEGRATIONS };
 export { renderMusicbrainzArtistSvg } from "./widgets/musicbrainz-artist/render.js";
 export { renderMusicbrainzReleasesSvg } from "./widgets/musicbrainz-releases/render.js";
+export { MUSICBRAINZ_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

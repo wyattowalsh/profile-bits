@@ -1,10 +1,10 @@
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement, type ReactElement } from "react";
-import { totalsViewModel } from "./widgets/strava-totals/view-model.js";
-import { TotalsWidget } from "./widgets/strava-totals/widget.js";
 import { activitiesViewModel } from "./widgets/strava-activities/view-model.js";
 import { ActivitiesWidget } from "./widgets/strava-activities/widget.js";
+import { totalsViewModel } from "./widgets/strava-totals/view-model.js";
+import { TotalsWidget } from "./widgets/strava-totals/widget.js";
 
 export type StravaPreviewTarget = {
   widget?: "strava-activities" | "strava-totals";
@@ -12,9 +12,7 @@ export type StravaPreviewTarget = {
   payload?: unknown;
 };
 
-export function stravaPreviewElement(
-  input: StravaPreviewTarget,
-): ReactElement {
+export function stravaPreviewElement(input: StravaPreviewTarget): ReactElement {
   const theme = input.theme === undefined ? {} : { theme: input.theme };
   if (input.widget === "strava-totals") {
     return createElement(TotalsWidget, {

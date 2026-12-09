@@ -61,5 +61,5 @@ export const huggingfacePlugin = {
   bitsUsed: HUGGINGFACE_BITS_USED,
 } as const;
 
-export { renderListSvg as renderModelsSvg } from "./widgets/hf-models/render.js";
 export { renderRingSvg as renderLikesSvg } from "./widgets/hf-likes/render.js";
+export { renderListSvg as renderModelsSvg } from "./widgets/hf-models/render.js";

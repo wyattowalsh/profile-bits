@@ -61,5 +61,5 @@ export const lemmyPlugin = {
   bitsUsed: LEMMY_BITS_USED,
 } as const;
 
-export { renderProfileSvg as renderProfileSvg } from "./widgets/lemmy-profile/render.js";
-export { renderPostsSvg as renderPostsSvg } from "./widgets/lemmy-posts/render.js";
+export { renderPostsSvg } from "./widgets/lemmy-posts/render.js";
+export { renderProfileSvg } from "./widgets/lemmy-profile/render.js";

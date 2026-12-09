@@ -12,13 +12,13 @@ import {
   nugetRequiresAuthorization,
 } from "./auth.js";
 import {
-  nugetQueryUrl,
   assertPinnedNugetUrl,
-  NugetClient,
   classifyNugetHttp,
   createNugetClient,
   getSharedNugetClient,
   NUGET_USER_AGENT,
+  NugetClient,
+  nugetQueryUrl,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -27,39 +27,36 @@ const CLIENT_SOURCE = readFileSync(
 );
 
 const RAW = {
-  "totalHits": 1,
-  "data": [
+  totalHits: 1,
+  data: [
     {
-      "id": "Newtonsoft.Json",
-      "version": "13.0.3",
-      "description": " JSON ",
-      "totalDownloads": 1000,
-      "authors": " James ",
-      "versions": [
+      id: "Newtonsoft.Json",
+      version: "13.0.3",
+      description: " JSON ",
+      totalDownloads: 1000,
+      authors: " James ",
+      versions: [
         {
-          "version": "13.0.1",
-          "downloads": 2
+          version: "13.0.1",
+          downloads: 2,
         },
         {
-          "version": "13.0.3",
-          "downloads": 0
-        }
+          version: "13.0.3",
+          downloads: 0,
+        },
       ],
-      "extra": true
-    }
-  ]
+      extra: true,
+    },
+  ],
 };
 
 const EXPECTED = {
-  "id": "Newtonsoft.Json",
-  "version": "13.0.3",
-  "description": "JSON",
-  "totalDownloads": 1000,
-  "authors": "James",
-  "series": [
-    2,
-    0
-  ]
+  id: "Newtonsoft.Json",
+  version: "13.0.3",
+  description: "JSON",
+  totalDownloads: 1000,
+  authors: "James",
+  series: [2, 0],
 };
 
 function jsonResponse(
@@ -139,11 +136,12 @@ describe("nuget client (mocked HTTP)", () => {
     }
     expect(dump).toEqual(EXPECTED);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([
-      nugetQueryUrl("Newtonsoft.Json"),
-
-    ].filter((url) => url !== undefined));
-    expect(urls[0]).toBe("https://azuresearch-usnc.nuget.org/query?q=packageid%3ANewtonsoft.Json");
+    expect(urls).toEqual(
+      [nugetQueryUrl("Newtonsoft.Json")].filter((url) => url !== undefined),
+    );
+    expect(urls[0]).toBe(
+      "https://azuresearch-usnc.nuget.org/query?q=packageid%3ANewtonsoft.Json",
+    );
 
     for (const call of fetchMock.mock.calls) {
       const init = call[1] as RequestInit;
@@ -212,18 +210,28 @@ describe("nuget client (mocked HTTP)", () => {
   });
 
   it("pins https, the host, and the path", () => {
-    expect(() => assertPinnedNugetUrl("https://azuresearch-usnc.nuget.org/query?q=packageid%3ANewtonsoft.Json")).not.toThrow();
     expect(() =>
-      assertPinnedNugetUrl("http://azuresearch-usnc.nuget.org/query?q=packageid:Newtonsoft.Json"),
+      assertPinnedNugetUrl(
+        "https://azuresearch-usnc.nuget.org/query?q=packageid%3ANewtonsoft.Json",
+      ),
+    ).not.toThrow();
+    expect(() =>
+      assertPinnedNugetUrl(
+        "http://azuresearch-usnc.nuget.org/query?q=packageid:Newtonsoft.Json",
+      ),
     ).toThrow(/https only/);
+    expect(() => assertPinnedNugetUrl("https://evil.example/query")).toThrow(
+      /pinned host/,
+    );
     expect(() =>
-      assertPinnedNugetUrl("https://evil.example/query"),
-    ).toThrow(/pinned host/);
-    expect(() =>
-      assertPinnedNugetUrl("https://user:pass@azuresearch-usnc.nuget.org/query?q=packageid:Newtonsoft.Json"),
+      assertPinnedNugetUrl(
+        "https://user:pass@azuresearch-usnc.nuget.org/query?q=packageid:Newtonsoft.Json",
+      ),
     ).toThrow(/userinfo/);
     expect(() =>
-      assertPinnedNugetUrl("https://azuresearch-usnc.nuget.org/query?q=packageid%3ANewtonsoft.Json#x"),
+      assertPinnedNugetUrl(
+        "https://azuresearch-usnc.nuget.org/query?q=packageid%3ANewtonsoft.Json#x",
+      ),
     ).toThrow(/pinned url/);
     expect(() =>
       assertPinnedNugetUrl("https://azuresearch-usnc.nuget.org/nope"),

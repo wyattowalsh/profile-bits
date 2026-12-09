@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NO_HISTORY, historyViewModel } from "./view-model.js";
+import { historyViewModel, NO_HISTORY } from "./view-model.js";
 
 describe("historyViewModel", () => {
   it("reads present values, including zero, without fetching", () => {

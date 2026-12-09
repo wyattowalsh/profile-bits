@@ -8,9 +8,9 @@ import {
   PUBDEV_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/pubdev.ts";
 import {
+  deriveIntegrationUnion,
   PUBDEV_BITS_USED,
   pubdevPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -53,10 +53,7 @@ describe("pubdevPlugin pack registry", () => {
     expect(pubdevPlugin.id).toBe("pubdev");
     expect(pubdevPlugin.title).toBe("pub.dev");
     expect(pubdevPlugin.docsPath).toBe("pubdev");
-    expect(pubdevPlugin.widgets).toEqual([
-      "pub-package",
-      "pub-score",
-    ]);
+    expect(pubdevPlugin.widgets).toEqual(["pub-package", "pub-score"]);
     expect(pubdevPlugin.defaults.widgets).toEqual(["pub-package"]);
     expect([...pubdevPlugin.defaults.widgets]).toEqual([
       ...PUBDEV_DEFAULT_WIDGET_IDS,
@@ -64,10 +61,7 @@ describe("pubdevPlugin pack registry", () => {
     expect(pubdevPlugin.defaults.widgets).not.toContain("pub-score");
     expect(pubdevPlugin.integrations).toEqual(["pubdev"]);
     expect(pubdevPlugin.integrations).toEqual(
-      deriveIntegrationUnion(
-        PUBDEV_WIDGET_INTEGRATIONS,
-        pubdevPlugin.widgets,
-      ),
+      deriveIntegrationUnion(PUBDEV_WIDGET_INTEGRATIONS, pubdevPlugin.widgets),
     );
   });
 

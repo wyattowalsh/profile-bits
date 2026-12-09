@@ -7,7 +7,11 @@ import {
   GITLAB_DEFAULT_WIDGET_IDS,
   GITLAB_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/gitlab.ts";
-import { GITLAB_BITS_USED, deriveIntegrationUnion, gitlabPlugin } from "./plugin.js";
+import {
+  deriveIntegrationUnion,
+  GITLAB_BITS_USED,
+  gitlabPlugin,
+} from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
 const STARTER = ["Theme", "Frame", "Stack", "Row", "Text", "Muted"];

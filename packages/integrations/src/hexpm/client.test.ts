@@ -12,13 +12,13 @@ import {
   hexpmRequiresAuthorization,
 } from "./auth.js";
 import {
-  hexpmPackageUrl,
   assertPinnedHexpmUrl,
-  HexpmClient,
   classifyHexpmHttp,
   createHexpmClient,
   getSharedHexpmClient,
   HEXPM_USER_AGENT,
+  HexpmClient,
+  hexpmPackageUrl,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -27,44 +27,39 @@ const CLIENT_SOURCE = readFileSync(
 );
 
 const RAW = {
-  "name": "phoenix",
-  "latest_stable_version": "1.7.0",
-  "latest_version": "1.8.0-rc.0",
-  "meta": {
-    "description": " Web ",
-    "licenses": [
-      "MIT"
-    ],
-    "extra": true
+  name: "phoenix",
+  latest_stable_version: "1.7.0",
+  latest_version: "1.8.0-rc.0",
+  meta: {
+    description: " Web ",
+    licenses: ["MIT"],
+    extra: true,
   },
-  "downloads": {
-    "all": 50,
-    "recent": 3,
-    "week": 1,
-    "day": 0
+  downloads: {
+    all: 50,
+    recent: 3,
+    week: 1,
+    day: 0,
   },
-  "releases": [
+  releases: [
     {
-      "version": "1.7.0",
-      "downloads": 20
+      version: "1.7.0",
+      downloads: 20,
     },
     {
-      "version": "1.6.0",
-      "downloads": 30
-    }
-  ]
+      version: "1.6.0",
+      downloads: 30,
+    },
+  ],
 };
 
 const EXPECTED = {
-  "name": "phoenix",
-  "description": "Web",
-  "version": "1.7.0",
-  "license": "MIT",
-  "downloads": 50,
-  "series": [
-    30,
-    20
-  ]
+  name: "phoenix",
+  description: "Web",
+  version: "1.7.0",
+  license: "MIT",
+  downloads: 50,
+  series: [30, 20],
 };
 
 function jsonResponse(
@@ -144,10 +139,9 @@ describe("hexpm client (mocked HTTP)", () => {
     }
     expect(dump).toEqual(EXPECTED);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([
-      hexpmPackageUrl("phoenix"),
-
-    ].filter((url) => url !== undefined));
+    expect(urls).toEqual(
+      [hexpmPackageUrl("phoenix")].filter((url) => url !== undefined),
+    );
     expect(urls[0]).toBe("https://hex.pm/api/packages/phoenix");
 
     for (const call of fetchMock.mock.calls) {
@@ -217,7 +211,9 @@ describe("hexpm client (mocked HTTP)", () => {
   });
 
   it("pins https, the host, and the path", () => {
-    expect(() => assertPinnedHexpmUrl("https://hex.pm/api/packages/phoenix")).not.toThrow();
+    expect(() =>
+      assertPinnedHexpmUrl("https://hex.pm/api/packages/phoenix"),
+    ).not.toThrow();
     expect(() =>
       assertPinnedHexpmUrl("http://hex.pm/api/packages/phoenix"),
     ).toThrow(/https only/);
@@ -230,16 +226,14 @@ describe("hexpm client (mocked HTTP)", () => {
     expect(() =>
       assertPinnedHexpmUrl("https://hex.pm/api/packages/phoenix#x"),
     ).toThrow(/pinned url/);
-    expect(() =>
-      assertPinnedHexpmUrl("https://hex.pm/nope"),
-    ).toThrow(/pinned path|pinned query/);
+    expect(() => assertPinnedHexpmUrl("https://hex.pm/nope")).toThrow(
+      /pinned path|pinned query/,
+    );
   });
 
   it("fails the widget on invalid json", async () => {
     const fetchMock = vi.fn(async () => jsonResponse("not-json"));
     const client = new HexpmClient({ fetch: fetchMock });
-    await expect(client.fetchDump("phoenix")).rejects.toThrow(
-      /invalid json/,
-    );
+    await expect(client.fetchDump("phoenix")).rejects.toThrow(/invalid json/);
   });
 });

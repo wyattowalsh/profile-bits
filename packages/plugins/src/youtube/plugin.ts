@@ -9,9 +9,9 @@ import {
   YOUTUBE_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/youtube.ts";
 
-export { YOUTUBE_WIDGET_INTEGRATIONS };
 export { renderChannelSvg } from "./widgets/youtube-channel/render.js";
 export { renderUploadsSvg } from "./widgets/youtube-uploads/render.js";
+export { YOUTUBE_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

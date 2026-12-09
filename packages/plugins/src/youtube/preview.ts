@@ -1,10 +1,10 @@
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement, type ReactElement } from "react";
-import { uploadsViewModel } from "./widgets/youtube-uploads/view-model.js";
-import { UploadsWidget } from "./widgets/youtube-uploads/widget.js";
 import { channelViewModel } from "./widgets/youtube-channel/view-model.js";
 import { ChannelWidget } from "./widgets/youtube-channel/widget.js";
+import { uploadsViewModel } from "./widgets/youtube-uploads/view-model.js";
+import { UploadsWidget } from "./widgets/youtube-uploads/widget.js";
 
 export type YoutubePreviewTarget = {
   widget?: "youtube-channel" | "youtube-uploads";

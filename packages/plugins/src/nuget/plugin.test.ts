@@ -8,9 +8,9 @@ import {
   NUGET_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/nuget.ts";
 import {
+  deriveIntegrationUnion,
   NUGET_BITS_USED,
   nugetPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -53,10 +53,7 @@ describe("nugetPlugin pack registry", () => {
     expect(nugetPlugin.id).toBe("nuget");
     expect(nugetPlugin.title).toBe("NuGet");
     expect(nugetPlugin.docsPath).toBe("nuget");
-    expect(nugetPlugin.widgets).toEqual([
-      "nuget-package",
-      "nuget-downloads",
-    ]);
+    expect(nugetPlugin.widgets).toEqual(["nuget-package", "nuget-downloads"]);
     expect(nugetPlugin.defaults.widgets).toEqual(["nuget-package"]);
     expect([...nugetPlugin.defaults.widgets]).toEqual([
       ...NUGET_DEFAULT_WIDGET_IDS,
@@ -64,25 +61,26 @@ describe("nugetPlugin pack registry", () => {
     expect(nugetPlugin.defaults.widgets).not.toContain("nuget-downloads");
     expect(nugetPlugin.integrations).toEqual(["nuget"]);
     expect(nugetPlugin.integrations).toEqual(
-      deriveIntegrationUnion(
-        NUGET_WIDGET_INTEGRATIONS,
-        nugetPlugin.widgets,
-      ),
+      deriveIntegrationUnion(NUGET_WIDGET_INTEGRATIONS, nugetPlugin.widgets),
     );
   });
 
   it("starts bitsUsed with the layout bits and unions imported bits", () => {
     expect(nugetPlugin.bitsUsed).toEqual(NUGET_BITS_USED);
-    expect([...nugetPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(
-      STARTER,
-    );
+    expect([...nugetPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(STARTER);
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/nuget-package/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/nuget-package/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/nuget-downloads/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/nuget-downloads/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Stat")).toBe(true);

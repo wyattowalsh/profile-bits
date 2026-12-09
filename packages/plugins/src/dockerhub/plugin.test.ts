@@ -9,8 +9,8 @@ import {
 } from "../../../core/src/catalog/dockerhub.ts";
 import {
   DOCKERHUB_BITS_USED,
-  dockerhubPlugin,
   deriveIntegrationUnion,
+  dockerhubPlugin,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));

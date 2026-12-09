@@ -10,9 +10,9 @@ import {
   MONKEYTYPE_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/monkeytype.ts";
 
-export { MONKEYTYPE_WIDGET_INTEGRATIONS };
 export { renderMonkeytypePbsSvg } from "./widgets/monkeytype-pbs/render.js";
 export { renderMonkeytypeProfileSvg } from "./widgets/monkeytype-profile/render.js";
+export { MONKEYTYPE_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

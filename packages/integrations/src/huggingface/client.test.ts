@@ -7,8 +7,8 @@ import {
   assertPinnedHuggingfaceUrl,
   classifyHuggingfaceHttp,
   HUGGINGFACE_MAX_BYTES,
-  huggingfaceModelsUrl,
   HuggingfaceClient,
+  huggingfaceModelsUrl,
 } from "./client.js";
 
 const SOURCE = readFileSync(
@@ -16,7 +16,11 @@ const SOURCE = readFileSync(
   "utf8",
 );
 
-function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
   const payload = typeof body === "string" ? body : JSON.stringify(body);
   return new Response(payload, {
     status,
@@ -40,20 +44,26 @@ describe("huggingface client (mocked HTTP)", () => {
       likes: 0,
       meta: "text · 0 likes",
     });
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(huggingfaceModelsUrl("org"));
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      huggingfaceModelsUrl("org"),
+    );
     expect(huggingfaceModelsUrl("org")).toBe(
       "https://huggingface.co/api/models?author=org&limit=20",
     );
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(init.redirect).toBe("error");
-    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(
+      (init.headers as Record<string, string>).Authorization,
+    ).toBeUndefined();
     await client.fetchDump("org");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("fails an empty author before fetch and maps 401/403/404/429", async () => {
     const fetchMock = vi.fn();
-    await expect(new HuggingfaceClient({ fetch: fetchMock }).fetchDump(" ")).rejects.toMatchObject({
+    await expect(
+      new HuggingfaceClient({ fetch: fetchMock }).fetchDump(" "),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -69,10 +79,14 @@ describe("huggingface client (mocked HTTP)", () => {
 
   it("pins the host, refuses a redirect, and caps the body", async () => {
     expect(() =>
-      assertPinnedHuggingfaceUrl("http://huggingface.co/api/models?author=org&limit=20"),
+      assertPinnedHuggingfaceUrl(
+        "http://huggingface.co/api/models?author=org&limit=20",
+      ),
     ).toThrow(/https only/);
     expect(() =>
-      assertPinnedHuggingfaceUrl("https://evil.example/api/models?author=org&limit=20"),
+      assertPinnedHuggingfaceUrl(
+        "https://evil.example/api/models?author=org&limit=20",
+      ),
     ).toThrow(/pinned host/);
     await expect(
       new HuggingfaceClient({
@@ -84,7 +98,9 @@ describe("huggingface client (mocked HTTP)", () => {
     await expect(
       new HuggingfaceClient({
         fetch: vi.fn(async () =>
-          jsonResponse([], 200, { "content-length": String(HUGGINGFACE_MAX_BYTES + 1) }),
+          jsonResponse([], 200, {
+            "content-length": String(HUGGINGFACE_MAX_BYTES + 1),
+          }),
         ),
       }).fetchDump("org"),
     ).rejects.toThrow(/1 MiB/);

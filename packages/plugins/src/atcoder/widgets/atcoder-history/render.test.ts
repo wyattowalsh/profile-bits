@@ -5,7 +5,7 @@ import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderHistorySvg } from "./render.js";
-import { NO_HISTORY, historyViewModel } from "./view-model.js";
+import { historyViewModel, NO_HISTORY } from "./view-model.js";
 import { HistoryWidget } from "./widget.js";
 
 const WIDGET_SOURCE = readFileSync(
@@ -30,7 +30,10 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { user: "tourist", history: [{ contestName: "ABC", newRating: 0 }, { newRating: 2 }] };
+const PAYLOAD = {
+  user: "tourist",
+  history: [{ contestName: "ABC", newRating: 0 }, { newRating: 2 }],
+};
 
 describe("atcoder-history render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {

@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { NO_ARTISTS, artistsViewModel } from "./view-model.js";
+import { artistsViewModel, NO_ARTISTS } from "./view-model.js";
 
 describe("artistsViewModel", () => {
   it("reads present values, including zero, without fetching", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    expect(artistsViewModel({ artists: [{ name: "Radiohead", playcount: 0 }] }).empty).toBe(false);
+    expect(
+      artistsViewModel({ artists: [{ name: "Radiohead", playcount: 0 }] })
+        .empty,
+    ).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

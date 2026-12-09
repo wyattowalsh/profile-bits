@@ -10,9 +10,9 @@ import {
   EXERCISM_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/exercism.ts";
 
-export { EXERCISM_WIDGET_INTEGRATIONS };
 export { renderExercismProfileSvg } from "./widgets/exercism-profile/render.js";
 export { renderExercismTracksSvg } from "./widgets/exercism-tracks/render.js";
+export { EXERCISM_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

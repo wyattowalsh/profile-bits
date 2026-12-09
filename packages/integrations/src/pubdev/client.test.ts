@@ -12,14 +12,14 @@ import {
   pubdevRequiresAuthorization,
 } from "./auth.js";
 import {
-  pubdevPackageUrl,
-  pubdevScoreUrl,
   assertPinnedPubdevUrl,
-  PubdevClient,
   classifyPubdevHttp,
   createPubdevClient,
   getSharedPubdevClient,
   PUBDEV_USER_AGENT,
+  PubdevClient,
+  pubdevPackageUrl,
+  pubdevScoreUrl,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -28,28 +28,28 @@ const CLIENT_SOURCE = readFileSync(
 );
 
 const RAW = {
-  "detail": {
-    "name": "http",
-    "latest": {
-      "version": "1.2.0",
-      "pubspec": {
-        "description": " HTTP client ",
-        "extra": true
-      }
-    }
+  detail: {
+    name: "http",
+    latest: {
+      version: "1.2.0",
+      pubspec: {
+        description: " HTTP client ",
+        extra: true,
+      },
+    },
   },
-  "score": {
-    "grantedPoints": 80,
-    "maxPoints": 100,
-    "likeCount": 5
-  }
+  score: {
+    grantedPoints: 80,
+    maxPoints: 100,
+    likeCount: 5,
+  },
 };
 
 const EXPECTED = {
-  "name": "http",
-  "version": "1.2.0",
-  "description": "HTTP client",
-  "score": 80
+  name: "http",
+  version: "1.2.0",
+  description: "HTTP client",
+  score: 80,
 };
 
 function jsonResponse(
@@ -132,10 +132,11 @@ describe("pubdev client (mocked HTTP)", () => {
     }
     expect(dump).toEqual(EXPECTED);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([
-      pubdevPackageUrl("http"),
-      pubdevScoreUrl("http"),
-    ].filter((url) => url !== undefined));
+    expect(urls).toEqual(
+      [pubdevPackageUrl("http"), pubdevScoreUrl("http")].filter(
+        (url) => url !== undefined,
+      ),
+    );
     expect(urls[0]).toBe("https://pub.dev/api/packages/http");
     expect(urls[1]).toBe("https://pub.dev/api/packages/http/score");
     for (const call of fetchMock.mock.calls) {
@@ -205,7 +206,9 @@ describe("pubdev client (mocked HTTP)", () => {
   });
 
   it("pins https, the host, and the path", () => {
-    expect(() => assertPinnedPubdevUrl("https://pub.dev/api/packages/http")).not.toThrow();
+    expect(() =>
+      assertPinnedPubdevUrl("https://pub.dev/api/packages/http"),
+    ).not.toThrow();
     expect(() =>
       assertPinnedPubdevUrl("http://pub.dev/api/packages/http"),
     ).toThrow(/https only/);
@@ -218,16 +221,14 @@ describe("pubdev client (mocked HTTP)", () => {
     expect(() =>
       assertPinnedPubdevUrl("https://pub.dev/api/packages/http#x"),
     ).toThrow(/pinned url/);
-    expect(() =>
-      assertPinnedPubdevUrl("https://pub.dev/nope"),
-    ).toThrow(/pinned path|pinned query/);
+    expect(() => assertPinnedPubdevUrl("https://pub.dev/nope")).toThrow(
+      /pinned path|pinned query/,
+    );
   });
 
   it("fails the widget on invalid json", async () => {
     const fetchMock = vi.fn(async () => jsonResponse("not-json"));
     const client = new PubdevClient({ fetch: fetchMock });
-    await expect(client.fetchDump("http")).rejects.toThrow(
-      /invalid json/,
-    );
+    await expect(client.fetchDump("http")).rejects.toThrow(/invalid json/);
   });
 });

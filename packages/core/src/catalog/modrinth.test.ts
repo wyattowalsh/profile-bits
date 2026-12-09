@@ -12,12 +12,12 @@ import {
   MODRINTH_MISSING_TOKEN_OUTCOME,
   MODRINTH_ORIGIN,
   MODRINTH_PLUGIN_ID,
+  MODRINTH_PROJECT_PREFIX,
   MODRINTH_REDIRECT,
   MODRINTH_TIMEOUT_MS,
   MODRINTH_USER_AGENT,
   MODRINTH_WIDGET_IDS,
   MODRINTH_WIDGET_INTEGRATIONS,
-  MODRINTH_PROJECT_PREFIX,
   ModrinthPluginConfigSchema,
   ModrinthWidgetsConfigSchema,
 } from "./modrinth.js";
@@ -84,9 +84,9 @@ describe("modrinth catalog", () => {
       "widgets",
     ]);
     expect(ModrinthPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      ModrinthPluginConfigSchema.safeParse({ package: "" }).success,
-    ).toBe(false);
+    expect(ModrinthPluginConfigSchema.safeParse({ package: "" }).success).toBe(
+      false,
+    );
     expect(
       ModrinthPluginConfigSchema.safeParse({ package: "   " }).success,
     ).toBe(false);
@@ -115,8 +115,7 @@ describe("modrinth catalog", () => {
       }).success,
     ).toBe(false);
     expect(
-      ModrinthWidgetsConfigSchema.safeParse(["modrinth-project"])
-        .success,
+      ModrinthWidgetsConfigSchema.safeParse(["modrinth-project"]).success,
     ).toBe(false);
     expect(
       ModrinthPluginConfigSchema.safeParse({

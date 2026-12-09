@@ -8,9 +8,9 @@ import {
   HUGGINGFACE_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/huggingface.ts";
 import {
+  deriveIntegrationUnion,
   HUGGINGFACE_BITS_USED,
   huggingfacePlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -53,10 +53,7 @@ describe("huggingfacePlugin pack registry", () => {
     expect(huggingfacePlugin.id).toBe("huggingface");
     expect(huggingfacePlugin.title).toBe("Hugging Face");
     expect(huggingfacePlugin.docsPath).toBe("huggingface");
-    expect([...huggingfacePlugin.widgets]).toEqual([
-      "hf-models",
-      "hf-likes",
-    ]);
+    expect([...huggingfacePlugin.widgets]).toEqual(["hf-models", "hf-likes"]);
     expect([...huggingfacePlugin.defaults.widgets]).toEqual([
       ...HUGGINGFACE_DEFAULT_WIDGET_IDS,
     ]);

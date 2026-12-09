@@ -10,9 +10,9 @@ import {
   SPEEDRUN_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/speedrun.ts";
 
-export { SPEEDRUN_WIDGET_INTEGRATIONS };
 export { renderSpeedrunPbsSvg } from "./widgets/speedrun-pbs/render.js";
 export { renderSpeedrunUserSvg } from "./widgets/speedrun-user/render.js";
+export { SPEEDRUN_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

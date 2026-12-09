@@ -5,9 +5,8 @@ import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderCalendarSvg } from "./render.js";
-import { EMPTY_TITLE, calendarViewModel } from "./view-model.js";
+import { calendarViewModel, EMPTY_TITLE } from "./view-model.js";
 import { CalendarWidget } from "./widget.js";
-
 
 type TakumiNode = { text?: string; children?: TakumiNode[] };
 
@@ -32,12 +31,18 @@ describe("CalendarWidget render", () => {
     expect(WIDGET_SOURCE).toContain("Calendar");
     expect(WIDGET_SOURCE).not.toMatch(/\bfetch\s*\(/);
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const payload = { activity: [{ at: Math.floor(Date.UTC(2026, 2, 15, 12) / 1000), label: "Watched" }] };
+    const payload = {
+      activity: [
+        { at: Math.floor(Date.UTC(2026, 2, 15, 12) / 1000), label: "Watched" },
+      ],
+    };
     const svg = await renderCalendarSvg({ payload, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);
     expect(svg).toMatch(/<svg\b[^>]*\bviewBox="0 0 480 160"/);
-    const node = await fromJsx(createElement(CalendarWidget, calendarViewModel(payload)));
+    const node = await fromJsx(
+      createElement(CalendarWidget, calendarViewModel(payload)),
+    );
     expect(node).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
@@ -46,7 +51,10 @@ describe("CalendarWidget render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const payload = { activity: [] };
-    expect(calendarViewModel(payload)).toEqual({ empty: true, title: EMPTY_TITLE });
+    expect(calendarViewModel(payload)).toEqual({
+      empty: true,
+      title: EMPTY_TITLE,
+    });
     const node = (await fromJsx(
       createElement(CalendarWidget, calendarViewModel(payload)),
     )) as TakumiNode;

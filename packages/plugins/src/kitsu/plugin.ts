@@ -10,9 +10,9 @@ import {
   KITSU_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/kitsu.ts";
 
-export { KITSU_WIDGET_INTEGRATIONS };
 export { renderKitsuLibrarySvg } from "./widgets/kitsu-library/render.js";
 export { renderKitsuUserSvg } from "./widgets/kitsu-user/render.js";
+export { KITSU_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,
@@ -55,7 +55,10 @@ export const kitsuPlugin = {
   title: "Kitsu",
   docsPath: "kitsu",
   widgets: KITSU_WIDGET_IDS,
-  integrations: deriveIntegrationUnion(KITSU_WIDGET_INTEGRATIONS, KITSU_WIDGET_IDS),
+  integrations: deriveIntegrationUnion(
+    KITSU_WIDGET_INTEGRATIONS,
+    KITSU_WIDGET_IDS,
+  ),
   defaults: {
     widgets: KITSU_DEFAULT_WIDGET_IDS,
   },

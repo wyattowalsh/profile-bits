@@ -8,8 +8,8 @@ import {
   YOUTUBE_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/youtube.ts";
 import {
-  YOUTUBE_BITS_USED,
   deriveIntegrationUnion,
+  YOUTUBE_BITS_USED,
   youtubePlugin,
 } from "./plugin.js";
 
@@ -73,10 +73,16 @@ describe("youtubePlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/youtube-channel/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/youtube-channel/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/youtube-uploads/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/youtube-uploads/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Image")).toBe(true);

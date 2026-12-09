@@ -61,5 +61,5 @@ export const mastodonPlugin = {
   bitsUsed: MASTODON_BITS_USED,
 } as const;
 
-export { renderProfileSvg } from "./widgets/mastodon-profile/render.js";
 export { renderPostsSvg } from "./widgets/mastodon-posts/render.js";
+export { renderProfileSvg } from "./widgets/mastodon-profile/render.js";

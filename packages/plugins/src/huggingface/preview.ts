@@ -1,10 +1,10 @@
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement, type ReactElement } from "react";
-import { listViewModel } from "./widgets/hf-models/view-model.js";
-import { ListWidget } from "./widgets/hf-models/widget.js";
 import { ringViewModel } from "./widgets/hf-likes/view-model.js";
 import { RingWidget } from "./widgets/hf-likes/widget.js";
+import { listViewModel } from "./widgets/hf-models/view-model.js";
+import { ListWidget } from "./widgets/hf-models/widget.js";
 
 export type HuggingfacePreviewTarget = {
   widget?: "hf-models" | "hf-likes";

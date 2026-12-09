@@ -61,5 +61,5 @@ export const anilistPlugin = {
   bitsUsed: ANILIST_BITS_USED,
 } as const;
 
-export { renderPieSvg as renderOverviewSvg } from "./widgets/anilist-overview/render.js";
 export { renderCalendarSvg as renderActivitySvg } from "./widgets/anilist-activity/render.js";
+export { renderPieSvg as renderOverviewSvg } from "./widgets/anilist-overview/render.js";

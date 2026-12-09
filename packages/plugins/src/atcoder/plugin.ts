@@ -9,9 +9,9 @@ import {
   ATCODER_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/atcoder.ts";
 
-export { ATCODER_WIDGET_INTEGRATIONS };
-export { renderRatingSvg } from "./widgets/atcoder-rating/render.js";
 export { renderHistorySvg } from "./widgets/atcoder-history/render.js";
+export { renderRatingSvg } from "./widgets/atcoder-rating/render.js";
+export { ATCODER_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

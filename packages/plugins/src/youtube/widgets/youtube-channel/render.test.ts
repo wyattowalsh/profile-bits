@@ -5,7 +5,7 @@ import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderChannelSvg } from "./render.js";
-import { NO_CHANNEL, channelViewModel } from "./view-model.js";
+import { channelViewModel, NO_CHANNEL } from "./view-model.js";
 import { ChannelWidget } from "./widget.js";
 
 const WIDGET_SOURCE = readFileSync(
@@ -30,7 +30,14 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { channel: { title: "Bits", thumbnailUrl: "https://i.ytimg.com/a.jpg", subscriberCount: 0 }, uploadValues: [0, 1] };
+const PAYLOAD = {
+  channel: {
+    title: "Bits",
+    thumbnailUrl: "https://i.ytimg.com/a.jpg",
+    subscriberCount: 0,
+  },
+  uploadValues: [0, 1],
+};
 
 describe("youtube-channel render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -51,10 +58,15 @@ describe("youtube-channel render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const node = (await fromJsx(
-      createElement(ChannelWidget, channelViewModel({ channel: { title: 'Bits' } })),
+      createElement(
+        ChannelWidget,
+        channelViewModel({ channel: { title: "Bits" } }),
+      ),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_CHANNEL);
-    const svg = await renderChannelSvg({ payload: { channel: { title: 'Bits' } } });
+    const svg = await renderChannelSvg({
+      payload: { channel: { title: "Bits" } },
+    });
     expect(svg).toMatch(/height="160"/);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

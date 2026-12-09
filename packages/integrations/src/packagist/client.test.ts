@@ -12,13 +12,13 @@ import {
   packagistRequiresAuthorization,
 } from "./auth.js";
 import {
-  packagistPackageUrl,
   assertPinnedPackagistUrl,
-  PackagistClient,
   classifyPackagistHttp,
   createPackagistClient,
   getSharedPackagistClient,
   PACKAGIST_USER_AGENT,
+  PackagistClient,
+  packagistPackageUrl,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -27,39 +27,34 @@ const CLIENT_SOURCE = readFileSync(
 );
 
 const RAW = {
-  "minified": "composer/2.0",
-  "packages": {
+  minified: "composer/2.0",
+  packages: {
     "monolog/monolog": [
       {
-        "name": "monolog/monolog",
-        "description": " Logs ",
-        "version": "3.0.0",
-        "type": "library",
-        "license": [
-          "MIT"
-        ],
-        "downloads": 10,
-        "extra": true
+        name: "monolog/monolog",
+        description: " Logs ",
+        version: "3.0.0",
+        type: "library",
+        license: ["MIT"],
+        downloads: 10,
+        extra: true,
       },
       {
-        "name": "monolog/monolog",
-        "version": "2.0.0",
-        "downloads": 4
-      }
-    ]
-  }
+        name: "monolog/monolog",
+        version: "2.0.0",
+        downloads: 4,
+      },
+    ],
+  },
 };
 
 const EXPECTED = {
-  "name": "monolog/monolog",
-  "description": "Logs",
-  "version": "3.0.0",
-  "type": "library",
-  "license": "MIT",
-  "downloads": [
-    4,
-    10
-  ]
+  name: "monolog/monolog",
+  description: "Logs",
+  version: "3.0.0",
+  type: "library",
+  license: "MIT",
+  downloads: [4, 10],
 };
 
 function jsonResponse(
@@ -102,7 +97,9 @@ describe("packagist client (mocked HTTP)", () => {
     expect(() => assertPackagistActionToken(undefined)).not.toThrow();
     expect(() => assertPackagistActionToken("")).not.toThrow();
     expect(() => assertPackagistActionToken("   ")).not.toThrow();
-    expect(() => new PackagistClient({ token: "", fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new PackagistClient({ token: "", fetch: vi.fn() }),
+    ).not.toThrow();
     expect(CLIENT_SOURCE).toContain('redirect: "error"');
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).toContain("JSON.parse");
@@ -139,10 +136,11 @@ describe("packagist client (mocked HTTP)", () => {
     }
     expect(dump).toEqual(EXPECTED);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([
-      packagistPackageUrl("monolog/monolog"),
-
-    ].filter((url) => url !== undefined));
+    expect(urls).toEqual(
+      [packagistPackageUrl("monolog/monolog")].filter(
+        (url) => url !== undefined,
+      ),
+    );
     expect(urls[0]).toBe("https://repo.packagist.org/p2/monolog/monolog.json");
 
     for (const call of fetchMock.mock.calls) {
@@ -212,18 +210,28 @@ describe("packagist client (mocked HTTP)", () => {
   });
 
   it("pins https, the host, and the path", () => {
-    expect(() => assertPinnedPackagistUrl("https://repo.packagist.org/p2/monolog/monolog.json")).not.toThrow();
     expect(() =>
-      assertPinnedPackagistUrl("http://repo.packagist.org/p2/monolog/monolog.json"),
+      assertPinnedPackagistUrl(
+        "https://repo.packagist.org/p2/monolog/monolog.json",
+      ),
+    ).not.toThrow();
+    expect(() =>
+      assertPinnedPackagistUrl(
+        "http://repo.packagist.org/p2/monolog/monolog.json",
+      ),
     ).toThrow(/https only/);
     expect(() =>
       assertPinnedPackagistUrl("https://evil.example/p2/monolog/monolog.json"),
     ).toThrow(/pinned host/);
     expect(() =>
-      assertPinnedPackagistUrl("https://user:pass@repo.packagist.org/p2/monolog/monolog.json"),
+      assertPinnedPackagistUrl(
+        "https://user:pass@repo.packagist.org/p2/monolog/monolog.json",
+      ),
     ).toThrow(/userinfo/);
     expect(() =>
-      assertPinnedPackagistUrl("https://repo.packagist.org/p2/monolog/monolog.json#x"),
+      assertPinnedPackagistUrl(
+        "https://repo.packagist.org/p2/monolog/monolog.json#x",
+      ),
     ).toThrow(/pinned url/);
     expect(() =>
       assertPinnedPackagistUrl("https://repo.packagist.org/nope"),

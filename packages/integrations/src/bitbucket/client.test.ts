@@ -12,14 +12,14 @@ import {
   bitbucketRequiresAuthorization,
 } from "./auth.js";
 import {
-  bitbucketUserUrl,
-  bitbucketReposUrl,
   assertPinnedBitbucketUrl,
+  BITBUCKET_USER_AGENT,
   BitbucketClient,
+  bitbucketReposUrl,
+  bitbucketUserUrl,
   classifyBitbucketHttp,
   createBitbucketClient,
   getSharedBitbucketClient,
-  BITBUCKET_USER_AGENT,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -28,36 +28,36 @@ const CLIENT_SOURCE = readFileSync(
 );
 
 const RAW = {
-  "profile": {
-    "display_name": " Atlassian ",
-    "nickname": "atlassian",
-    "links": {
-      "avatar": {
-        "href": "https://bitbucket.org/account/atlassian/avatar/32/"
-      }
+  profile: {
+    display_name: " Atlassian ",
+    nickname: "atlassian",
+    links: {
+      avatar: {
+        href: "https://bitbucket.org/account/atlassian/avatar/32/",
+      },
     },
-    "extra": true
+    extra: true,
   },
-  "repos": {
-    "values": [
+  repos: {
+    values: [
       {
-        "name": " atlas ",
-        "language": " python ",
-        "extra": true
-      }
-    ]
-  }
+        name: " atlas ",
+        language: " python ",
+        extra: true,
+      },
+    ],
+  },
 };
 
 const EXPECTED = {
-  "name": "Atlassian",
-  "avatar": "https://bitbucket.org/account/atlassian/avatar/32/",
-  "repos": [
+  name: "Atlassian",
+  avatar: "https://bitbucket.org/account/atlassian/avatar/32/",
+  repos: [
     {
-      "title": "atlas",
-      "meta": "python"
-    }
-  ]
+      title: "atlas",
+      meta: "python",
+    },
+  ],
 };
 
 function jsonResponse(
@@ -103,7 +103,9 @@ describe("bitbucket client (mocked HTTP)", () => {
     expect(() => assertBitbucketActionToken(undefined)).not.toThrow();
     expect(() => assertBitbucketActionToken("")).not.toThrow();
     expect(() => assertBitbucketActionToken("   ")).not.toThrow();
-    expect(() => new BitbucketClient({ token: "", fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new BitbucketClient({ token: "", fetch: vi.fn() }),
+    ).not.toThrow();
     expect(CLIENT_SOURCE).toContain('redirect: "error"');
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).toContain("JSON.parse");
@@ -140,12 +142,15 @@ describe("bitbucket client (mocked HTTP)", () => {
     }
     expect(dump).toEqual(EXPECTED);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([
-      bitbucketUserUrl("atlassian"),
-      bitbucketReposUrl("atlassian"),
-    ].filter((url) => url !== undefined));
+    expect(urls).toEqual(
+      [bitbucketUserUrl("atlassian"), bitbucketReposUrl("atlassian")].filter(
+        (url) => url !== undefined,
+      ),
+    );
     expect(urls[0]).toBe("https://api.bitbucket.org/2.0/users/atlassian");
-    expect(urls[1]).toBe("https://api.bitbucket.org/2.0/repositories/atlassian");
+    expect(urls[1]).toBe(
+      "https://api.bitbucket.org/2.0/repositories/atlassian",
+    );
     for (const call of fetchMock.mock.calls) {
       const init = call[1] as RequestInit;
       expect(init.method).toBe("GET");
@@ -213,7 +218,9 @@ describe("bitbucket client (mocked HTTP)", () => {
   });
 
   it("pins https, the host, and the path", () => {
-    expect(() => assertPinnedBitbucketUrl("https://api.bitbucket.org/2.0/users/atlassian")).not.toThrow();
+    expect(() =>
+      assertPinnedBitbucketUrl("https://api.bitbucket.org/2.0/users/atlassian"),
+    ).not.toThrow();
     expect(() =>
       assertPinnedBitbucketUrl("http://api.bitbucket.org/2.0/users/atlassian"),
     ).toThrow(/https only/);
@@ -221,10 +228,14 @@ describe("bitbucket client (mocked HTTP)", () => {
       assertPinnedBitbucketUrl("https://evil.example/2.0/users/atlassian"),
     ).toThrow(/pinned host/);
     expect(() =>
-      assertPinnedBitbucketUrl("https://user:pass@api.bitbucket.org/2.0/users/atlassian"),
+      assertPinnedBitbucketUrl(
+        "https://user:pass@api.bitbucket.org/2.0/users/atlassian",
+      ),
     ).toThrow(/userinfo/);
     expect(() =>
-      assertPinnedBitbucketUrl("https://api.bitbucket.org/2.0/users/atlassian#x"),
+      assertPinnedBitbucketUrl(
+        "https://api.bitbucket.org/2.0/users/atlassian#x",
+      ),
     ).toThrow(/pinned url/);
     expect(() =>
       assertPinnedBitbucketUrl("https://api.bitbucket.org/nope"),
@@ -234,8 +245,6 @@ describe("bitbucket client (mocked HTTP)", () => {
   it("fails the widget on invalid json", async () => {
     const fetchMock = vi.fn(async () => jsonResponse("not-json"));
     const client = new BitbucketClient({ fetch: fetchMock });
-    await expect(client.fetchDump("atlassian")).rejects.toThrow(
-      /invalid json/,
-    );
+    await expect(client.fetchDump("atlassian")).rejects.toThrow(/invalid json/);
   });
 });

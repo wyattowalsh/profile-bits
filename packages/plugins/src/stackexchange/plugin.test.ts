@@ -8,8 +8,8 @@ import {
   STACKEXCHANGE_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/stackexchange.ts";
 import {
-  STACKEXCHANGE_BITS_USED,
   deriveIntegrationUnion,
+  STACKEXCHANGE_BITS_USED,
   stackexchangePlugin,
 } from "./plugin.js";
 
@@ -73,10 +73,16 @@ describe("stackexchangePlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/stack-reputation/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/stack-reputation/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/stack-answers/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/stack-answers/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Stat")).toBe(true);

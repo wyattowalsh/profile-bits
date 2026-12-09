@@ -11,14 +11,14 @@ import {
   PUBDEV_MAX_BYTES,
   PUBDEV_MISSING_TOKEN_OUTCOME,
   PUBDEV_ORIGIN,
+  PUBDEV_PACKAGE_PREFIX,
   PUBDEV_PLUGIN_ID,
   PUBDEV_REDIRECT,
+  PUBDEV_SCORE_SUFFIX,
   PUBDEV_TIMEOUT_MS,
   PUBDEV_USER_AGENT,
   PUBDEV_WIDGET_IDS,
   PUBDEV_WIDGET_INTEGRATIONS,
-  PUBDEV_PACKAGE_PREFIX,
-  PUBDEV_SCORE_SUFFIX,
   PubdevPluginConfigSchema,
   PubdevWidgetsConfigSchema,
 } from "./pubdev.js";
@@ -31,19 +31,12 @@ describe("pubdev catalog", () => {
     expect(PUBDEV_AUTH).toBe("none");
     expect(PUBDEV_INTEGRATION_ID).toBe("pubdev");
     expect(PUBDEV_IDENTITY_KEY).toBe("package");
-    expect(PUBDEV_WIDGET_IDS).toEqual([
-      "pub-package",
-      "pub-score",
-    ]);
+    expect(PUBDEV_WIDGET_IDS).toEqual(["pub-package", "pub-score"]);
     expect(PUBDEV_WIDGET_IDS).toHaveLength(2);
     expect(PUBDEV_DEFAULT_WIDGET_IDS).toEqual(["pub-package"]);
     expect(PUBDEV_DEFAULT_WIDGET_IDS).not.toContain("pub-score");
-    expect(PUBDEV_WIDGET_INTEGRATIONS["pub-package"]).toEqual([
-      "pubdev",
-    ]);
-    expect(PUBDEV_WIDGET_INTEGRATIONS["pub-score"]).toEqual([
-      "pubdev",
-    ]);
+    expect(PUBDEV_WIDGET_INTEGRATIONS["pub-package"]).toEqual(["pubdev"]);
+    expect(PUBDEV_WIDGET_INTEGRATIONS["pub-score"]).toEqual(["pubdev"]);
     expect(PUBDEV_MISSING_TOKEN_OUTCOME).toBe("render");
     expect(PUBDEV_MISSING_TOKEN_OUTCOME).not.toBe("fail_job");
     expect(PUBDEV_ORIGIN).toBe("https://pub.dev");
@@ -86,12 +79,12 @@ describe("pubdev catalog", () => {
       "widgets",
     ]);
     expect(PubdevPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      PubdevPluginConfigSchema.safeParse({ package: "" }).success,
-    ).toBe(false);
-    expect(
-      PubdevPluginConfigSchema.safeParse({ package: "   " }).success,
-    ).toBe(false);
+    expect(PubdevPluginConfigSchema.safeParse({ package: "" }).success).toBe(
+      false,
+    );
+    expect(PubdevPluginConfigSchema.safeParse({ package: "   " }).success).toBe(
+      false,
+    );
     expect(
       PubdevPluginConfigSchema.safeParse({
         package: "http",
@@ -116,10 +109,9 @@ describe("pubdev catalog", () => {
         widgets: ["pub-package"],
       }).success,
     ).toBe(false);
-    expect(
-      PubdevWidgetsConfigSchema.safeParse(["pub-package"])
-        .success,
-    ).toBe(false);
+    expect(PubdevWidgetsConfigSchema.safeParse(["pub-package"]).success).toBe(
+      false,
+    );
     expect(
       PubdevPluginConfigSchema.safeParse({
         package: "http",

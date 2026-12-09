@@ -7,9 +7,9 @@ import {
   assertPinnedListenbrainzUrl,
   classifyListenbrainzHttp,
   LISTENBRAINZ_MAX_BYTES,
+  ListenbrainzClient,
   listenCountUrl,
   listenTracksUrl,
-  ListenbrainzClient,
 } from "./client.js";
 
 const SOURCE = readFileSync(
@@ -17,7 +17,11 @@ const SOURCE = readFileSync(
   "utf8",
 );
 
-function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
   const payload = typeof body === "string" ? body : JSON.stringify(body);
   return new Response(payload, {
     status,
@@ -43,7 +47,9 @@ describe("listenbrainz client (mocked HTTP)", () => {
       }
       return jsonResponse({
         payload: {
-          listens: [{ track_metadata: { track_name: "Song", artist_name: "Ada" } }],
+          listens: [
+            { track_metadata: { track_name: "Song", artist_name: "Ada" } },
+          ],
         },
       });
     });
@@ -63,14 +69,18 @@ describe("listenbrainz client (mocked HTTP)", () => {
     );
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(init.redirect).toBe("error");
-    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(
+      (init.headers as Record<string, string>).Authorization,
+    ).toBeUndefined();
     await client.fetchDump("Ada_User");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("fails an empty user before fetch and maps 401/403/404/429", async () => {
     const fetchMock = vi.fn();
-    await expect(new ListenbrainzClient({ fetch: fetchMock }).fetchDump(" ")).rejects.toMatchObject({
+    await expect(
+      new ListenbrainzClient({ fetch: fetchMock }).fetchDump(" "),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -86,10 +96,14 @@ describe("listenbrainz client (mocked HTTP)", () => {
 
   it("pins the host, refuses a redirect, and caps the body", async () => {
     expect(() =>
-      assertPinnedListenbrainzUrl("http://api.listenbrainz.org/1/user/ada/listen-count"),
+      assertPinnedListenbrainzUrl(
+        "http://api.listenbrainz.org/1/user/ada/listen-count",
+      ),
     ).toThrow(/https only/);
     expect(() =>
-      assertPinnedListenbrainzUrl("https://evil.example/1/user/ada/listen-count"),
+      assertPinnedListenbrainzUrl(
+        "https://evil.example/1/user/ada/listen-count",
+      ),
     ).toThrow(/pinned host/);
     await expect(
       new ListenbrainzClient({
@@ -101,7 +115,9 @@ describe("listenbrainz client (mocked HTTP)", () => {
     await expect(
       new ListenbrainzClient({
         fetch: vi.fn(async () =>
-          jsonResponse({}, 200, { "content-length": String(LISTENBRAINZ_MAX_BYTES + 1) }),
+          jsonResponse({}, 200, {
+            "content-length": String(LISTENBRAINZ_MAX_BYTES + 1),
+          }),
         ),
       }).fetchDump("ada"),
     ).rejects.toThrow(/1 MiB/);

@@ -11,8 +11,8 @@ import {
   PUBDEV_MAX_BYTES,
   PUBDEV_ORIGIN,
   PUBDEV_PACKAGE_PREFIX,
-  PUBDEV_SCORE_SUFFIX,
   PUBDEV_REDIRECT,
+  PUBDEV_SCORE_SUFFIX,
   PUBDEV_TIMEOUT_MS,
   PUBDEV_USER_AGENT,
 } from "../../../core/src/catalog/pubdev.ts";
@@ -34,11 +34,7 @@ export class PubdevClientError extends Error {
   readonly outcome = "fail_widget" as const;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    status?: number,
-    options?: { cause?: unknown },
-  ) {
+  constructor(message: string, status?: number, options?: { cause?: unknown }) {
     super(message, options);
     if (status !== undefined) {
       this.status = status;
@@ -109,9 +105,7 @@ export function assertPinnedPubdevUrl(urlString: string): URL {
 }
 
 /** Non-2xx fails the widget, including 401, 403, 404, and 429. */
-export function classifyPubdevHttp(
-  status: number,
-): "render" | "fail_widget" {
+export function classifyPubdevHttp(status: number): "render" | "fail_widget" {
   if (status >= 200 && status < 300) {
     return "render";
   }
@@ -228,18 +222,26 @@ export class PubdevClient {
         throw cause;
       }
       if (isRedirectFetchError(cause)) {
-        throw new PubdevClientError("pubdev redirect — fail_widget", undefined, {
-          cause,
-        });
+        throw new PubdevClientError(
+          "pubdev redirect — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       if (isTimeoutError(cause)) {
         throw new PubdevClientError("pubdev timeout — fail_widget", undefined, {
           cause,
         });
       }
-      throw new PubdevClientError("pubdev request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new PubdevClientError(
+        "pubdev request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyPubdevHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -252,9 +254,13 @@ export class PubdevClient {
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
-      throw new PubdevClientError("pubdev invalid json — fail_widget", response.status, {
-        cause,
-      });
+      throw new PubdevClientError(
+        "pubdev invalid json — fail_widget",
+        response.status,
+        {
+          cause,
+        },
+      );
     }
   }
 }

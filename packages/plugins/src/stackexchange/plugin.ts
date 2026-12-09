@@ -9,9 +9,9 @@ import {
   STACKEXCHANGE_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/stackexchange.ts";
 
-export { STACKEXCHANGE_WIDGET_INTEGRATIONS };
-export { renderReputationSvg } from "./widgets/stack-reputation/render.js";
 export { renderAnswersSvg } from "./widgets/stack-answers/render.js";
+export { renderReputationSvg } from "./widgets/stack-reputation/render.js";
+export { STACKEXCHANGE_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

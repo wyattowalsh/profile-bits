@@ -6,6 +6,7 @@ import {
   RUBYGEMS_AUTH,
   RUBYGEMS_DEFAULT_WIDGET_IDS,
   RUBYGEMS_FAIL_WIDGET_STATUSES,
+  RUBYGEMS_GEMS_PREFIX,
   RUBYGEMS_IDENTITY_KEY,
   RUBYGEMS_INTEGRATION_ID,
   RUBYGEMS_MAX_BYTES,
@@ -17,7 +18,6 @@ import {
   RUBYGEMS_USER_AGENT,
   RUBYGEMS_WIDGET_IDS,
   RUBYGEMS_WIDGET_INTEGRATIONS,
-  RUBYGEMS_GEMS_PREFIX,
   RubygemsPluginConfigSchema,
   RubygemsWidgetsConfigSchema,
 } from "./rubygems.js";
@@ -30,16 +30,11 @@ describe("rubygems catalog", () => {
     expect(RUBYGEMS_AUTH).toBe("none");
     expect(RUBYGEMS_INTEGRATION_ID).toBe("rubygems");
     expect(RUBYGEMS_IDENTITY_KEY).toBe("package");
-    expect(RUBYGEMS_WIDGET_IDS).toEqual([
-      "rubygems-gem",
-      "rubygems-downloads",
-    ]);
+    expect(RUBYGEMS_WIDGET_IDS).toEqual(["rubygems-gem", "rubygems-downloads"]);
     expect(RUBYGEMS_WIDGET_IDS).toHaveLength(2);
     expect(RUBYGEMS_DEFAULT_WIDGET_IDS).toEqual(["rubygems-gem"]);
     expect(RUBYGEMS_DEFAULT_WIDGET_IDS).not.toContain("rubygems-downloads");
-    expect(RUBYGEMS_WIDGET_INTEGRATIONS["rubygems-gem"]).toEqual([
-      "rubygems",
-    ]);
+    expect(RUBYGEMS_WIDGET_INTEGRATIONS["rubygems-gem"]).toEqual(["rubygems"]);
     expect(RUBYGEMS_WIDGET_INTEGRATIONS["rubygems-downloads"]).toEqual([
       "rubygems",
     ]);
@@ -84,9 +79,9 @@ describe("rubygems catalog", () => {
       "widgets",
     ]);
     expect(RubygemsPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      RubygemsPluginConfigSchema.safeParse({ package: "" }).success,
-    ).toBe(false);
+    expect(RubygemsPluginConfigSchema.safeParse({ package: "" }).success).toBe(
+      false,
+    );
     expect(
       RubygemsPluginConfigSchema.safeParse({ package: "   " }).success,
     ).toBe(false);
@@ -115,8 +110,7 @@ describe("rubygems catalog", () => {
       }).success,
     ).toBe(false);
     expect(
-      RubygemsWidgetsConfigSchema.safeParse(["rubygems-gem"])
-        .success,
+      RubygemsWidgetsConfigSchema.safeParse(["rubygems-gem"]).success,
     ).toBe(false);
     expect(
       RubygemsPluginConfigSchema.safeParse({

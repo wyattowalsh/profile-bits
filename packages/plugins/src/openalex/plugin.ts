@@ -9,9 +9,9 @@ import {
   OPENALEX_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/openalex.ts";
 
-export { OPENALEX_WIDGET_INTEGRATIONS };
-export { renderWorksSvg } from "./widgets/openalex-works/render.js";
 export { renderCitationsSvg } from "./widgets/openalex-citations/render.js";
+export { renderWorksSvg } from "./widgets/openalex-works/render.js";
+export { OPENALEX_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

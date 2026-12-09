@@ -20,7 +20,7 @@ import {
   monkeytypeAuthorizationHeader,
   monkeytypeRequiresAuthorization,
 } from "./auth.js";
-import { parseMonkeytypeProfile, type MonkeytypeDump } from "./payload.js";
+import { type MonkeytypeDump, parseMonkeytypeProfile } from "./payload.js";
 import { MONKEYTYPE_USER, normalizeMonkeytypeUser } from "./user.js";
 
 export { MONKEYTYPE_MAX_BYTES, MONKEYTYPE_TIMEOUT_MS, MONKEYTYPE_USER_AGENT };

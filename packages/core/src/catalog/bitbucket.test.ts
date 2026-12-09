@@ -13,12 +13,12 @@ import {
   BITBUCKET_ORIGIN,
   BITBUCKET_PLUGIN_ID,
   BITBUCKET_REDIRECT,
+  BITBUCKET_REPOS_PREFIX,
   BITBUCKET_TIMEOUT_MS,
   BITBUCKET_USER_AGENT,
+  BITBUCKET_USERS_PREFIX,
   BITBUCKET_WIDGET_IDS,
   BITBUCKET_WIDGET_INTEGRATIONS,
-  BITBUCKET_USERS_PREFIX,
-  BITBUCKET_REPOS_PREFIX,
   BitbucketPluginConfigSchema,
   BitbucketWidgetsConfigSchema,
 } from "./bitbucket.js";
@@ -31,10 +31,7 @@ describe("bitbucket catalog", () => {
     expect(BITBUCKET_AUTH).toBe("none");
     expect(BITBUCKET_INTEGRATION_ID).toBe("bitbucket");
     expect(BITBUCKET_IDENTITY_KEY).toBe("user");
-    expect(BITBUCKET_WIDGET_IDS).toEqual([
-      "bitbucket-user",
-      "bitbucket-repos",
-    ]);
+    expect(BITBUCKET_WIDGET_IDS).toEqual(["bitbucket-user", "bitbucket-repos"]);
     expect(BITBUCKET_WIDGET_IDS).toHaveLength(2);
     expect(BITBUCKET_DEFAULT_WIDGET_IDS).toEqual(["bitbucket-user"]);
     expect(BITBUCKET_DEFAULT_WIDGET_IDS).not.toContain("bitbucket-repos");
@@ -86,12 +83,12 @@ describe("bitbucket catalog", () => {
       "widgets",
     ]);
     expect(BitbucketPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      BitbucketPluginConfigSchema.safeParse({ user: "" }).success,
-    ).toBe(false);
-    expect(
-      BitbucketPluginConfigSchema.safeParse({ user: "   " }).success,
-    ).toBe(false);
+    expect(BitbucketPluginConfigSchema.safeParse({ user: "" }).success).toBe(
+      false,
+    );
+    expect(BitbucketPluginConfigSchema.safeParse({ user: "   " }).success).toBe(
+      false,
+    );
     expect(
       BitbucketPluginConfigSchema.safeParse({
         user: "atlassian",
@@ -117,8 +114,7 @@ describe("bitbucket catalog", () => {
       }).success,
     ).toBe(false);
     expect(
-      BitbucketWidgetsConfigSchema.safeParse(["bitbucket-user"])
-        .success,
+      BitbucketWidgetsConfigSchema.safeParse(["bitbucket-user"]).success,
     ).toBe(false);
     expect(
       BitbucketPluginConfigSchema.safeParse({
@@ -135,7 +131,10 @@ describe("bitbucket catalog", () => {
   });
 
   it("does not import types.ts and does not use a widget id array", () => {
-    const catalogSource = readFileSync(join(catalogDir, "bitbucket.ts"), "utf8");
+    const catalogSource = readFileSync(
+      join(catalogDir, "bitbucket.ts"),
+      "utf8",
+    );
     expect(catalogSource).not.toMatch(/from ["']\.\.\/types(?:\.ts)?["']/);
     expect(catalogSource).not.toMatch(/@profile-bits\/core/);
     expect(catalogSource).not.toMatch(/widgets:\s*z\.array/);

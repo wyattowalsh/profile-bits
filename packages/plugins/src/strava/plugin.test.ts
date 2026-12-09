@@ -8,8 +8,8 @@ import {
   STRAVA_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/strava.ts";
 import {
-  STRAVA_BITS_USED,
   deriveIntegrationUnion,
+  STRAVA_BITS_USED,
   stravaPlugin,
 } from "./plugin.js";
 
@@ -58,10 +58,7 @@ describe("stravaPlugin pack registry", () => {
     expect(stravaPlugin.defaults.widgets).not.toContain("strava-totals");
     expect(stravaPlugin.integrations).toEqual(["strava"]);
     expect(stravaPlugin.integrations).toEqual(
-      deriveIntegrationUnion(
-        STRAVA_WIDGET_INTEGRATIONS,
-        stravaPlugin.widgets,
-      ),
+      deriveIntegrationUnion(STRAVA_WIDGET_INTEGRATIONS, stravaPlugin.widgets),
     );
   });
 
@@ -73,10 +70,16 @@ describe("stravaPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/strava-activities/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/strava-activities/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/strava-totals/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/strava-totals/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Sparkline")).toBe(true);

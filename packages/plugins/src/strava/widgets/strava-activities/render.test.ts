@@ -5,7 +5,7 @@ import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderActivitiesSvg } from "./render.js";
-import { NO_ACTIVITIES, activitiesViewModel } from "./view-model.js";
+import { activitiesViewModel, NO_ACTIVITIES } from "./view-model.js";
 import { ActivitiesWidget } from "./widget.js";
 
 const WIDGET_SOURCE = readFileSync(
@@ -30,7 +30,11 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { athlete: { id: 9 }, activities: [{ id: 1, name: "Run", distance: 0 }], totalDistance: 0 };
+const PAYLOAD = {
+  athlete: { id: 9 },
+  activities: [{ id: 1, name: "Run", distance: 0 }],
+  totalDistance: 0,
+};
 
 describe("strava-activities render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -51,10 +55,15 @@ describe("strava-activities render", () => {
   it("renders the empty sentence when the field is omitted", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const node = (await fromJsx(
-      createElement(ActivitiesWidget, activitiesViewModel({ activities: [{ id: 1, name: 'Run' }] })),
+      createElement(
+        ActivitiesWidget,
+        activitiesViewModel({ activities: [{ id: 1, name: "Run" }] }),
+      ),
     )) as TakumiNode;
     expect(collectTexts(node)).toContain(NO_ACTIVITIES);
-    const svg = await renderActivitiesSvg({ payload: { activities: [{ id: 1, name: 'Run' }] } });
+    const svg = await renderActivitiesSvg({
+      payload: { activities: [{ id: 1, name: "Run" }] },
+    });
     expect(svg).toMatch(/height="160"/);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

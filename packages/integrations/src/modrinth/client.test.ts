@@ -12,13 +12,13 @@ import {
   modrinthRequiresAuthorization,
 } from "./auth.js";
 import {
-  modrinthProjectUrl,
   assertPinnedModrinthUrl,
-  ModrinthClient,
   classifyModrinthHttp,
   createModrinthClient,
   getSharedModrinthClient,
   MODRINTH_USER_AGENT,
+  ModrinthClient,
+  modrinthProjectUrl,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -27,38 +27,36 @@ const CLIENT_SOURCE = readFileSync(
 );
 
 const RAW = {
-  "id": "AABB",
-  "slug": "sodium",
-  "title": "Sodium",
-  "description": " Renderer ",
-  "downloads": 9,
-  "followers": 4,
-  "project_type": "mod",
-  "versions": [
+  id: "AABB",
+  slug: "sodium",
+  title: "Sodium",
+  description: " Renderer ",
+  downloads: 9,
+  followers: 4,
+  project_type: "mod",
+  versions: [
     {
-      "version_number": "0.5.0",
-      "downloads": 3,
-      "name": "Sodium 0.5"
-    }
+      version_number: "0.5.0",
+      downloads: 3,
+      name: "Sodium 0.5",
+    },
   ],
-  "game_versions": [
-    "1.21"
-  ],
-  "extra": true
+  game_versions: ["1.21"],
+  extra: true,
 };
 
 const EXPECTED = {
-  "title": "Sodium",
-  "description": "Renderer",
-  "downloads": 9,
-  "followers": 4,
-  "projectType": "mod",
-  "versions": [
+  title: "Sodium",
+  description: "Renderer",
+  downloads: 9,
+  followers: 4,
+  projectType: "mod",
+  versions: [
     {
-      "title": "0.5.0",
-      "meta": "3"
-    }
-  ]
+      title: "0.5.0",
+      meta: "3",
+    },
+  ],
 };
 
 function jsonResponse(
@@ -101,7 +99,9 @@ describe("modrinth client (mocked HTTP)", () => {
     expect(() => assertModrinthActionToken(undefined)).not.toThrow();
     expect(() => assertModrinthActionToken("")).not.toThrow();
     expect(() => assertModrinthActionToken("   ")).not.toThrow();
-    expect(() => new ModrinthClient({ token: "", fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new ModrinthClient({ token: "", fetch: vi.fn() }),
+    ).not.toThrow();
     expect(CLIENT_SOURCE).toContain('redirect: "error"');
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).toContain("JSON.parse");
@@ -138,10 +138,9 @@ describe("modrinth client (mocked HTTP)", () => {
     }
     expect(dump).toEqual(EXPECTED);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([
-      modrinthProjectUrl("sodium"),
-
-    ].filter((url) => url !== undefined));
+    expect(urls).toEqual(
+      [modrinthProjectUrl("sodium")].filter((url) => url !== undefined),
+    );
     expect(urls[0]).toBe("https://api.modrinth.com/v2/project/sodium");
 
     for (const call of fetchMock.mock.calls) {
@@ -211,7 +210,9 @@ describe("modrinth client (mocked HTTP)", () => {
   });
 
   it("pins https, the host, and the path", () => {
-    expect(() => assertPinnedModrinthUrl("https://api.modrinth.com/v2/project/sodium")).not.toThrow();
+    expect(() =>
+      assertPinnedModrinthUrl("https://api.modrinth.com/v2/project/sodium"),
+    ).not.toThrow();
     expect(() =>
       assertPinnedModrinthUrl("http://api.modrinth.com/v2/project/sodium"),
     ).toThrow(/https only/);
@@ -219,7 +220,9 @@ describe("modrinth client (mocked HTTP)", () => {
       assertPinnedModrinthUrl("https://evil.example/v2/project/sodium"),
     ).toThrow(/pinned host/);
     expect(() =>
-      assertPinnedModrinthUrl("https://user:pass@api.modrinth.com/v2/project/sodium"),
+      assertPinnedModrinthUrl(
+        "https://user:pass@api.modrinth.com/v2/project/sodium",
+      ),
     ).toThrow(/userinfo/);
     expect(() =>
       assertPinnedModrinthUrl("https://api.modrinth.com/v2/project/sodium#x"),
@@ -232,8 +235,6 @@ describe("modrinth client (mocked HTTP)", () => {
   it("fails the widget on invalid json", async () => {
     const fetchMock = vi.fn(async () => jsonResponse("not-json"));
     const client = new ModrinthClient({ fetch: fetchMock });
-    await expect(client.fetchDump("sodium")).rejects.toThrow(
-      /invalid json/,
-    );
+    await expect(client.fetchDump("sodium")).rejects.toThrow(/invalid json/);
   });
 });

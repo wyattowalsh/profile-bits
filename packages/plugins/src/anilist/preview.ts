@@ -1,10 +1,10 @@
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement, type ReactElement } from "react";
-import { pieViewModel } from "./widgets/anilist-overview/view-model.js";
-import { PieWidget } from "./widgets/anilist-overview/widget.js";
 import { calendarViewModel } from "./widgets/anilist-activity/view-model.js";
 import { CalendarWidget } from "./widgets/anilist-activity/widget.js";
+import { pieViewModel } from "./widgets/anilist-overview/view-model.js";
+import { PieWidget } from "./widgets/anilist-overview/widget.js";
 
 export type AnilistPreviewTarget = {
   widget?: "anilist-overview" | "anilist-activity";

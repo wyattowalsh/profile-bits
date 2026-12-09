@@ -11,13 +11,13 @@ import {
   HEXPM_MAX_BYTES,
   HEXPM_MISSING_TOKEN_OUTCOME,
   HEXPM_ORIGIN,
+  HEXPM_PACKAGE_PREFIX,
   HEXPM_PLUGIN_ID,
   HEXPM_REDIRECT,
   HEXPM_TIMEOUT_MS,
   HEXPM_USER_AGENT,
   HEXPM_WIDGET_IDS,
   HEXPM_WIDGET_INTEGRATIONS,
-  HEXPM_PACKAGE_PREFIX,
   HexpmPluginConfigSchema,
   HexpmWidgetsConfigSchema,
 } from "./hexpm.js";
@@ -30,19 +30,12 @@ describe("hexpm catalog", () => {
     expect(HEXPM_AUTH).toBe("none");
     expect(HEXPM_INTEGRATION_ID).toBe("hexpm");
     expect(HEXPM_IDENTITY_KEY).toBe("package");
-    expect(HEXPM_WIDGET_IDS).toEqual([
-      "hex-package",
-      "hex-downloads",
-    ]);
+    expect(HEXPM_WIDGET_IDS).toEqual(["hex-package", "hex-downloads"]);
     expect(HEXPM_WIDGET_IDS).toHaveLength(2);
     expect(HEXPM_DEFAULT_WIDGET_IDS).toEqual(["hex-package"]);
     expect(HEXPM_DEFAULT_WIDGET_IDS).not.toContain("hex-downloads");
-    expect(HEXPM_WIDGET_INTEGRATIONS["hex-package"]).toEqual([
-      "hexpm",
-    ]);
-    expect(HEXPM_WIDGET_INTEGRATIONS["hex-downloads"]).toEqual([
-      "hexpm",
-    ]);
+    expect(HEXPM_WIDGET_INTEGRATIONS["hex-package"]).toEqual(["hexpm"]);
+    expect(HEXPM_WIDGET_INTEGRATIONS["hex-downloads"]).toEqual(["hexpm"]);
     expect(HEXPM_MISSING_TOKEN_OUTCOME).toBe("render");
     expect(HEXPM_MISSING_TOKEN_OUTCOME).not.toBe("fail_job");
     expect(HEXPM_ORIGIN).toBe("https://hex.pm");
@@ -84,12 +77,12 @@ describe("hexpm catalog", () => {
       "widgets",
     ]);
     expect(HexpmPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      HexpmPluginConfigSchema.safeParse({ package: "" }).success,
-    ).toBe(false);
-    expect(
-      HexpmPluginConfigSchema.safeParse({ package: "   " }).success,
-    ).toBe(false);
+    expect(HexpmPluginConfigSchema.safeParse({ package: "" }).success).toBe(
+      false,
+    );
+    expect(HexpmPluginConfigSchema.safeParse({ package: "   " }).success).toBe(
+      false,
+    );
     expect(
       HexpmPluginConfigSchema.safeParse({
         package: "phoenix",
@@ -114,10 +107,9 @@ describe("hexpm catalog", () => {
         widgets: ["hex-package"],
       }).success,
     ).toBe(false);
-    expect(
-      HexpmWidgetsConfigSchema.safeParse(["hex-package"])
-        .success,
-    ).toBe(false);
+    expect(HexpmWidgetsConfigSchema.safeParse(["hex-package"]).success).toBe(
+      false,
+    );
     expect(
       HexpmPluginConfigSchema.safeParse({
         package: "phoenix",

@@ -8,9 +8,9 @@ import {
   HEXPM_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/hexpm.ts";
 import {
+  deriveIntegrationUnion,
   HEXPM_BITS_USED,
   hexpmPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -53,10 +53,7 @@ describe("hexpmPlugin pack registry", () => {
     expect(hexpmPlugin.id).toBe("hexpm");
     expect(hexpmPlugin.title).toBe("Hex");
     expect(hexpmPlugin.docsPath).toBe("hexpm");
-    expect(hexpmPlugin.widgets).toEqual([
-      "hex-package",
-      "hex-downloads",
-    ]);
+    expect(hexpmPlugin.widgets).toEqual(["hex-package", "hex-downloads"]);
     expect(hexpmPlugin.defaults.widgets).toEqual(["hex-package"]);
     expect([...hexpmPlugin.defaults.widgets]).toEqual([
       ...HEXPM_DEFAULT_WIDGET_IDS,
@@ -64,25 +61,23 @@ describe("hexpmPlugin pack registry", () => {
     expect(hexpmPlugin.defaults.widgets).not.toContain("hex-downloads");
     expect(hexpmPlugin.integrations).toEqual(["hexpm"]);
     expect(hexpmPlugin.integrations).toEqual(
-      deriveIntegrationUnion(
-        HEXPM_WIDGET_INTEGRATIONS,
-        hexpmPlugin.widgets,
-      ),
+      deriveIntegrationUnion(HEXPM_WIDGET_INTEGRATIONS, hexpmPlugin.widgets),
     );
   });
 
   it("starts bitsUsed with the layout bits and unions imported bits", () => {
     expect(hexpmPlugin.bitsUsed).toEqual(HEXPM_BITS_USED);
-    expect([...hexpmPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(
-      STARTER,
-    );
+    expect([...hexpmPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(STARTER);
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
         readFileSync(join(PACK_DIR, "widgets/hex-package/widget.tsx"), "utf8"),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/hex-downloads/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/hex-downloads/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Stat")).toBe(true);

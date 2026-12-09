@@ -1,6 +1,6 @@
 import {
-  gitlabProjects,
   type GitlabProject,
+  gitlabProjects,
 } from "../../../../../integrations/src/gitlab/payload.ts";
 
 export const NO_PROJECTS = "No projects";

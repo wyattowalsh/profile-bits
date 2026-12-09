@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { EMPTY_TITLE, calendarViewModel } from "./view-model.js";
+import { calendarViewModel, EMPTY_TITLE } from "./view-model.js";
 
 describe("anilist calendar view model", () => {
   it("names one empty sentence", () => {
     expect(EMPTY_TITLE.includes(" data")).toBe(true);
-    expect(EMPTY_TITLE.split(".").filter((part) => part.trim() !== "")).toHaveLength(1);
+    expect(
+      EMPTY_TITLE.split(".").filter((part) => part.trim() !== ""),
+    ).toHaveLength(1);
   });
 
   it("builds the latest month and does not mark empty days as zero", () => {

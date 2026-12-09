@@ -10,9 +10,9 @@ import {
   DISCOGS_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/discogs.ts";
 
-export { DISCOGS_WIDGET_INTEGRATIONS };
 export { renderDiscogsCollectionSvg } from "./widgets/discogs-collection/render.js";
 export { renderDiscogsProfileSvg } from "./widgets/discogs-profile/render.js";
+export { DISCOGS_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

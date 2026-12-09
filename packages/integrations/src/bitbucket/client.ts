@@ -10,11 +10,11 @@
 import {
   BITBUCKET_MAX_BYTES,
   BITBUCKET_ORIGIN,
-  BITBUCKET_USERS_PREFIX,
-  BITBUCKET_REPOS_PREFIX,
   BITBUCKET_REDIRECT,
+  BITBUCKET_REPOS_PREFIX,
   BITBUCKET_TIMEOUT_MS,
   BITBUCKET_USER_AGENT,
+  BITBUCKET_USERS_PREFIX,
 } from "../../../core/src/catalog/bitbucket.ts";
 import { RequestCache, type RestCacheParts } from "../cache.js";
 import {
@@ -22,8 +22,8 @@ import {
   bitbucketAuthorizationHeader,
   bitbucketRequiresAuthorization,
 } from "./auth.js";
-import { normalizeBitbucketUser } from "./user.js";
 import { type BitbucketDump, parseBitbucketDump } from "./payload.js";
+import { normalizeBitbucketUser } from "./user.js";
 
 export { BITBUCKET_MAX_BYTES, BITBUCKET_TIMEOUT_MS, BITBUCKET_USER_AGENT };
 
@@ -34,11 +34,7 @@ export class BitbucketClientError extends Error {
   readonly outcome = "fail_widget" as const;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    status?: number,
-    options?: { cause?: unknown },
-  ) {
+  constructor(message: string, status?: number, options?: { cause?: unknown }) {
     super(message, options);
     if (status !== undefined) {
       this.status = status;
@@ -81,9 +77,13 @@ export function assertPinnedBitbucketUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new BitbucketClientError("bitbucket invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new BitbucketClientError(
+      "bitbucket invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new BitbucketClientError("bitbucket https only — fail_widget");
@@ -228,18 +228,30 @@ export class BitbucketClient {
         throw cause;
       }
       if (isRedirectFetchError(cause)) {
-        throw new BitbucketClientError("bitbucket redirect — fail_widget", undefined, {
-          cause,
-        });
+        throw new BitbucketClientError(
+          "bitbucket redirect — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       if (isTimeoutError(cause)) {
-        throw new BitbucketClientError("bitbucket timeout — fail_widget", undefined, {
-          cause,
-        });
+        throw new BitbucketClientError(
+          "bitbucket timeout — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
-      throw new BitbucketClientError("bitbucket request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new BitbucketClientError(
+        "bitbucket request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyBitbucketHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -252,9 +264,13 @@ export class BitbucketClient {
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
-      throw new BitbucketClientError("bitbucket invalid json — fail_widget", response.status, {
-        cause,
-      });
+      throw new BitbucketClientError(
+        "bitbucket invalid json — fail_widget",
+        response.status,
+        {
+          cause,
+        },
+      );
     }
   }
 }
@@ -265,7 +281,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > BITBUCKET_MAX_BYTES) {
       await response.body?.cancel();
-      throw new BitbucketClientError("bitbucket body exceeds 1 MiB — fail_widget");
+      throw new BitbucketClientError(
+        "bitbucket body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {
@@ -285,7 +303,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > BITBUCKET_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new BitbucketClientError("bitbucket body exceeds 1 MiB — fail_widget");
+        throw new BitbucketClientError(
+          "bitbucket body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

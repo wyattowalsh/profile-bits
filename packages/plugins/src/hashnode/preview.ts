@@ -1,10 +1,10 @@
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement, type ReactElement } from "react";
-import { listViewModel } from "./widgets/hashnode-posts/view-model.js";
-import { ListWidget } from "./widgets/hashnode-posts/widget.js";
 import { statViewModel } from "./widgets/hashnode-followers/view-model.js";
 import { StatWidget } from "./widgets/hashnode-followers/widget.js";
+import { listViewModel } from "./widgets/hashnode-posts/view-model.js";
+import { ListWidget } from "./widgets/hashnode-posts/widget.js";
 
 export type HashnodePreviewTarget = {
   widget?: "hashnode-posts" | "hashnode-followers";

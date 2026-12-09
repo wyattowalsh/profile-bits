@@ -8,9 +8,9 @@ import {
   MASTODON_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/mastodon.ts";
 import {
+  deriveIntegrationUnion,
   MASTODON_BITS_USED,
   mastodonPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -78,10 +78,16 @@ describe("mastodonPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/mastodon-profile/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/mastodon-profile/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/mastodon-posts/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/mastodon-posts/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Image")).toBe(true);

@@ -8,9 +8,9 @@ import {
   LEMMY_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/lemmy.ts";
 import {
+  deriveIntegrationUnion,
   LEMMY_BITS_USED,
   lemmyPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -53,32 +53,27 @@ describe("lemmyPlugin pack registry", () => {
     expect(lemmyPlugin.id).toBe("lemmy");
     expect(lemmyPlugin.title).toBe("Lemmy");
     expect(lemmyPlugin.docsPath).toBe("lemmy");
-    expect([...lemmyPlugin.widgets]).toEqual([
-      "lemmy-profile",
-      "lemmy-posts",
-    ]);
+    expect([...lemmyPlugin.widgets]).toEqual(["lemmy-profile", "lemmy-posts"]);
     expect([...lemmyPlugin.defaults.widgets]).toEqual([
       ...LEMMY_DEFAULT_WIDGET_IDS,
     ]);
     expect(lemmyPlugin.defaults.widgets).not.toContain("lemmy-posts");
     expect(lemmyPlugin.integrations).toEqual(["lemmy"]);
     expect(lemmyPlugin.integrations).toEqual(
-      deriveIntegrationUnion(
-        LEMMY_WIDGET_INTEGRATIONS,
-        lemmyPlugin.widgets,
-      ),
+      deriveIntegrationUnion(LEMMY_WIDGET_INTEGRATIONS, lemmyPlugin.widgets),
     );
   });
 
   it("starts bitsUsed with the layout bits and unions imported bits", () => {
     expect(lemmyPlugin.bitsUsed).toEqual(LEMMY_BITS_USED);
-    expect([...lemmyPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(
-      STARTER,
-    );
+    expect([...lemmyPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(STARTER);
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/lemmy-profile/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/lemmy-profile/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
         readFileSync(join(PACK_DIR, "widgets/lemmy-posts/widget.tsx"), "utf8"),

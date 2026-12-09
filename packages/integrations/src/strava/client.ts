@@ -28,8 +28,8 @@ import {
   parseStravaAccessToken,
   parseStravaActivities,
   parseStravaAthlete,
-  stravaTotalDistance,
   type StravaDump,
+  stravaTotalDistance,
 } from "./payload.js";
 
 export { STRAVA_MAX_BYTES, STRAVA_TIMEOUT_MS, STRAVA_USER_AGENT };
@@ -96,16 +96,32 @@ export function assertPinnedStravaUrl(urlString: string): URL {
     );
   }
   if (parsed.protocol !== "https:") {
-    throw new StravaClientError("fail_widget", "strava https only — fail_widget");
+    throw new StravaClientError(
+      "fail_widget",
+      "strava https only — fail_widget",
+    );
   }
   if (parsed.username !== "" || parsed.password !== "") {
-    throw new StravaClientError("fail_widget", "strava url userinfo — fail_widget");
+    throw new StravaClientError(
+      "fail_widget",
+      "strava url userinfo — fail_widget",
+    );
   }
   if (parsed.hostname !== STRAVA_HOST || parsed.port !== "") {
-    throw new StravaClientError("fail_widget", "strava pinned host — fail_widget");
+    throw new StravaClientError(
+      "fail_widget",
+      "strava pinned host — fail_widget",
+    );
   }
-  if (!PINNED_PATHS.has(parsed.pathname) || parsed.search !== "" || parsed.hash !== "") {
-    throw new StravaClientError("fail_widget", "strava pinned path — fail_widget");
+  if (
+    !PINNED_PATHS.has(parsed.pathname) ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
+  ) {
+    throw new StravaClientError(
+      "fail_widget",
+      "strava pinned path — fail_widget",
+    );
   }
   assertNotRestLanguages(parsed.href);
   return parsed;
@@ -131,7 +147,9 @@ export function getSharedStravaClient(
   return created;
 }
 
-export function createStravaClient(context: StravaRunContext = {}): StravaClient {
+export function createStravaClient(
+  context: StravaRunContext = {},
+): StravaClient {
   return new StravaClient(context);
 }
 
@@ -173,7 +191,11 @@ export class StravaClient {
   }
 
   private secrets(): readonly string[] {
-    const values = [this.refreshToken, this.clientSecret, this.accessToken ?? ""];
+    const values = [
+      this.refreshToken,
+      this.clientSecret,
+      this.accessToken ?? "",
+    ];
     return values.filter((value) => value !== "");
   }
 
@@ -189,7 +211,11 @@ export class StravaClient {
 
   private async loadDump(): Promise<StravaDump> {
     const accessToken = await this.refreshAccessToken();
-    const athleteRaw = await this.requestJson("GET", STRAVA_ATHLETE_URL, accessToken);
+    const athleteRaw = await this.requestJson(
+      "GET",
+      STRAVA_ATHLETE_URL,
+      accessToken,
+    );
     const athlete = parseStravaAthlete(athleteRaw);
     if (athlete == null) {
       throw new StravaClientError(
@@ -249,7 +275,9 @@ export class StravaClient {
     }
     if (classifyStravaHttp(response.status) !== "render") {
       await response.body?.cancel();
-      const outcome = isFailWidgetStatus(response.status) ? "fail_widget" : "fail_job";
+      const outcome = isFailWidgetStatus(response.status)
+        ? "fail_widget"
+        : "fail_job";
       throw new StravaClientError(
         outcome,
         `strava token HTTP ${response.status} — ${outcome}`,
@@ -290,10 +318,12 @@ export class StravaClient {
     if (hit !== undefined) {
       return hit as Promise<unknown>;
     }
-    const pending = this.readJson(method, url, accessToken).catch((error: unknown) => {
-      this.cache.delete(cacheKey);
-      throw error;
-    });
+    const pending = this.readJson(method, url, accessToken).catch(
+      (error: unknown) => {
+        this.cache.delete(cacheKey);
+        throw error;
+      },
+    );
     this.cache.set(cacheKey, pending);
     return pending;
   }

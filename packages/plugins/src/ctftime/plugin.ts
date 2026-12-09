@@ -9,9 +9,9 @@ import {
   CTFTIME_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/ctftime.ts";
 
-export { CTFTIME_WIDGET_INTEGRATIONS };
-export { renderUserSvg } from "./widgets/ctftime-user/render.js";
 export { renderEventsSvg } from "./widgets/ctftime-events/render.js";
+export { renderUserSvg } from "./widgets/ctftime-user/render.js";
+export { CTFTIME_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

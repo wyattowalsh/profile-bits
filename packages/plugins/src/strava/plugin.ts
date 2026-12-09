@@ -9,9 +9,9 @@ import {
   STRAVA_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/strava.ts";
 
-export { STRAVA_WIDGET_INTEGRATIONS };
 export { renderActivitiesSvg } from "./widgets/strava-activities/render.js";
 export { renderTotalsSvg } from "./widgets/strava-totals/render.js";
+export { STRAVA_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

@@ -8,9 +8,9 @@ import {
   RUBYGEMS_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/rubygems.ts";
 import {
+  deriveIntegrationUnion,
   RUBYGEMS_BITS_USED,
   rubygemsPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -82,7 +82,10 @@ describe("rubygemsPlugin pack registry", () => {
         readFileSync(join(PACK_DIR, "widgets/rubygems-gem/widget.tsx"), "utf8"),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/rubygems-downloads/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/rubygems-downloads/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Stat")).toBe(true);

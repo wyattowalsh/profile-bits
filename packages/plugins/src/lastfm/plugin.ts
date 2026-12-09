@@ -9,9 +9,9 @@ import {
   LASTFM_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/lastfm.ts";
 
-export { LASTFM_WIDGET_INTEGRATIONS };
-export { renderScrobblesSvg } from "./widgets/lastfm-scrobbles/render.js";
 export { renderArtistsSvg } from "./widgets/lastfm-artists/render.js";
+export { renderScrobblesSvg } from "./widgets/lastfm-scrobbles/render.js";
+export { LASTFM_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

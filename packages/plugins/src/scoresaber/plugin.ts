@@ -10,9 +10,9 @@ import {
   SCORESABER_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/scoresaber.ts";
 
-export { SCORESABER_WIDGET_INTEGRATIONS };
 export { renderScoresaberPlayerSvg } from "./widgets/scoresaber-player/render.js";
 export { renderScoresaberScoresSvg } from "./widgets/scoresaber-scores/render.js";
+export { SCORESABER_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

@@ -14,10 +14,10 @@ import {
   CRAN_PLUGIN_ID,
   CRAN_REDIRECT,
   CRAN_TIMEOUT_MS,
+  CRAN_TOTAL_PREFIX,
   CRAN_USER_AGENT,
   CRAN_WIDGET_IDS,
   CRAN_WIDGET_INTEGRATIONS,
-  CRAN_TOTAL_PREFIX,
   CranPluginConfigSchema,
   CranWidgetsConfigSchema,
 } from "./cran.js";
@@ -30,19 +30,12 @@ describe("cran catalog", () => {
     expect(CRAN_AUTH).toBe("none");
     expect(CRAN_INTEGRATION_ID).toBe("cran");
     expect(CRAN_IDENTITY_KEY).toBe("package");
-    expect(CRAN_WIDGET_IDS).toEqual([
-      "cran-package",
-      "cran-downloads",
-    ]);
+    expect(CRAN_WIDGET_IDS).toEqual(["cran-package", "cran-downloads"]);
     expect(CRAN_WIDGET_IDS).toHaveLength(2);
     expect(CRAN_DEFAULT_WIDGET_IDS).toEqual(["cran-package"]);
     expect(CRAN_DEFAULT_WIDGET_IDS).not.toContain("cran-downloads");
-    expect(CRAN_WIDGET_INTEGRATIONS["cran-package"]).toEqual([
-      "cran",
-    ]);
-    expect(CRAN_WIDGET_INTEGRATIONS["cran-downloads"]).toEqual([
-      "cran",
-    ]);
+    expect(CRAN_WIDGET_INTEGRATIONS["cran-package"]).toEqual(["cran"]);
+    expect(CRAN_WIDGET_INTEGRATIONS["cran-downloads"]).toEqual(["cran"]);
     expect(CRAN_MISSING_TOKEN_OUTCOME).toBe("render");
     expect(CRAN_MISSING_TOKEN_OUTCOME).not.toBe("fail_job");
     expect(CRAN_ORIGIN).toBe("https://cranlogs.r-pkg.org");
@@ -84,12 +77,12 @@ describe("cran catalog", () => {
       "widgets",
     ]);
     expect(CranPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      CranPluginConfigSchema.safeParse({ package: "" }).success,
-    ).toBe(false);
-    expect(
-      CranPluginConfigSchema.safeParse({ package: "   " }).success,
-    ).toBe(false);
+    expect(CranPluginConfigSchema.safeParse({ package: "" }).success).toBe(
+      false,
+    );
+    expect(CranPluginConfigSchema.safeParse({ package: "   " }).success).toBe(
+      false,
+    );
     expect(
       CranPluginConfigSchema.safeParse({
         package: "ggplot2",
@@ -114,10 +107,9 @@ describe("cran catalog", () => {
         widgets: ["cran-package"],
       }).success,
     ).toBe(false);
-    expect(
-      CranWidgetsConfigSchema.safeParse(["cran-package"])
-        .success,
-    ).toBe(false);
+    expect(CranWidgetsConfigSchema.safeParse(["cran-package"]).success).toBe(
+      false,
+    );
     expect(
       CranPluginConfigSchema.safeParse({
         package: "ggplot2",

@@ -5,7 +5,7 @@ import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderAnswersSvg } from "./render.js";
-import { NO_ANSWERS, answersViewModel } from "./view-model.js";
+import { answersViewModel, NO_ANSWERS } from "./view-model.js";
 import { AnswersWidget } from "./widget.js";
 
 const WIDGET_SOURCE = readFileSync(
@@ -30,7 +30,10 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { user: { userId: 1, displayName: "Jeff", reputation: 0 }, answers: [{ title: "How", score: 0 }] };
+const PAYLOAD = {
+  user: { userId: 1, displayName: "Jeff", reputation: 0 },
+  answers: [{ title: "How", score: 0 }],
+};
 
 describe("stack-answers render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {

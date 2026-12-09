@@ -10,10 +10,9 @@ import {
   OPENDOTA_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/opendota.ts";
 
-export { OPENDOTA_WIDGET_INTEGRATIONS };
-
 export { renderOpendotaHeroesSvg } from "./widgets/opendota-heroes/render.js";
 export { renderOpendotaPlayerSvg } from "./widgets/opendota-player/render.js";
+export { OPENDOTA_WIDGET_INTEGRATIONS };
 
 export function deriveIntegrationUnion(
   widgetIntegrations: Readonly<Record<string, readonly string[]>>,

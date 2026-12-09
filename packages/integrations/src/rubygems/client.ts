@@ -7,9 +7,9 @@
  */
 
 import {
+  RUBYGEMS_GEMS_PREFIX,
   RUBYGEMS_MAX_BYTES,
   RUBYGEMS_ORIGIN,
-  RUBYGEMS_GEMS_PREFIX,
   RUBYGEMS_REDIRECT,
   RUBYGEMS_TIMEOUT_MS,
   RUBYGEMS_USER_AGENT,
@@ -21,7 +21,7 @@ import {
   rubygemsRequiresAuthorization,
 } from "./auth.js";
 import { normalizeRubygemsPackage } from "./package.js";
-import { type RubygemsDump, parseRubygemsDump } from "./payload.js";
+import { parseRubygemsDump, type RubygemsDump } from "./payload.js";
 
 export { RUBYGEMS_MAX_BYTES, RUBYGEMS_TIMEOUT_MS, RUBYGEMS_USER_AGENT };
 
@@ -32,11 +32,7 @@ export class RubygemsClientError extends Error {
   readonly outcome = "fail_widget" as const;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    status?: number,
-    options?: { cause?: unknown },
-  ) {
+  constructor(message: string, status?: number, options?: { cause?: unknown }) {
     super(message, options);
     if (status !== undefined) {
       this.status = status;
@@ -70,9 +66,13 @@ export function assertPinnedRubygemsUrl(urlString: string): URL {
   try {
     parsed = new URL(urlString);
   } catch (cause: unknown) {
-    throw new RubygemsClientError("rubygems invalid url — fail_widget", undefined, {
-      cause,
-    });
+    throw new RubygemsClientError(
+      "rubygems invalid url — fail_widget",
+      undefined,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== "https:") {
     throw new RubygemsClientError("rubygems https only — fail_widget");
@@ -86,16 +86,17 @@ export function assertPinnedRubygemsUrl(urlString: string): URL {
   if (parsed.hash !== "") {
     throw new RubygemsClientError("rubygems pinned url — fail_widget");
   }
-  if (parsed.search !== "" || !/^\/api\/v1\/gems\/[^/]+\.json$/.test(parsed.pathname)) {
+  if (
+    parsed.search !== "" ||
+    !/^\/api\/v1\/gems\/[^/]+\.json$/.test(parsed.pathname)
+  ) {
     throw new RubygemsClientError("rubygems pinned path — fail_widget");
   }
   return parsed;
 }
 
 /** Non-2xx fails the widget, including 401, 403, 404, and 429. */
-export function classifyRubygemsHttp(
-  status: number,
-): "render" | "fail_widget" {
+export function classifyRubygemsHttp(status: number): "render" | "fail_widget" {
   if (status >= 200 && status < 300) {
     return "render";
   }
@@ -211,18 +212,30 @@ export class RubygemsClient {
         throw cause;
       }
       if (isRedirectFetchError(cause)) {
-        throw new RubygemsClientError("rubygems redirect — fail_widget", undefined, {
-          cause,
-        });
+        throw new RubygemsClientError(
+          "rubygems redirect — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
       if (isTimeoutError(cause)) {
-        throw new RubygemsClientError("rubygems timeout — fail_widget", undefined, {
-          cause,
-        });
+        throw new RubygemsClientError(
+          "rubygems timeout — fail_widget",
+          undefined,
+          {
+            cause,
+          },
+        );
       }
-      throw new RubygemsClientError("rubygems request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new RubygemsClientError(
+        "rubygems request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyRubygemsHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -235,9 +248,13 @@ export class RubygemsClient {
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
-      throw new RubygemsClientError("rubygems invalid json — fail_widget", response.status, {
-        cause,
-      });
+      throw new RubygemsClientError(
+        "rubygems invalid json — fail_widget",
+        response.status,
+        {
+          cause,
+        },
+      );
     }
   }
 }
@@ -248,7 +265,9 @@ async function readCappedBody(response: Response): Promise<string> {
     const length = Number(declared);
     if (Number.isFinite(length) && length > RUBYGEMS_MAX_BYTES) {
       await response.body?.cancel();
-      throw new RubygemsClientError("rubygems body exceeds 1 MiB — fail_widget");
+      throw new RubygemsClientError(
+        "rubygems body exceeds 1 MiB — fail_widget",
+      );
     }
   }
   if (response.body == null) {
@@ -268,7 +287,9 @@ async function readCappedBody(response: Response): Promise<string> {
       if (total > RUBYGEMS_MAX_BYTES) {
         cancelled = true;
         await reader.cancel();
-        throw new RubygemsClientError("rubygems body exceeds 1 MiB — fail_widget");
+        throw new RubygemsClientError(
+          "rubygems body exceeds 1 MiB — fail_widget",
+        );
       }
       chunks.push(next.value);
     }

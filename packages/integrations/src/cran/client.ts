@@ -9,9 +9,9 @@
 import {
   CRAN_MAX_BYTES,
   CRAN_ORIGIN,
-  CRAN_TOTAL_PREFIX,
   CRAN_REDIRECT,
   CRAN_TIMEOUT_MS,
+  CRAN_TOTAL_PREFIX,
   CRAN_USER_AGENT,
 } from "../../../core/src/catalog/cran.ts";
 import { RequestCache, type RestCacheParts } from "../cache.js";
@@ -32,11 +32,7 @@ export class CranClientError extends Error {
   readonly outcome = "fail_widget" as const;
   readonly status?: number;
 
-  constructor(
-    message: string,
-    status?: number,
-    options?: { cause?: unknown },
-  ) {
+  constructor(message: string, status?: number, options?: { cause?: unknown }) {
     super(message, options);
     if (status !== undefined) {
       this.status = status;
@@ -86,16 +82,17 @@ export function assertPinnedCranUrl(urlString: string): URL {
   if (parsed.hash !== "") {
     throw new CranClientError("cran pinned url — fail_widget");
   }
-  if (parsed.search !== "" || !/^\/downloads\/total\/last-month\/[^/]+$/.test(parsed.pathname)) {
+  if (
+    parsed.search !== "" ||
+    !/^\/downloads\/total\/last-month\/[^/]+$/.test(parsed.pathname)
+  ) {
     throw new CranClientError("cran pinned path — fail_widget");
   }
   return parsed;
 }
 
 /** Non-2xx fails the widget, including 401, 403, 404, and 429. */
-export function classifyCranHttp(
-  status: number,
-): "render" | "fail_widget" {
+export function classifyCranHttp(status: number): "render" | "fail_widget" {
   if (status >= 200 && status < 300) {
     return "render";
   }
@@ -115,9 +112,7 @@ export function getSharedCranClient(
   return created;
 }
 
-export function createCranClient(
-  context: CranRunContext = {},
-): CranClient {
+export function createCranClient(context: CranRunContext = {}): CranClient {
   return new CranClient(context);
 }
 
@@ -220,9 +215,13 @@ export class CranClient {
           cause,
         });
       }
-      throw new CranClientError("cran request failed — fail_widget", undefined, {
-        cause,
-      });
+      throw new CranClientError(
+        "cran request failed — fail_widget",
+        undefined,
+        {
+          cause,
+        },
+      );
     }
     if (classifyCranHttp(response.status) !== "render") {
       await response.body?.cancel();
@@ -235,9 +234,13 @@ export class CranClient {
     try {
       return JSON.parse(body) as unknown;
     } catch (cause: unknown) {
-      throw new CranClientError("cran invalid json — fail_widget", response.status, {
-        cause,
-      });
+      throw new CranClientError(
+        "cran invalid json — fail_widget",
+        response.status,
+        {
+          cause,
+        },
+      );
     }
   }
 }

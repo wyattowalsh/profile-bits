@@ -61,5 +61,5 @@ export const hashnodePlugin = {
   bitsUsed: HASHNODE_BITS_USED,
 } as const;
 
-export { renderListSvg as renderPostsSvg } from "./widgets/hashnode-posts/render.js";
 export { renderStatSvg as renderFollowersSvg } from "./widgets/hashnode-followers/render.js";
+export { renderListSvg as renderPostsSvg } from "./widgets/hashnode-posts/render.js";

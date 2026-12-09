@@ -8,9 +8,9 @@ import {
   MODRINTH_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/modrinth.ts";
 import {
+  deriveIntegrationUnion,
   MODRINTH_BITS_USED,
   modrinthPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -79,10 +79,16 @@ describe("modrinthPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/modrinth-project/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/modrinth-project/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/modrinth-versions/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/modrinth-versions/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Stat")).toBe(true);

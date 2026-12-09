@@ -62,4 +62,4 @@ export const dockerhubPlugin = {
 } as const;
 
 export { renderSparkSvg as renderPullsSvg } from "./widgets/docker-pulls/render.js";
-export { renderRepoSvg as renderRepoSvg } from "./widgets/docker-repo/render.js";
+export { renderRepoSvg } from "./widgets/docker-repo/render.js";

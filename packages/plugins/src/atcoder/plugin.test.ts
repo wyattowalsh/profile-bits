@@ -9,8 +9,8 @@ import {
 } from "../../../core/src/catalog/atcoder.ts";
 import {
   ATCODER_BITS_USED,
-  deriveIntegrationUnion,
   atcoderPlugin,
+  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -73,10 +73,16 @@ describe("atcoderPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/atcoder-rating/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/atcoder-rating/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/atcoder-history/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/atcoder-history/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Rank")).toBe(true);

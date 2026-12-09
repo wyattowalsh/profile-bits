@@ -8,9 +8,9 @@ import {
   LISTENBRAINZ_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/listenbrainz.ts";
 import {
+  deriveIntegrationUnion,
   LISTENBRAINZ_BITS_USED,
   listenbrainzPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));

@@ -12,13 +12,13 @@ import {
   cranRequiresAuthorization,
 } from "./auth.js";
 import {
-  cranPackageUrl,
   assertPinnedCranUrl,
+  CRAN_USER_AGENT,
   CranClient,
   classifyCranHttp,
+  cranPackageUrl,
   createCranClient,
   getSharedCranClient,
-  CRAN_USER_AGENT,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -28,20 +28,18 @@ const CLIENT_SOURCE = readFileSync(
 
 const RAW = [
   {
-    "downloads": 12,
-    "start": "2026-10-01",
-    "end": "2026-11-01",
-    "package": "ggplot2",
-    "extra": true
-  }
+    downloads: 12,
+    start: "2026-10-01",
+    end: "2026-11-01",
+    package: "ggplot2",
+    extra: true,
+  },
 ];
 
 const EXPECTED = {
-  "package": "ggplot2",
-  "downloads": 12,
-  "series": [
-    12
-  ]
+  package: "ggplot2",
+  downloads: 12,
+  series: [12],
 };
 
 function jsonResponse(
@@ -121,11 +119,12 @@ describe("cran client (mocked HTTP)", () => {
     }
     expect(dump).toEqual(EXPECTED);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([
-      cranPackageUrl("ggplot2"),
-
-    ].filter((url) => url !== undefined));
-    expect(urls[0]).toBe("https://cranlogs.r-pkg.org/downloads/total/last-month/ggplot2");
+    expect(urls).toEqual(
+      [cranPackageUrl("ggplot2")].filter((url) => url !== undefined),
+    );
+    expect(urls[0]).toBe(
+      "https://cranlogs.r-pkg.org/downloads/total/last-month/ggplot2",
+    );
 
     for (const call of fetchMock.mock.calls) {
       const init = call[1] as RequestInit;
@@ -194,18 +193,30 @@ describe("cran client (mocked HTTP)", () => {
   });
 
   it("pins https, the host, and the path", () => {
-    expect(() => assertPinnedCranUrl("https://cranlogs.r-pkg.org/downloads/total/last-month/ggplot2")).not.toThrow();
     expect(() =>
-      assertPinnedCranUrl("http://cranlogs.r-pkg.org/downloads/total/last-month/ggplot2"),
+      assertPinnedCranUrl(
+        "https://cranlogs.r-pkg.org/downloads/total/last-month/ggplot2",
+      ),
+    ).not.toThrow();
+    expect(() =>
+      assertPinnedCranUrl(
+        "http://cranlogs.r-pkg.org/downloads/total/last-month/ggplot2",
+      ),
     ).toThrow(/https only/);
     expect(() =>
-      assertPinnedCranUrl("https://evil.example/downloads/total/last-month/ggplot2"),
+      assertPinnedCranUrl(
+        "https://evil.example/downloads/total/last-month/ggplot2",
+      ),
     ).toThrow(/pinned host/);
     expect(() =>
-      assertPinnedCranUrl("https://user:pass@cranlogs.r-pkg.org/downloads/total/last-month/ggplot2"),
+      assertPinnedCranUrl(
+        "https://user:pass@cranlogs.r-pkg.org/downloads/total/last-month/ggplot2",
+      ),
     ).toThrow(/userinfo/);
     expect(() =>
-      assertPinnedCranUrl("https://cranlogs.r-pkg.org/downloads/total/last-month/ggplot2#x"),
+      assertPinnedCranUrl(
+        "https://cranlogs.r-pkg.org/downloads/total/last-month/ggplot2#x",
+      ),
     ).toThrow(/pinned url/);
     expect(() =>
       assertPinnedCranUrl("https://cranlogs.r-pkg.org/nope"),
@@ -215,8 +226,6 @@ describe("cran client (mocked HTTP)", () => {
   it("fails the widget on invalid json", async () => {
     const fetchMock = vi.fn(async () => jsonResponse("not-json"));
     const client = new CranClient({ fetch: fetchMock });
-    await expect(client.fetchDump("ggplot2")).rejects.toThrow(
-      /invalid json/,
-    );
+    await expect(client.fetchDump("ggplot2")).rejects.toThrow(/invalid json/);
   });
 });

@@ -12,12 +12,12 @@ import {
   NUGET_MISSING_TOKEN_OUTCOME,
   NUGET_ORIGIN,
   NUGET_PLUGIN_ID,
+  NUGET_QUERY_PATH,
   NUGET_REDIRECT,
   NUGET_TIMEOUT_MS,
   NUGET_USER_AGENT,
   NUGET_WIDGET_IDS,
   NUGET_WIDGET_INTEGRATIONS,
-  NUGET_QUERY_PATH,
   NugetPluginConfigSchema,
   NugetWidgetsConfigSchema,
 } from "./nuget.js";
@@ -30,19 +30,12 @@ describe("nuget catalog", () => {
     expect(NUGET_AUTH).toBe("none");
     expect(NUGET_INTEGRATION_ID).toBe("nuget");
     expect(NUGET_IDENTITY_KEY).toBe("package");
-    expect(NUGET_WIDGET_IDS).toEqual([
-      "nuget-package",
-      "nuget-downloads",
-    ]);
+    expect(NUGET_WIDGET_IDS).toEqual(["nuget-package", "nuget-downloads"]);
     expect(NUGET_WIDGET_IDS).toHaveLength(2);
     expect(NUGET_DEFAULT_WIDGET_IDS).toEqual(["nuget-package"]);
     expect(NUGET_DEFAULT_WIDGET_IDS).not.toContain("nuget-downloads");
-    expect(NUGET_WIDGET_INTEGRATIONS["nuget-package"]).toEqual([
-      "nuget",
-    ]);
-    expect(NUGET_WIDGET_INTEGRATIONS["nuget-downloads"]).toEqual([
-      "nuget",
-    ]);
+    expect(NUGET_WIDGET_INTEGRATIONS["nuget-package"]).toEqual(["nuget"]);
+    expect(NUGET_WIDGET_INTEGRATIONS["nuget-downloads"]).toEqual(["nuget"]);
     expect(NUGET_MISSING_TOKEN_OUTCOME).toBe("render");
     expect(NUGET_MISSING_TOKEN_OUTCOME).not.toBe("fail_job");
     expect(NUGET_ORIGIN).toBe("https://azuresearch-usnc.nuget.org");
@@ -84,12 +77,12 @@ describe("nuget catalog", () => {
       "widgets",
     ]);
     expect(NugetPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      NugetPluginConfigSchema.safeParse({ package: "" }).success,
-    ).toBe(false);
-    expect(
-      NugetPluginConfigSchema.safeParse({ package: "   " }).success,
-    ).toBe(false);
+    expect(NugetPluginConfigSchema.safeParse({ package: "" }).success).toBe(
+      false,
+    );
+    expect(NugetPluginConfigSchema.safeParse({ package: "   " }).success).toBe(
+      false,
+    );
     expect(
       NugetPluginConfigSchema.safeParse({
         package: "Newtonsoft.Json",
@@ -114,10 +107,9 @@ describe("nuget catalog", () => {
         widgets: ["nuget-package"],
       }).success,
     ).toBe(false);
-    expect(
-      NugetWidgetsConfigSchema.safeParse(["nuget-package"])
-        .success,
-    ).toBe(false);
+    expect(NugetWidgetsConfigSchema.safeParse(["nuget-package"]).success).toBe(
+      false,
+    );
     expect(
       NugetPluginConfigSchema.safeParse({
         package: "Newtonsoft.Json",

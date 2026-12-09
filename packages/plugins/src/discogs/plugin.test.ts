@@ -5,8 +5,8 @@ import { BIT_EXPORTS } from "@profile-bits/bits";
 import { describe, expect, it } from "vitest";
 import { DISCOGS_WIDGET_INTEGRATIONS } from "../../../core/src/catalog/discogs.ts";
 import {
-  deriveIntegrationUnion,
   DISCOGS_BITS_USED,
+  deriveIntegrationUnion,
   discogsPlugin,
 } from "./plugin.js";
 
@@ -62,13 +62,18 @@ describe("discogsPlugin pack registry", () => {
     expect(discogsPlugin.defaults.widgets).toEqual(["discogs-profile"]);
     expect(discogsPlugin.defaults.widgets).not.toContain("discogs-collection");
     expect(discogsPlugin.integrations).toEqual(
-      deriveIntegrationUnion(DISCOGS_WIDGET_INTEGRATIONS, discogsPlugin.widgets),
+      deriveIntegrationUnion(
+        DISCOGS_WIDGET_INTEGRATIONS,
+        discogsPlugin.widgets,
+      ),
     );
   });
 
   it("starts bitsUsed with the layout bits and unions imported bits", () => {
     expect(discogsPlugin.bitsUsed).toEqual(DISCOGS_BITS_USED);
-    expect([...discogsPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(STARTER);
+    expect([...discogsPlugin.bitsUsed].slice(0, STARTER.length)).toEqual(
+      STARTER,
+    );
     const source = sourceOf(PACK_DIR);
     const imported = new Set(bitImports(source));
     expect(imported.has("Image")).toBe(true);

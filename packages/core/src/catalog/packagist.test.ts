@@ -11,13 +11,13 @@ import {
   PACKAGIST_MAX_BYTES,
   PACKAGIST_MISSING_TOKEN_OUTCOME,
   PACKAGIST_ORIGIN,
+  PACKAGIST_PACKAGE_PREFIX,
   PACKAGIST_PLUGIN_ID,
   PACKAGIST_REDIRECT,
   PACKAGIST_TIMEOUT_MS,
   PACKAGIST_USER_AGENT,
   PACKAGIST_WIDGET_IDS,
   PACKAGIST_WIDGET_INTEGRATIONS,
-  PACKAGIST_PACKAGE_PREFIX,
   PackagistPluginConfigSchema,
   PackagistWidgetsConfigSchema,
 } from "./packagist.js";
@@ -84,9 +84,9 @@ describe("packagist catalog", () => {
       "widgets",
     ]);
     expect(PackagistPluginConfigSchema.safeParse({}).success).toBe(false);
-    expect(
-      PackagistPluginConfigSchema.safeParse({ package: "" }).success,
-    ).toBe(false);
+    expect(PackagistPluginConfigSchema.safeParse({ package: "" }).success).toBe(
+      false,
+    );
     expect(
       PackagistPluginConfigSchema.safeParse({ package: "   " }).success,
     ).toBe(false);
@@ -115,8 +115,7 @@ describe("packagist catalog", () => {
       }).success,
     ).toBe(false);
     expect(
-      PackagistWidgetsConfigSchema.safeParse(["packagist-package"])
-        .success,
+      PackagistWidgetsConfigSchema.safeParse(["packagist-package"]).success,
     ).toBe(false);
     expect(
       PackagistPluginConfigSchema.safeParse({
@@ -133,7 +132,10 @@ describe("packagist catalog", () => {
   });
 
   it("does not import types.ts and does not use a widget id array", () => {
-    const catalogSource = readFileSync(join(catalogDir, "packagist.ts"), "utf8");
+    const catalogSource = readFileSync(
+      join(catalogDir, "packagist.ts"),
+      "utf8",
+    );
     expect(catalogSource).not.toMatch(/from ["']\.\.\/types(?:\.ts)?["']/);
     expect(catalogSource).not.toMatch(/@profile-bits\/core/);
     expect(catalogSource).not.toMatch(/widgets:\s*z\.array/);

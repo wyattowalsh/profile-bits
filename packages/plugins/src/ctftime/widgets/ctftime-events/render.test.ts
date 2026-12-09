@@ -5,7 +5,7 @@ import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderEventsSvg } from "./render.js";
-import { NO_EVENTS, eventsViewModel } from "./view-model.js";
+import { eventsViewModel, NO_EVENTS } from "./view-model.js";
 import { EventsWidget } from "./widget.js";
 
 const WIDGET_SOURCE = readFileSync(
@@ -30,7 +30,10 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { user: { id: 1, nickname: "team", rating: 0 }, events: [{ label: "Finals", time: "2026" }] };
+const PAYLOAD = {
+  user: { id: 1, nickname: "team", rating: 0 },
+  events: [{ label: "Finals", time: "2026" }],
+};
 
 describe("ctftime-events render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -40,7 +43,9 @@ describe("ctftime-events render", () => {
     const node = (await fromJsx(
       createElement(EventsWidget, eventsViewModel(PAYLOAD)),
     )) as TakumiNode;
-    expect(collectTexts(node)).toEqual(expect.arrayContaining(["Finals", "2026"]));
+    expect(collectTexts(node)).toEqual(
+      expect.arrayContaining(["Finals", "2026"]),
+    );
     const svg = await renderEventsSvg({ payload: PAYLOAD, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);

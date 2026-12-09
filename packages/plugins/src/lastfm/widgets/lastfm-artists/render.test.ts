@@ -5,7 +5,7 @@ import { fromJsx } from "@profile-bits/renderer";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderArtistsSvg } from "./render.js";
-import { NO_ARTISTS, artistsViewModel } from "./view-model.js";
+import { artistsViewModel, NO_ARTISTS } from "./view-model.js";
 import { ArtistsWidget } from "./widget.js";
 
 const WIDGET_SOURCE = readFileSync(
@@ -30,7 +30,11 @@ function collectTexts(node: TakumiNode): string[] {
   return texts;
 }
 
-const PAYLOAD = { user: "rj", scrobbleValues: [0, 2], artists: [{ name: "Radiohead", playcount: 0 }] };
+const PAYLOAD = {
+  user: "rj",
+  scrobbleValues: [0, 2],
+  artists: [{ name: "Radiohead", playcount: 0 }],
+};
 
 describe("lastfm-artists render", () => {
   it("renders a 480x160 card from an inline dump without fetching", async () => {
@@ -40,7 +44,9 @@ describe("lastfm-artists render", () => {
     const node = (await fromJsx(
       createElement(ArtistsWidget, artistsViewModel(PAYLOAD)),
     )) as TakumiNode;
-    expect(collectTexts(node)).toEqual(expect.arrayContaining(["Radiohead", "0"]));
+    expect(collectTexts(node)).toEqual(
+      expect.arrayContaining(["Radiohead", "0"]),
+    );
     const svg = await renderArtistsSvg({ payload: PAYLOAD, theme: "dark" });
     expect(svg).toMatch(/<svg\b[^>]*\bwidth="480"/);
     expect(svg).toMatch(/<svg\b[^>]*\bheight="160"/);

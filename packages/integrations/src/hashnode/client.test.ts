@@ -9,8 +9,8 @@ import {
   classifyHashnodeHttp,
   HASHNODE_MAX_BYTES,
   HASHNODE_QUERY,
-  hashnodeCacheKey,
   HashnodeClient,
+  hashnodeCacheKey,
 } from "./client.js";
 
 const SOURCE = readFileSync(
@@ -28,7 +28,11 @@ const DATA = {
   },
 };
 
-function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
   const payload = typeof body === "string" ? body : JSON.stringify(body);
   return new Response(payload, {
     status,
@@ -56,16 +60,22 @@ describe("hashnode client (mocked HTTP)", () => {
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(init.method).toBe("POST");
     expect(init.redirect).toBe("error");
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://gql.hashnode.com");
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      "https://gql.hashnode.com",
+    );
     const body = JSON.parse(String(init.body)) as {
       query: string;
       variables: { username: string };
     };
     expect(body.variables).toEqual({ username: "ada" });
-    expect(JSON.parse(JSON.stringify({ query: body.query, variables: body.variables }))).toEqual(
-      JSON.parse(key),
-    );
-    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(
+      JSON.parse(
+        JSON.stringify({ query: body.query, variables: body.variables }),
+      ),
+    ).toEqual(JSON.parse(key));
+    expect(
+      (init.headers as Record<string, string>).Authorization,
+    ).toBeUndefined();
     expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("secret");
     await client.fetchDump("ada");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -73,7 +83,9 @@ describe("hashnode client (mocked HTTP)", () => {
 
   it("fails an empty user before fetch and maps 403 to fail_widget", async () => {
     const fetchMock = vi.fn();
-    await expect(new HashnodeClient({ fetch: fetchMock }).fetchDump(" ")).rejects.toMatchObject({
+    await expect(
+      new HashnodeClient({ fetch: fetchMock }).fetchDump(" "),
+    ).rejects.toMatchObject({
       outcome: "fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -94,8 +106,12 @@ describe("hashnode client (mocked HTTP)", () => {
   });
 
   it("pins the host, refuses a redirect, and caps the body", async () => {
-    expect(() => assertHashnodeUrl("http://gql.hashnode.com")).toThrow(/pinned/);
-    expect(() => assertHashnodeUrl("https://evil.example")).toThrow(/pinned host/);
+    expect(() => assertHashnodeUrl("http://gql.hashnode.com")).toThrow(
+      /pinned/,
+    );
+    expect(() => assertHashnodeUrl("https://evil.example")).toThrow(
+      /pinned host/,
+    );
     await expect(
       new HashnodeClient({
         fetch: vi.fn(async () => {
@@ -106,7 +122,9 @@ describe("hashnode client (mocked HTTP)", () => {
     await expect(
       new HashnodeClient({
         fetch: vi.fn(async () =>
-          jsonResponse({}, 200, { "content-length": String(HASHNODE_MAX_BYTES + 1) }),
+          jsonResponse({}, 200, {
+            "content-length": String(HASHNODE_MAX_BYTES + 1),
+          }),
         ),
       }).fetchDump("ada"),
     ).rejects.toThrow(/1 MiB/);

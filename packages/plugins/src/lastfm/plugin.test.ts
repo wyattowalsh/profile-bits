@@ -8,8 +8,8 @@ import {
   LASTFM_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/lastfm.ts";
 import {
-  LASTFM_BITS_USED,
   deriveIntegrationUnion,
+  LASTFM_BITS_USED,
   lastfmPlugin,
 } from "./plugin.js";
 
@@ -58,10 +58,7 @@ describe("lastfmPlugin pack registry", () => {
     expect(lastfmPlugin.defaults.widgets).not.toContain("lastfm-artists");
     expect(lastfmPlugin.integrations).toEqual(["lastfm"]);
     expect(lastfmPlugin.integrations).toEqual(
-      deriveIntegrationUnion(
-        LASTFM_WIDGET_INTEGRATIONS,
-        lastfmPlugin.widgets,
-      ),
+      deriveIntegrationUnion(LASTFM_WIDGET_INTEGRATIONS, lastfmPlugin.widgets),
     );
   });
 
@@ -73,10 +70,16 @@ describe("lastfmPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/lastfm-scrobbles/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/lastfm-scrobbles/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/lastfm-artists/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/lastfm-artists/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Sparkline")).toBe(true);

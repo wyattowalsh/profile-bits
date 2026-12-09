@@ -8,9 +8,9 @@ import {
   PACKAGIST_WIDGET_INTEGRATIONS,
 } from "../../../core/src/catalog/packagist.ts";
 import {
+  deriveIntegrationUnion,
   PACKAGIST_BITS_USED,
   packagistPlugin,
-  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -61,7 +61,9 @@ describe("packagistPlugin pack registry", () => {
     expect([...packagistPlugin.defaults.widgets]).toEqual([
       ...PACKAGIST_DEFAULT_WIDGET_IDS,
     ]);
-    expect(packagistPlugin.defaults.widgets).not.toContain("packagist-downloads");
+    expect(packagistPlugin.defaults.widgets).not.toContain(
+      "packagist-downloads",
+    );
     expect(packagistPlugin.integrations).toEqual(["packagist"]);
     expect(packagistPlugin.integrations).toEqual(
       deriveIntegrationUnion(
@@ -79,10 +81,16 @@ describe("packagistPlugin pack registry", () => {
     const source = sourceOf(PACK_DIR);
     const imported = new Set([
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/packagist-package/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/packagist-package/widget.tsx"),
+          "utf8",
+        ),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/packagist-downloads/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/packagist-downloads/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Stat")).toBe(true);

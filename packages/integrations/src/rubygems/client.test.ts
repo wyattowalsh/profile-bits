@@ -12,13 +12,13 @@ import {
   rubygemsRequiresAuthorization,
 } from "./auth.js";
 import {
-  rubygemsGemUrl,
   assertPinnedRubygemsUrl,
-  RubygemsClient,
   classifyRubygemsHttp,
   createRubygemsClient,
   getSharedRubygemsClient,
   RUBYGEMS_USER_AGENT,
+  RubygemsClient,
+  rubygemsGemUrl,
 } from "./client.js";
 
 const CLIENT_SOURCE = readFileSync(
@@ -27,24 +27,22 @@ const CLIENT_SOURCE = readFileSync(
 );
 
 const RAW = {
-  "name": "rails",
-  "downloads": 100,
-  "version": "7.1.0",
-  "version_downloads": 5,
-  "info": " Ruby on Rails ",
-  "licenses": [
-    "MIT"
-  ],
-  "extra": true
+  name: "rails",
+  downloads: 100,
+  version: "7.1.0",
+  version_downloads: 5,
+  info: " Ruby on Rails ",
+  licenses: ["MIT"],
+  extra: true,
 };
 
 const EXPECTED = {
-  "name": "rails",
-  "info": "Ruby on Rails",
-  "version": "7.1.0",
-  "license": "MIT",
-  "downloads": 100,
-  "versionDownloads": 5
+  name: "rails",
+  info: "Ruby on Rails",
+  version: "7.1.0",
+  license: "MIT",
+  downloads: 100,
+  versionDownloads: 5,
 };
 
 function jsonResponse(
@@ -87,7 +85,9 @@ describe("rubygems client (mocked HTTP)", () => {
     expect(() => assertRubygemsActionToken(undefined)).not.toThrow();
     expect(() => assertRubygemsActionToken("")).not.toThrow();
     expect(() => assertRubygemsActionToken("   ")).not.toThrow();
-    expect(() => new RubygemsClient({ token: "", fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new RubygemsClient({ token: "", fetch: vi.fn() }),
+    ).not.toThrow();
     expect(CLIENT_SOURCE).toContain('redirect: "error"');
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).toContain("JSON.parse");
@@ -124,10 +124,9 @@ describe("rubygems client (mocked HTTP)", () => {
     }
     expect(dump).toEqual(EXPECTED);
     const urls = fetchMock.mock.calls.map((call) => requestUrl(call[0]));
-    expect(urls).toEqual([
-      rubygemsGemUrl("rails"),
-
-    ].filter((url) => url !== undefined));
+    expect(urls).toEqual(
+      [rubygemsGemUrl("rails")].filter((url) => url !== undefined),
+    );
     expect(urls[0]).toBe("https://rubygems.org/api/v1/gems/rails.json");
 
     for (const call of fetchMock.mock.calls) {
@@ -197,7 +196,9 @@ describe("rubygems client (mocked HTTP)", () => {
   });
 
   it("pins https, the host, and the path", () => {
-    expect(() => assertPinnedRubygemsUrl("https://rubygems.org/api/v1/gems/rails.json")).not.toThrow();
+    expect(() =>
+      assertPinnedRubygemsUrl("https://rubygems.org/api/v1/gems/rails.json"),
+    ).not.toThrow();
     expect(() =>
       assertPinnedRubygemsUrl("http://rubygems.org/api/v1/gems/rails.json"),
     ).toThrow(/https only/);
@@ -205,21 +206,21 @@ describe("rubygems client (mocked HTTP)", () => {
       assertPinnedRubygemsUrl("https://evil.example/api/v1/gems/rails.json"),
     ).toThrow(/pinned host/);
     expect(() =>
-      assertPinnedRubygemsUrl("https://user:pass@rubygems.org/api/v1/gems/rails.json"),
+      assertPinnedRubygemsUrl(
+        "https://user:pass@rubygems.org/api/v1/gems/rails.json",
+      ),
     ).toThrow(/userinfo/);
     expect(() =>
       assertPinnedRubygemsUrl("https://rubygems.org/api/v1/gems/rails.json#x"),
     ).toThrow(/pinned url/);
-    expect(() =>
-      assertPinnedRubygemsUrl("https://rubygems.org/nope"),
-    ).toThrow(/pinned path|pinned query/);
+    expect(() => assertPinnedRubygemsUrl("https://rubygems.org/nope")).toThrow(
+      /pinned path|pinned query/,
+    );
   });
 
   it("fails the widget on invalid json", async () => {
     const fetchMock = vi.fn(async () => jsonResponse("not-json"));
     const client = new RubygemsClient({ fetch: fetchMock });
-    await expect(client.fetchDump("rails")).rejects.toThrow(
-      /invalid json/,
-    );
+    await expect(client.fetchDump("rails")).rejects.toThrow(/invalid json/);
   });
 });

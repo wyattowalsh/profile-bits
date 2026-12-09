@@ -9,8 +9,8 @@ import {
 } from "../../../core/src/catalog/ctftime.ts";
 import {
   CTFTIME_BITS_USED,
-  deriveIntegrationUnion,
   ctftimePlugin,
+  deriveIntegrationUnion,
 } from "./plugin.js";
 
 const PACK_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -76,7 +76,10 @@ describe("ctftimePlugin pack registry", () => {
         readFileSync(join(PACK_DIR, "widgets/ctftime-user/widget.tsx"), "utf8"),
       ),
       ...bitImports(
-        readFileSync(join(PACK_DIR, "widgets/ctftime-events/widget.tsx"), "utf8"),
+        readFileSync(
+          join(PACK_DIR, "widgets/ctftime-events/widget.tsx"),
+          "utf8",
+        ),
       ),
     ]);
     expect(imported.has("Stat")).toBe(true);

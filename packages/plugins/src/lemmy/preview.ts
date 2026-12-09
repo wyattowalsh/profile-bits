@@ -1,10 +1,10 @@
 import type { Node, WidgetTheme } from "@profile-bits/renderer";
 import { fromJsx } from "@profile-bits/renderer";
 import { createElement, type ReactElement } from "react";
-import { profileViewModel } from "./widgets/lemmy-profile/view-model.js";
-import { ProfileWidget } from "./widgets/lemmy-profile/widget.js";
 import { postsViewModel } from "./widgets/lemmy-posts/view-model.js";
 import { PostsWidget } from "./widgets/lemmy-posts/widget.js";
+import { profileViewModel } from "./widgets/lemmy-profile/view-model.js";
+import { ProfileWidget } from "./widgets/lemmy-profile/widget.js";
 
 export type LemmyPreviewTarget = {
   widget?: "lemmy-profile" | "lemmy-posts";
@@ -12,9 +12,7 @@ export type LemmyPreviewTarget = {
   payload?: unknown;
 };
 
-export function lemmyPreviewElement(
-  input: LemmyPreviewTarget,
-): ReactElement {
+export function lemmyPreviewElement(input: LemmyPreviewTarget): ReactElement {
   const theme = input.theme === undefined ? {} : { theme: input.theme };
   const widget = input.widget ?? "lemmy-profile";
   switch (widget) {

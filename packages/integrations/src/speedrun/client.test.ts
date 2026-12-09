@@ -5,6 +5,10 @@ import { classifyHttp } from "@profile-bits/core";
 import { describe, expect, it, vi } from "vitest";
 import { SPEEDRUN_MAX_BYTES } from "../../../core/src/catalog/speedrun.ts";
 import {
+  assertSpeedrunActionToken,
+  speedrunRequiresAuthorization,
+} from "./auth.js";
+import {
   assertNotRestLanguages,
   assertPinnedSpeedrunUrl,
   classifySpeedrunHttp,
@@ -14,7 +18,6 @@ import {
   speedrunLookupUrl,
   speedrunPbsUrl,
 } from "./client.js";
-import { assertSpeedrunActionToken, speedrunRequiresAuthorization } from "./auth.js";
 
 const CLIENT_SOURCE = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "client.ts"),
@@ -79,7 +82,9 @@ describe("speedrun client (mocked HTTP)", () => {
     expect(speedrunRequiresAuthorization()).toBe(false);
     expect(() => assertSpeedrunActionToken(undefined)).not.toThrow();
     expect(() => assertSpeedrunActionToken("")).not.toThrow();
-    expect(() => new SpeedrunClient({ token: " ", fetch: vi.fn() })).not.toThrow();
+    expect(
+      () => new SpeedrunClient({ token: " ", fetch: vi.fn() }),
+    ).not.toThrow();
     expect(CLIENT_SOURCE).toContain('redirect: "error"');
     expect(CLIENT_SOURCE).toContain("AbortSignal.timeout");
     expect(CLIENT_SOURCE).not.toContain('"fail_job"');
@@ -93,7 +98,10 @@ describe("speedrun client (mocked HTTP)", () => {
     const first = getSharedSpeedrunClient(run, { fetch: fetchMock });
     expect(getSharedSpeedrunClient(run, { fetch: vi.fn() })).toBe(first);
     expect(createSpeedrunClient({ fetch: fetchMock })).not.toBe(first);
-    const client = new SpeedrunClient({ token: "secret-token", fetch: fetchMock });
+    const client = new SpeedrunClient({
+      token: "secret-token",
+      fetch: fetchMock,
+    });
     const dump = await client.fetchDump(" Zelda ");
     expect(dump.user).toEqual({ id: "abc123", name: "Zelda", role: "user" });
     expect(dump.pbs).toEqual([
@@ -124,7 +132,9 @@ describe("speedrun client (mocked HTTP)", () => {
 
   it("keeps a user when personal bests are empty", async () => {
     const fetchMock = router(LOOKUP, { data: [] });
-    const dump = await new SpeedrunClient({ fetch: fetchMock }).fetchDump("Zelda");
+    const dump = await new SpeedrunClient({ fetch: fetchMock }).fetchDump(
+      "Zelda",
+    );
     expect(dump.pbs).toEqual([]);
     expect(dump.user.name).toBe("Zelda");
   });
@@ -136,23 +146,28 @@ describe("speedrun client (mocked HTTP)", () => {
       outcome: "fail_widget",
       message: "speedrun empty user — fail_widget",
     });
-    await expect(client.fetchDump("https://evil.example")).rejects.toMatchObject({
+    await expect(
+      client.fetchDump("https://evil.example"),
+    ).rejects.toMatchObject({
       message: "speedrun invalid user — fail_widget",
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403, 404, 429])("maps HTTP %s to fail_widget", async (status) => {
-    expect(classifySpeedrunHttp(status)).toBe("fail_widget");
-    if (status === 403 || status === 429) {
-      expect(classifyHttp({ status })).toBe("fail_after_backoff");
-    }
-    const fetchMock = vi.fn(async () => jsonResponse({}, status));
-    await expect(
-      new SpeedrunClient({ fetch: fetchMock }).fetchDump("Zelda"),
-    ).rejects.toMatchObject({ outcome: "fail_widget", status });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
+  it.each([401, 403, 404, 429])(
+    "maps HTTP %s to fail_widget",
+    async (status) => {
+      expect(classifySpeedrunHttp(status)).toBe("fail_widget");
+      if (status === 403 || status === 429) {
+        expect(classifyHttp({ status })).toBe("fail_after_backoff");
+      }
+      const fetchMock = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        new SpeedrunClient({ fetch: fetchMock }).fetchDump("Zelda"),
+      ).rejects.toMatchObject({ outcome: "fail_widget", status });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("maps an empty lookup, invalid json, a failed bests body, oversize, and redirect", async () => {
     await expect(
@@ -192,11 +207,12 @@ describe("speedrun client (mocked HTTP)", () => {
         }),
       }).fetchDump("Zelda"),
     ).rejects.toMatchObject({ message: "speedrun redirect — fail_widget" });
-    const redirected = vi.fn(async () =>
-      new Response(null, {
-        status: 302,
-        headers: { location: "https://evil.example/api/v1/users" },
-      }),
+    const redirected = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example/api/v1/users" },
+        }),
     );
     await expect(
       new SpeedrunClient({ fetch: redirected }).fetchDump("Zelda"),
@@ -215,7 +231,9 @@ describe("speedrun client (mocked HTTP)", () => {
       assertPinnedSpeedrunUrl("https://www.speedrun.com/api/v1/games"),
     ).toThrow(/pinned path/);
     expect(() =>
-      assertNotRestLanguages("https://api.github.com/repos/octocat/hello/languages"),
+      assertNotRestLanguages(
+        "https://api.github.com/repos/octocat/hello/languages",
+      ),
     ).toThrow(/REST \/languages/);
   });
 });
