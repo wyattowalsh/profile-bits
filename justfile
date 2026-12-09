@@ -11,10 +11,10 @@ test:
     pnpm test
 
 docs:
-    pnpm docs
+    pnpm run docs
 
 docs-dev:
-    pnpm docs-dev
+    pnpm run docs-dev
 
 # Local CLI (`profile-bits render`). Extra flags after `--`.
 render *args:

@@ -1,6 +1,6 @@
 import type { Root } from "fumadocs-core/page-tree";
 
-/** Minimal page tree until MDX content lands (T130c). */
+/** Navigation for the docs pages under app/docs. */
 export const docsTree: Root = {
   name: "Docs",
   children: [
