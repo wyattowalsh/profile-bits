@@ -27,7 +27,7 @@ function dayIsHot(count: number | undefined): boolean {
 
 export function Calendar({ monthLabel, days }: CalendarProps) {
   const theme = useBitTheme();
-  const hotInk = readableInk(theme.accent);
+  const hotInk = readableInk(theme.accent, theme.bg);
   return (
     <div
       tw="flex flex-col"

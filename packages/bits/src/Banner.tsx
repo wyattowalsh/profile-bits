@@ -15,7 +15,7 @@ export function Banner({ children }: BannerProps) {
         display: "flex",
         width: "100%",
         backgroundColor: theme.accent,
-        color: readableInk(theme.accent),
+        color: readableInk(theme.accent, theme.bg),
         fontFamily: theme.font,
         fontSize: 12,
         fontWeight: 600,

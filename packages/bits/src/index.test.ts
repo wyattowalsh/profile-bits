@@ -395,6 +395,23 @@ describe("bits", () => {
     expect(messageHalf?.style?.color).toBe("#000000");
   });
 
+  it("chooses ink against a translucent fill over the dark card", async () => {
+    const fill = "#ffffff10";
+    const node = (await fromJsx(
+      createElement(
+        Theme,
+        { theme: "dark" },
+        createElement(Chip, { label: "ci", message: "ok", messageColor: fill }),
+      ),
+    )) as TakumiNode;
+    expect(
+      findNode(node, (candidate) => candidate.text === "ok")?.style,
+    ).toMatchObject({
+      color: "#ffffff",
+      backgroundColor: fill,
+    });
+  });
+
   it("keeps white ink on Primer light accent when white is more readable", async () => {
     expect(globalThis.document).toBeUndefined();
     const node = (await fromJsx(

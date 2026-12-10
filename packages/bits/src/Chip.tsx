@@ -47,7 +47,7 @@ export function Chip({
         </span>
         <span
           style={{
-            color: readableInk(fill),
+            color: readableInk(fill, theme.bg),
             backgroundColor: fill,
             fontFamily: theme.font,
             fontSize: 11,

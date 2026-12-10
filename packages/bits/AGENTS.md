@@ -23,8 +23,6 @@ Two APIs in `src/Chip.tsx` (both complete; barrel export in `src/index.ts`). Com
 | Children-only | `<Chip>followers</Chip>` | github `stats` / `languages` (bit-identical) |
 | Split | `{ label, message, messageColor? }` | http `chips` widget |
 
-Split: pill `borderRadius` 999. Missing `messageColor` → theme `accent`. Message ink via `readableInk(fill)`. Do not wrap `Stat` for split. Tests in `src/index.test.ts`.
+Split uses a pill radius of 999. It defaults `messageColor` to the theme accent and passes the fill and card backdrop to `readableInk` from `@profile-bits/themes`. Bits consume `ThemePalette` and its context for color tokens. Split tests live in `src/index.test.ts`.
 
 In-card Chip (children-only or split `label`+`message`) is `author-bit`, not Shields; never yaml `bits:`.
-
-- Split Chip message ink uses `readableInk` from `@profile-bits/themes` (not hardcoded white). Bits consume `ThemePalette` / context only; no flavor hex maps.

@@ -23,7 +23,7 @@ function paint(kind: DiffKind, theme: ThemePalette): DiffPaint {
     case "add":
       return {
         backgroundColor: theme.accent,
-        color: readableInk(theme.accent),
+        color: readableInk(theme.accent, theme.bg),
         mark: "+",
       };
     case "del":

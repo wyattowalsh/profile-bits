@@ -10,6 +10,8 @@ Host-owned named theme catalog. This package is the **hex SSOT**. Data only: no 
 - `resolveColorRef` / `resolveTheme` (fail-closed; never fall back to `dark`; unknown flavor/swatch may hint)
 - `contrastRatio` (WCAG relative luminance), `polarityFromHex`, `readableInk`, `paletteContrastReport`, `listFamilies`
 
+Pass the card background to `readableInk(fill, background)` for translucent fills. The component can then choose ink against the rendered surface in both color schemes.
+
 Resolved `ThemePalette` tokens: `bg`, `card`, `text`, `muted`, `accent`, `border`, `font`. `font` is always `Geist`.
 
 ## Forbidden

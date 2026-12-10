@@ -9,7 +9,7 @@ const STEP_BADGE = 18;
 
 export function Steps({ steps }: StepsProps) {
   const theme = useBitTheme();
-  const ink = readableInk(theme.accent);
+  const ink = readableInk(theme.accent, theme.bg);
   return (
     <div
       tw="flex flex-col"

@@ -35,4 +35,10 @@ describe("readableInk", () => {
   it("throws on malformed hex", () => {
     expect(() => readableInk("mauve")).toThrow(/Malformed hex color/);
   });
+
+  it("uses the resolved card backdrop for a translucent fill", () => {
+    expect(readableInk("#ffffff10", "#000000")).toBe("#ffffff");
+    expect(readableInk("#ffffff10", "#ffffff")).toBe("#000000");
+    expect(readableInk("#ffffff10", "#000000e8")).toBe("#ffffff");
+  });
 });

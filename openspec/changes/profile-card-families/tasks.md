@@ -8,3 +8,7 @@
 
 - [x] 2.1 Render fixture-only paired cards in a dedicated gallery.
 - [x] 2.2 Verify accessible links, fallback imagery and narrow reflow on the production build.
+
+## 3. Color contrast
+
+- [x] 3.1 Verify ink selection for translucent fills at the theme and rendered bit boundaries.
