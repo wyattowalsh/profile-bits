@@ -35,7 +35,7 @@ export async function prepareRenderImages(
       break;
     }
     try {
-      const data = await load(url, combined);
+      const data = await loadBeforeAbort(load, url, combined);
       signal?.throwIfAborted();
       if (
         !deadline.aborted &&
@@ -49,6 +49,28 @@ export async function prepareRenderImages(
     }
   }
   return prepared;
+}
+
+async function loadBeforeAbort(
+  load: RenderImageLoader,
+  url: URL,
+  signal: AbortSignal,
+): Promise<Uint8Array | undefined> {
+  signal.throwIfAborted();
+  const aborted = Promise.withResolvers<never>();
+  const onAbort = () => aborted.reject(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await Promise.race([
+      aborted.promise,
+      Promise.resolve().then(() => {
+        signal.throwIfAborted();
+        return load(url, signal);
+      }),
+    ]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
 }
 
 function imageNodeSources(node: Node): Map<string, URL> {

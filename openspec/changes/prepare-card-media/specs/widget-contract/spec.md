@@ -13,3 +13,9 @@ Widget encoders MUST accept prepared static image bytes for SVG, still raster, a
 
 - **WHEN** an image is unavailable, oversized, invalid, or from a source outside the loader policy
 - **THEN** the media path MUST omit those bytes and preserve other drawable card content
+
+#### Scenario: Image preparation reaches its deadline
+
+- **WHEN** the shared media preparation deadline expires with a loader still pending
+- **THEN** the renderer MUST stop waiting, retain completed valid images, and skip later image requests
+- **AND** an explicit caller cancellation MUST stop the enclosing render

@@ -95,3 +95,38 @@ it("propagates caller cancellation through media preparation", async () => {
   );
   expect(load).toHaveBeenCalledTimes(1);
 });
+
+it("stops waiting when a loader ignores caller cancellation", async () => {
+  const caller = new AbortController();
+  const load = vi.fn(() => new Promise<Uint8Array>(() => {}));
+  const preparation = prepareRenderImages(node, load, caller.signal);
+  await Promise.resolve();
+  caller.abort(new Error("caller canceled"));
+
+  await expect(preparation).rejects.toThrow("caller canceled");
+  expect(load).toHaveBeenCalledOnce();
+});
+
+it("retains previously prepared artwork when the preparation deadline expires", async () => {
+  const deadline = new AbortController();
+  const timeout = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockReturnValue(deadline.signal);
+  try {
+    const card = container({
+      children: [node, image({ src: "https://example.com/next.png" })],
+    });
+    const load = vi.fn(async (url: URL) => {
+      if (url.href === ART) return pngFixture();
+      deadline.abort();
+      return new Promise<Uint8Array>(() => {});
+    });
+
+    await expect(prepareRenderImages(card, load)).resolves.toEqual([
+      { src: ART, data: pngFixture() },
+    ]);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    timeout.mockRestore();
+  }
+});
