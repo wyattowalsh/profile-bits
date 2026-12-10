@@ -19,8 +19,8 @@ Root `action.yml` MUST expose only these inputs. Breaking a thin input MUST be s
 | `plugin_github` | Optional bool. Pack defaults (`stats`, `languages`) only when the config file is absent. |
 | `wakatime_token` | Optional WakaTime API key. No default. Required when yaml `plugins.wakatime` is on; empty/`""`/whitespace then fails the job. Pack off MUST NOT require it. |
 | `http_token_env` | Optional **name** of a process environment variable holding an HTTP Bearer token (not a token value, not `INPUT_*`). No default. Unset or whitespace name sends no Authorization. |
-| `spotify_token` | Optional Spotify refresh token. No default. Reserved for a later oauth-refresh pack; pack off MUST NOT require it. Empty/`""`/whitespace is missing. |
-| `steam_token` | Optional Steam Web API key. No default. Reserved for a later query-key pack; pack off MUST NOT require it. Empty/`""`/whitespace is missing. MUST NOT be sent as Bearer. |
+| `spotify_token` | Spotify refresh token. No default. Required when Spotify widgets are enabled. Empty, `""`, or whitespace counts as missing. |
+| `steam_token` | Steam Web API key. No default. Required when Steam widgets are enabled. Empty, `""`, or whitespace counts as missing. The Steam client sends it as a query key. |
 | `format` | Optional override of yaml `format`. |
 | `theme` | Optional named catalog id override of yaml `theme`. `theme: custom` as an Action input fails. |
 | `output_pair` | Optional override of yaml `output_pair`. |
