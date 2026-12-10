@@ -125,6 +125,6 @@ With `output_pair: false` (default), `stats.svg` is the **selected flavor**. Wit
 - `pull-request`: open a pull request with widget files (`contents: write` and `pull-requests: write`).
 - `gist`: SVG only, and the token must be able to create gists (`canGist`). Installation `GITHUB_TOKEN` cannot write gists.
 
-Git delivery stops if a generated destination contains staged or working edits that conflict with the new widget. Keep those edits or select a different `filename` or `output_dir` before rerunning. An interrupted Gist delivery can leave the complete local files before the remote update begins.
+Git delivery protects conflicting staged and working edits, including executable-mode changes at tracked output paths. Keep those edits or select a different `filename` or `output_dir` before rerunning. A retry can reuse a verified widget-only commit after a failed push. Delivery stops if the remote branch changes before the push. An interrupted Gist delivery can leave the complete local files before the remote update begins.
 
 Gist is not a CDN. `dry_run: true` leaves the repo and gist unchanged.

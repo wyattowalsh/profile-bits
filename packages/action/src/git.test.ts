@@ -1,6 +1,14 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -242,6 +250,8 @@ describe("commitWidgets skip identical blobs", () => {
     expect(writeFile).not.toHaveBeenCalled();
     expect(gitArgLists(run)).toContainEqual([
       "push",
+      "--no-follow-tags",
+      "--force-with-lease=refs/heads/main:",
       "origin",
       `${HEAD}:refs/heads/main`,
     ]);
@@ -447,6 +457,8 @@ describe("commitWidgets pull-request fetch", () => {
     expect(url.toLowerCase()).not.toContain("ghs_");
     const init = fetchInit(fetch);
     expect(init?.method).toBe("POST");
+    expect(init?.redirect).toBe("error");
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
     expect(authorization(init)).toBe(`Bearer ${TOKEN}`);
     const headers = init?.headers as Record<string, string>;
     expect(headers.Accept).toBe("application/vnd.github+json");
@@ -536,6 +548,22 @@ describe("commitWidgets pull-request fetch", () => {
     expect(new URL(fetchUrl(fetch, 1)).searchParams.get("head")).toBe(
       "owner:profile-bits/widgets",
     );
+    expect(fetchInit(fetch, 1)?.redirect).toBe("error");
+    expect(fetchInit(fetch, 1)?.signal).toBe(fetchInit(fetch)?.signal);
+  });
+
+  it("rejects an oversized duplicate lookup without reading its response", async () => {
+    const { ports, fetch } = createHarness();
+    fetch.mockResolvedValueOnce(jsonResponse(422));
+    fetch.mockResolvedValueOnce(
+      new Response("[]", {
+        headers: { "content-length": String(2 * 1024 * 1024) },
+      }),
+    );
+
+    await expect(
+      ports.commitWidgets(commitInput({ mode: "pull-request" })),
+    ).rejects.toThrow("could not verify the existing pull request response");
   });
 });
 
@@ -573,8 +601,10 @@ describe("explicit Git publishing authentication", () => {
     });
     const calls = run.mock.calls;
     const push = calls.find(([args]) => args.includes("push"));
-    expect(push?.[0].slice(-3)).toEqual([
+    expect(push?.[0].slice(-5)).toEqual([
       "push",
+      "--no-follow-tags",
+      "--force-with-lease=refs/heads/main:",
       target,
       `${HEAD}:refs/heads/main`,
     ]);
@@ -592,7 +622,11 @@ describe("explicit Git publishing authentication", () => {
     );
     expect(
       credentialedCalls.map(([args]) =>
-        args.includes("ls-remote") ? "ls-remote" : args.at(-3),
+        args.includes("ls-remote")
+          ? "ls-remote"
+          : args.includes("push")
+            ? "push"
+            : undefined,
       ),
     ).toEqual(["ls-remote", "push"]);
     expect(process.env.PROFILE_BITS_GIT_AUTHORIZATION).not.toBe(header);
@@ -605,7 +639,13 @@ describe("explicit Git publishing authentication", () => {
     );
     await ports.commitWidgets(commitInput());
     const push = run.mock.calls.find(([args]) => args.includes("push"));
-    expect(push?.[0]).toEqual(["push", "origin", `${HEAD}:refs/heads/main`]);
+    expect(push?.[0]).toEqual([
+      "push",
+      "--no-follow-tags",
+      "--force-with-lease=refs/heads/main:",
+      "origin",
+      `${HEAD}:refs/heads/main`,
+    ]);
     expect(push?.[1]?.env?.PROFILE_BITS_GIT_AUTHORIZATION).toBeUndefined();
   });
 
@@ -639,7 +679,13 @@ describe("explicit Git publishing authentication", () => {
     const ports = createGitOutputPorts({ ...host, committerToken: committer });
     await ports.commitWidgets(commitInput());
     const push = run.mock.calls.find(([args]) => args.includes("push"));
-    expect(push?.[0]).toEqual(["push", "origin", `${HEAD}:refs/heads/main`]);
+    expect(push?.[0]).toEqual([
+      "push",
+      "--no-follow-tags",
+      "--force-with-lease=refs/heads/main:",
+      "origin",
+      `${HEAD}:refs/heads/main`,
+    ]);
     expect(
       run.mock.calls.some(
         ([, opts]) => opts?.env?.PROFILE_BITS_GIT_AUTHORIZATION !== undefined,
@@ -690,7 +736,7 @@ async function inDisposableRepository(
       try {
         const { stdout, stderr } = await gitProcess("git", [...args], {
           cwd: opts?.cwd ?? cwd,
-          timeout: 15_000,
+          timeout: 30_000,
           env: {
             ...env,
             GIT_CONFIG_GLOBAL: "/dev/null",
@@ -713,9 +759,7 @@ async function inDisposableRepository(
       }
     };
     for (const args of [
-      ["init", "--bare", origin],
       ["init", "--initial-branch=main"],
-      ["remote", "add", "origin", origin],
       [
         "-c",
         "user.name=Fixture",
@@ -726,9 +770,11 @@ async function inDisposableRepository(
         "-m",
         "first",
       ],
-      ["push", "origin", "HEAD:refs/heads/main"],
+      ["clone", "--bare", "--local", cwd, origin],
+      ["remote", "add", "origin", origin],
     ]) {
-      expect(await run(args), args.join(" ")).toMatchObject({ code: 0 });
+      const result = await run(args);
+      expect(result.code, `${args.join(" ")}\n${result.stderr}`).toBe(0);
     }
     await runCase(cwd, run);
   } finally {
@@ -743,6 +789,7 @@ describe("Git output in a disposable repository", () => {
     "intent to add",
     "unstaged",
     "untracked",
+    "unstaged executable mode",
   ] as const)(
     "preserves %s output changes before switching branches or publishing any file",
     async (kind) => {
@@ -773,6 +820,11 @@ describe("Git output in a disposable repository", () => {
           ).toBe(0);
         }
         await writeFile(stats, changed);
+        if (kind === "unstaged executable mode") {
+          expect((await run(["config", "core.filemode", "true"])).code).toBe(0);
+          await writeFile(stats, SVG);
+          await chmod(stats, 0o755);
+        }
         if (kind === "staged") {
           expect((await run(["add", "--", STATS_RELATIVE])).code).toBe(0);
           await writeFile(stats, SVG);
@@ -814,8 +866,15 @@ describe("Git output in a disposable repository", () => {
           });
         } else {
           await expect(readFile(stats, "utf8")).resolves.toBe(
-            kind === "staged" ? SVG : kind === "intent to add" ? "" : changed,
+            kind === "staged" || kind === "unstaged executable mode"
+              ? SVG
+              : kind === "intent to add"
+                ? ""
+                : changed,
           );
+          if (kind === "unstaged executable mode") {
+            expect((await stat(stats)).mode & 0o100).toBe(0o100);
+          }
         }
         await expect(readFile(languages, "utf8")).rejects.toMatchObject({
           code: "ENOENT",
@@ -907,6 +966,82 @@ describe("Git output in a disposable repository", () => {
           didCommit: false,
           files: [],
         });
+      });
+    },
+    60_000,
+  );
+
+  it.each(["commit", "pull-request"] as const)(
+    "retries a failed first push for %s without creating another commit",
+    async (mode) => {
+      await inDisposableRepository(async (cwd, run) => {
+        const destination = "refs/heads/delivery";
+        const failure: GitHost["run"] = async (args, options) =>
+          args[0] === "push"
+            ? { code: 1, stdout: "", stderr: "transient fixture push failure" }
+            : run(args, options);
+        const fetch = vi
+          .fn<GitHost["fetch"]>()
+          .mockResolvedValue(jsonResponse(201));
+        const env = {
+          GITHUB_REPOSITORY: "owner/profile",
+          GITHUB_TOKEN: TOKEN,
+          GITHUB_REF_NAME: "main",
+        };
+        const input = commitInput({ mode, branch: "delivery" });
+        const first = createGitOutputPorts({ cwd, run: failure, fetch, env });
+
+        await expect(first.commitWidgets(input)).rejects.toThrow(
+          "transient fixture push failure",
+        );
+        expect((await run(["ls-remote", "origin", destination])).stdout).toBe(
+          "",
+        );
+        const pending = (await run(["rev-parse", "HEAD"])).stdout.trim();
+        expect(fetch).not.toHaveBeenCalled();
+
+        const retry = createGitOutputPorts({ cwd, run, fetch, env });
+        await expect(retry.commitWidgets(input)).resolves.toEqual({
+          didCommit: false,
+          files: [],
+        });
+        expect(
+          (await run(["ls-remote", "origin", destination])).stdout.trim(),
+        ).toBe(`${pending}\t${destination}`);
+        expect((await run(["rev-parse", "HEAD"])).stdout.trim()).toBe(pending);
+        expect(fetch).toHaveBeenCalledTimes(mode === "pull-request" ? 1 : 0);
+      });
+    },
+    60_000,
+  );
+
+  it.each(["created", "deleted"] as const)(
+    "preserves a branch concurrently %s before the generated push",
+    async (change) => {
+      await inDisposableRepository(async (cwd, run) => {
+        const destination = "refs/heads/delivery";
+        const parent = (await run(["rev-parse", "HEAD"])).stdout.trim();
+        if (change === "deleted") {
+          expect(
+            (await run(["push", "origin", `${parent}:${destination}`])).code,
+          ).toBe(0);
+        }
+        const racing: GitHost["run"] = async (args, options) => {
+          if (args[0] === "push") {
+            const source = change === "created" ? parent : "";
+            expect(
+              (await run(["push", "origin", `${source}:${destination}`])).code,
+            ).toBe(0);
+          }
+          return run(args, options);
+        };
+        const ports = createGitOutputPorts({ cwd, run: racing, env: {} });
+        await expect(
+          ports.commitWidgets(commitInput({ branch: "delivery" })),
+        ).rejects.toThrow("git push failed");
+        expect(
+          (await run(["ls-remote", "origin", destination])).stdout.trim(),
+        ).toBe(change === "created" ? `${parent}\t${destination}` : "");
       });
     },
     60_000,

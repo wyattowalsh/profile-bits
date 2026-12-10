@@ -3,6 +3,11 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { redactSecrets } from "@profile-bits/core";
+import {
+  discardBody,
+  readBoundedBytes,
+  waitWithSignal,
+} from "../../integrations/src/transport.ts";
 import type {
   CommitWidgetsInput,
   CommitWidgetsResult,
@@ -28,6 +33,8 @@ const DEFAULT_GITHUB_SERVER = "https://github.com";
 const GIT_AUTH_HEADER_ENV = "PROFILE_BITS_GIT_AUTHORIZATION";
 const GITHUB_API_VERSION = "2022-11-28";
 const GIST_STUB_MESSAGE = "use T301 gist.ts";
+const PULL_REQUEST_RESPONSE_LIMIT = 1024 * 1024;
+const PULL_REQUEST_TIMEOUT = 10_000;
 
 export const PULL_REQUEST_PERMISSION_ERROR =
   "output_action: pull-request requires workflow permissions: pull-requests: write (and contents: write)";
@@ -159,7 +166,16 @@ async function publishWidgets(
   const changed = await changedBlobs(host, tree, located, objectFormat);
   input.signal?.throwIfAborted();
   if (changed.length === 0) {
-    if (input.mode === "pull-request" && destination.remoteTip !== undefined) {
+    if (destination.remoteTip === undefined) {
+      await retryFirstWidgetPush(
+        input,
+        host,
+        remote,
+        destination,
+        located,
+        objectFormat,
+      );
+    } else if (input.mode === "pull-request") {
       // The caller can already be on the published branch. Compare with the
       // actual PR base instead of HEAD before retrying a partial publication.
       await gitRemote(
@@ -199,11 +215,12 @@ async function publishWidgets(
       )
     ) {
       input.signal?.throwIfAborted();
-      await gitRemote(
+      await pushWidgetCommit(
         host,
         remote,
-        ["push"],
-        `${destination.localTip}:refs/heads/${destination.branch}`,
+        destination,
+        destination.localTip,
+        input.signal,
       );
       if (input.mode === "pull-request") {
         await openPullRequest(input, host, destination.branch);
@@ -264,18 +281,49 @@ async function publishWidgets(
     );
   }
 
-  await gitRemote(
-    host,
-    remote,
-    ["push"],
-    `${revision}:refs/heads/${destination.branch}`,
-  );
+  await pushWidgetCommit(host, remote, destination, revision);
 
   if (input.mode === "pull-request") {
     await openPullRequest(input, host, destination.branch);
   }
 
   return { didCommit: true, files: written };
+}
+
+async function retryFirstWidgetPush(
+  input: CommitWidgetsInput,
+  host: GitHost,
+  remote: PublishingRemote,
+  destination: Destination,
+  files: readonly LocatedBlob[],
+  objectFormat: GitObjectFormat,
+): Promise<void> {
+  const pending = destination.localTip;
+  if (pending === undefined) return;
+  const parent = await ownedPendingParent(input, host, pending);
+  if (parent === undefined) return;
+  const changes = await changedBlobs(host, parent, files, objectFormat);
+  if (changes.length === 0) return;
+  if (!(await matchesWidgetCommit(host, parent, pending, changes))) {
+    throw new GitOutputError(
+      "could not verify the pending first widget publication",
+    );
+  }
+  input.signal?.throwIfAborted();
+  const remoteHeads = await gitRemote(host, remote, ["ls-remote", "--heads"]);
+  if (
+    !remoteHeads
+      .split("\n")
+      .some((line) => line.startsWith(`${parent}\trefs/heads/`))
+  ) {
+    throw new GitOutputError(
+      "could not verify the pending first widget publication",
+    );
+  }
+  await pushWidgetCommit(host, remote, destination, pending, input.signal);
+  if (input.mode === "pull-request") {
+    await openPullRequest(input, host, destination.branch);
+  }
 }
 
 async function isOwnedPendingCommit(
@@ -287,6 +335,18 @@ async function isOwnedPendingCommit(
   objectFormat: GitObjectFormat,
 ): Promise<boolean> {
   if (localTip === undefined || remoteTip === undefined) return false;
+  return (
+    (await ownedPendingParent(input, host, localTip)) === remoteTip &&
+    (await matchesWidgetCommit(host, remoteTip, localTip, changed)) &&
+    (await changedBlobs(host, localTip, files, objectFormat)).length === 0
+  );
+}
+
+async function ownedPendingParent(
+  input: CommitWidgetsInput,
+  host: GitHost,
+  localTip: string,
+): Promise<string | undefined> {
   const metadata = await gitRead(host, [
     "show",
     "--no-patch",
@@ -294,33 +354,48 @@ async function isOwnedPendingCommit(
     localTip,
   ]);
   const [parent, name, email, message] = metadata.split("\0");
-  if (
-    parent !== remoteTip ||
-    name !== BOT_NAME ||
-    email !== BOT_EMAIL ||
-    message?.trim() !== input.message.trim()
-  ) {
-    return false;
-  }
-  const paths = (
+  return parent !== undefined &&
+    isObjectId(parent) &&
+    name === BOT_NAME &&
+    email === BOT_EMAIL &&
+    message?.trim() === input.message.trim()
+    ? parent
+    : undefined;
+}
+
+async function matchesWidgetCommit(
+  host: GitHost,
+  parent: string,
+  commit: string,
+  changed: readonly LocatedBlob[],
+): Promise<boolean> {
+  const changes = (
     await gitRead(host, [
       "diff-tree",
       "-r",
-      "--name-only",
+      "--raw",
       "--no-renames",
       "-z",
-      remoteTip,
-      localTip,
+      parent,
+      commit,
     ])
-  )
-    .split("\0")
-    .filter(Boolean);
+  ).split("\0");
   const expected = new Set(changed.map(({ relative }) => relative));
-  return (
-    paths.length === expected.size &&
-    paths.every((path) => expected.has(path)) &&
-    (await changedBlobs(host, localTip, files, objectFormat)).length === 0
-  );
+  if (changes.length !== expected.size * 2 + 1) return false;
+  for (let index = 0; index < changes.length - 1; index += 2) {
+    const path = changes[index + 1];
+    if (path === undefined || !expected.delete(path)) return false;
+    const [previousMode, mode] = changes[index]?.split(" ") ?? [];
+    if (
+      (mode !== "100644" && mode !== "100755") ||
+      (previousMode === ":000000"
+        ? mode !== "100644"
+        : previousMode !== `:${mode}`)
+    ) {
+      return false;
+    }
+  }
+  return expected.size === 0;
 }
 
 async function openPullRequest(
@@ -365,25 +440,53 @@ async function openPullRequest(
     "X-GitHub-Api-Version": GITHUB_API_VERSION,
     "User-Agent": "profile-bits",
   };
-  const response = await host.fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      title: input.message,
-      head,
-      base,
-      body: input.message,
-    }),
-  });
+  const signal = AbortSignal.timeout(PULL_REQUEST_TIMEOUT);
+  const response = await waitWithSignal(
+    () =>
+      host.fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: input.message,
+          head,
+          base,
+          body: input.message,
+        }),
+        redirect: "error",
+        signal,
+      }),
+    signal,
+  );
+  discardBody(response);
   if (response.status === 422) {
     const query = new URLSearchParams({
       state: "open",
       head: `${owner}:${head}`,
       base,
     });
-    const existing = await host.fetch(`${url}?${query}`, { headers });
-    interpretPullRequestResponse(existing.status);
-    const pulls: unknown = await existing.json();
+    const existing = await waitWithSignal(
+      () =>
+        host.fetch(`${url}?${query}`, { headers, redirect: "error", signal }),
+      signal,
+    );
+    if (!existing.ok) {
+      discardBody(existing);
+      interpretPullRequestResponse(existing.status);
+    }
+    let pulls: unknown;
+    try {
+      const bytes = await readBoundedBytes(
+        existing,
+        PULL_REQUEST_RESPONSE_LIMIT,
+        signal,
+      );
+      pulls = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      signal.throwIfAborted();
+      throw new GitOutputError(
+        "could not verify the existing pull request response",
+      );
+    }
     if (
       Array.isArray(pulls) &&
       pulls.some(
@@ -507,6 +610,22 @@ async function planWorkingTreeWrites(
   changed: readonly LocatedBlob[],
   objectFormat: GitObjectFormat,
 ): Promise<WidgetBlob[]> {
+  const paths = changed.map(({ relative }) => relative);
+  const modeChanges = await gitRead(host, [
+    "--literal-pathspecs",
+    "diff-files",
+    "--summary",
+    "--diff-filter=M",
+    "--no-renames",
+    "--no-ext-diff",
+    "--",
+    ...paths,
+  ]);
+  if (modeChanges.trim() !== "") {
+    throw new GitOutputError(
+      "widget output has uncommitted executable mode changes",
+    );
+  }
   const head = await readTreeEntries(host, "HEAD", changed);
   const index = await gitRead(host, [
     "--literal-pathspecs",
@@ -514,7 +633,7 @@ async function planWorkingTreeWrites(
     "--stage",
     "-z",
     "--",
-    ...changed.map((file) => file.relative),
+    ...paths,
   ]);
   const entries = new Map<string, GitEntry>();
   for (const record of index.split("\0")) {
@@ -821,13 +940,53 @@ function gitAuthorizationValue(token: string): string {
   return Buffer.from(`x-access-token:${token}`, "utf8").toString("base64");
 }
 
+async function pushWidgetCommit(
+  host: GitHost,
+  remote: PublishingRemote,
+  destination: Destination,
+  revision: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const { branch, remoteTip } = destination;
+  if (remoteTip !== undefined) {
+    const ancestor = await host.run(
+      ["merge-base", "--is-ancestor", remoteTip, revision],
+      { cwd: host.cwd },
+    );
+    if (ancestor.code > 1) throw gitFailure("git merge-base", ancestor, host);
+    if (ancestor.code !== 0) {
+      throw new GitOutputError(
+        "widget commit does not extend the verified remote tip",
+      );
+    }
+  }
+  // The explicit lease also protects a branch that was absent at preflight.
+  // The ancestry check keeps existing branches strictly fast-forward-only.
+  const ref = `refs/heads/${branch}`;
+  signal?.throwIfAborted();
+  await gitRemote(
+    host,
+    remote,
+    [
+      "push",
+      "--no-follow-tags",
+      `--force-with-lease=${ref}:${remoteTip ?? ""}`,
+    ],
+    `${revision}:${ref}`,
+  );
+}
+
 async function gitRemote(
   host: GitHost,
   remote: PublishingRemote,
   command: string[],
-  refspec: string,
+  refspec?: string,
 ): Promise<string> {
-  const args = [...command, remote.target, refspec];
+  const args = [
+    ...command,
+    remote.target,
+    ...(refspec === undefined ? [] : [refspec]),
+  ];
   const opts: GitRunOptions = { cwd: host.cwd };
   if (remote.authorization !== undefined) {
     const headerKey = `http.${remote.target}.extraHeader`;
