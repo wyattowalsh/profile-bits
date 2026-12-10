@@ -21,62 +21,6 @@ function cleanText(value: unknown): string | undefined {
   return trimmed;
 }
 
-function count(value: unknown): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    return undefined;
-  }
-  return value;
-}
-
-function presentCount(
-  record: Record<string, unknown>,
-  key: string,
-): number | undefined {
-  if (!Object.hasOwn(record, key)) {
-    return undefined;
-  }
-  return count(record[key]);
-}
-
-function firstText(value: unknown): string | undefined {
-  const direct = cleanText(value);
-  if (direct !== undefined) {
-    return direct;
-  }
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  for (const item of value) {
-    const text = cleanText(item);
-    if (text !== undefined) {
-      return text;
-    }
-  }
-  return undefined;
-}
-
-type StatRow = { label: string; value: string | number };
-
-function pushText(
-  stats: StatRow[],
-  label: string,
-  value: string | undefined,
-): void {
-  if (value !== undefined) {
-    stats.push({ label, value });
-  }
-}
-
-function pushCount(
-  stats: StatRow[],
-  label: string,
-  value: number | undefined,
-): void {
-  if (value !== undefined) {
-    stats.push({ label, value });
-  }
-}
-
 export type BitbucketRepo = { title: string; meta?: string };
 
 export type BitbucketDump = {

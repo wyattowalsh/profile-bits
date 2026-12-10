@@ -99,7 +99,7 @@ function readThumbnail(
   ];
   for (const candidate of candidates) {
     const url = cleanText(candidate);
-    if (url !== undefined && url.startsWith("https://")) {
+    if (url?.startsWith("https://")) {
       return url;
     }
   }

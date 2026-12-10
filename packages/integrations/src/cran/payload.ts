@@ -38,34 +38,7 @@ function presentCount(
   return count(record[key]);
 }
 
-function firstText(value: unknown): string | undefined {
-  const direct = cleanText(value);
-  if (direct !== undefined) {
-    return direct;
-  }
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  for (const item of value) {
-    const text = cleanText(item);
-    if (text !== undefined) {
-      return text;
-    }
-  }
-  return undefined;
-}
-
 type StatRow = { label: string; value: string | number };
-
-function pushText(
-  stats: StatRow[],
-  label: string,
-  value: string | undefined,
-): void {
-  if (value !== undefined) {
-    stats.push({ label, value });
-  }
-}
 
 function pushCount(
   stats: StatRow[],

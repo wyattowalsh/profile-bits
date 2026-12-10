@@ -67,16 +67,6 @@ function pushText(
   }
 }
 
-function pushCount(
-  stats: StatRow[],
-  label: string,
-  value: number | undefined,
-): void {
-  if (value !== undefined) {
-    stats.push({ label, value });
-  }
-}
-
 export type PackagistDump = {
   name: string;
   description?: string;
