@@ -18,8 +18,31 @@ const WIDGET_STILLS = [
   "http-chips",
 ] as const;
 
+const SHOWCASE_STILLS = [
+  "readme-showcase-repo",
+  "readme-showcase-latest",
+  "readme-showcase-contributions",
+  "readme-showcase-coding",
+] as const;
+
 function readme(): string {
   return readFileSync(README_PATH, "utf8");
+}
+
+function expectPicturePairs(markdown: string, ids: readonly string[]): void {
+  const pictures = Array.from(
+    markdown.matchAll(/<picture>[\s\S]*?<\/picture>/g),
+    ([picture]) => picture,
+  );
+  for (const id of ids) {
+    const picture = pictures.find((markup) =>
+      markup.includes(`src=".github/assets/${id}.png"`),
+    );
+    expect(picture, id).toContain(
+      `media="(prefers-color-scheme: light)" srcset=".github/assets/${id}-light.png"`,
+    );
+    expect(picture, id).toMatch(/<img\b[^>]*\balt="[^"]+"/);
+  }
 }
 
 describe("root README", () => {
@@ -34,15 +57,17 @@ describe("root README", () => {
   it("embeds stills from .github/assets and not docs/assets/readme/", () => {
     const body = readme();
     expect(body).not.toContain("docs/assets/readme");
-    for (const id of WIDGET_STILLS) {
-      expect(body).toContain(
-        `<picture><source media="(prefers-color-scheme: light)" srcset=".github/assets/${id}-light.png"><img src=".github/assets/${id}.png"`,
-      );
-    }
+    expectPicturePairs(body, WIDGET_STILLS);
   });
 
-  it("keeps all eight widget dark/light stills on disk", () => {
-    for (const id of WIDGET_STILLS) {
+  it("shows all four paired showcase cards before the expandable examples", () => {
+    const gallery = readme().split("\n## Widgets\n")[1]?.split("<details>")[0];
+    expect(gallery).toBeDefined();
+    expectPicturePairs(gallery ?? "", SHOWCASE_STILLS);
+  });
+
+  it("keeps the showcase and widget still pairs on disk", () => {
+    for (const id of [...SHOWCASE_STILLS, ...WIDGET_STILLS]) {
       expect(existsSync(join(ASSETS_DIR, `${id}.png`)), `${id}.png`).toBe(true);
       expect(
         existsSync(join(ASSETS_DIR, `${id}-light.png`)),
@@ -56,7 +81,9 @@ describe("root README", () => {
     expect(body).toMatch(
       /With `output_pair: false` \(default\), `stats\.svg` is the \*\*selected flavor\*\*/,
     );
-    expect(body).toMatch(/`false` writes the \*\*selected\*\* flavor only/);
+    expect(body).toContain(
+      "`stats.svg` for light mode and `stats-dark.svg` for dark mode",
+    );
     expect(body).not.toMatch(
       /With `output_pair: false` \(default\), `stats\.svg` is the \*\*dark\*\* card/,
     );
