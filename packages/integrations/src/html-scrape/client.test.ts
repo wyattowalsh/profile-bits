@@ -43,6 +43,28 @@ describe("createHtmlScrapeClient", () => {
     vi.restoreAllMocks();
   });
 
+  it("stops waiting for response headers when the caller cancels", async () => {
+    const abort = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const fetch = vi.fn<HtmlFetch>(() => {
+      started.resolve();
+      return new Promise(() => {});
+    });
+    const client = createHtmlScrapeClient({
+      fetch,
+      lookup: publicLookup(),
+      signal: abort.signal,
+    });
+    const result = client.scrape(PAGE_URL);
+    const failure = expect(result).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await started.promise;
+    abort.abort();
+    await failure;
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("maps the public HTML fixture into a frozen typed dump", async () => {
     const fetch = vi.fn<HtmlFetch>(async () =>
       htmlResponse(loadFixture("public.html")),

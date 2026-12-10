@@ -22,3 +22,17 @@ Chess.com, Lichess, LeetCode's GraphQL client, and Steam MUST bound requests and
 
 - **WHEN** a provider returns a decoded response larger than the permitted byte budget
 - **THEN** the client MUST cancel the body and report a classified widget failure
+
+### Requirement: Stop waiting for expired provider work
+
+RSS and HTML scrapes MUST apply their request deadline to DNS, response headers, and response reads. RSS retries MUST observe caller cancellation. The LeetCode HTML fallback MUST inherit the caller signal. WakaTime DNS MUST have a finite deadline even without an explicit caller signal. Discarded HTTP, RSS, and HTML response bodies MUST be canceled.
+
+#### Scenario: A provider operation is still pending at cancellation
+
+- **WHEN** the provider DNS resolver, header request, or retry delay remains pending after the applicable deadline or caller cancellation
+- **THEN** the client MUST stop waiting and MUST NOT proceed with another request under the expired signal
+
+#### Scenario: An abandoned header request returns a response
+
+- **WHEN** a provider transport returns a response after its caller has stopped waiting on the request deadline or cancellation
+- **THEN** the client MUST cancel that response body without delaying the original cancellation or resuming the request

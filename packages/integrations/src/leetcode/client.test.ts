@@ -55,6 +55,26 @@ function emptyScrape(): HtmlScrapeDump {
 }
 
 describe("leetcode client", () => {
+  it("stops waiting for an active HTML fallback on caller abort", async () => {
+    const abort = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const scrape = vi.fn(() => {
+      started.resolve();
+      return new Promise<HtmlScrapeDump>(() => {});
+    });
+    const client = createLeetcodeClient({
+      fetch: async () => jsonResponse(403, {}),
+      scrape,
+      signal: abort.signal,
+    });
+    const pending = client.fetchDump("octo");
+    const error = expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await started.promise;
+    abort.abort();
+    await error;
+    expect(scrape).toHaveBeenCalledOnce();
+  });
+
   it("POSTs GraphQL with variables and no Authorization", async () => {
     const fetchImpl = vi.fn(
       async (_input: string | URL | Request, init?: RequestInit) => {

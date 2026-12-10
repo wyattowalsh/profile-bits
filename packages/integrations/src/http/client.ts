@@ -8,6 +8,7 @@
 
 import type { LookupAddress } from "node:dns";
 import { promises as dnsPromises } from "node:dns";
+import { setTimeout } from "node:timers/promises";
 import {
   classifyHttp,
   HTTP_RESPONSE_MAX_BYTES,
@@ -19,7 +20,12 @@ import {
 } from "@profile-bits/core";
 import { paramsFromUrl, RequestCache, type RestCacheAuth } from "../cache.js";
 import { pinnedHttpsGet } from "../pinned-https.js";
-import { BodyLimitError, readBoundedBytes } from "../transport.js";
+import {
+  BodyLimitError,
+  discardBody,
+  readBoundedBytes,
+  waitWithSignal,
+} from "../transport.js";
 import { authorizationFromToken, authorizationHeaderValue } from "./auth.js";
 import { assertSafeYamlHeaders, buildHttpRequestHeaders } from "./headers.js";
 import { parseHttpJsonDump, parseRawBadgeJson } from "./payload.js";
@@ -143,7 +149,9 @@ export function createHttpClient(
 ): HttpClient {
   const fetchImpl = input.fetch;
   const lookup = input.lookup ?? defaultHttpLookup;
-  const sleep = input.sleep ?? defaultSleep;
+  const sleep =
+    input.sleep ??
+    ((ms) => setTimeout(ms, undefined, { signal: input.signal }));
   const token = input.token;
   const logger = input.logger;
   const cache = new RequestCache();
@@ -194,6 +202,7 @@ export function createHttpClient(
             }),
         );
       } catch (error: unknown) {
+        input.signal?.throwIfAborted();
         throw wrapFailWidget(error, authorizationHeaderValue(authorization), {
           host: hostnameOnly(request.url),
         });
@@ -271,10 +280,13 @@ async function loadJson(
       status: result.status,
     });
     if (classified === "fail_after_backoff" && attempt < HTTP_MAX_ATTEMPTS) {
-      const wait = deps.sleep(
-        httpRetryDelayMs(attempt - 1, result.headers.get("retry-after")),
+      await waitWithSignal(
+        () =>
+          deps.sleep(
+            httpRetryDelayMs(attempt - 1, result.headers.get("retry-after")),
+          ),
+        deps.signal,
       );
-      await (deps.signal === undefined ? wait : raceAbort(deps.signal, wait));
       continue;
     }
 
@@ -334,15 +346,20 @@ async function httpGet(
         signal,
         resolveValidatedAddresses(current, deps.lookup),
       );
-      const response = await performGet(current, {
-        fetch: deps.fetch,
-        addresses,
+      const response = await waitWithSignal(
+        () =>
+          performGet(current, {
+            fetch: deps.fetch,
+            addresses,
+            signal,
+            headers: hopHeaders,
+          }),
         signal,
-        headers: hopHeaders,
-      });
+        discardBody,
+      );
 
       if (REDIRECT_STATUSES.has(response.status)) {
-        await cancelRedirectBody(response);
+        discardBody(response);
         redirects += 1;
         if (redirects > HTTP_MAX_REDIRECTS) {
           throw new HttpSsrfError("too many redirects");
@@ -358,10 +375,14 @@ async function httpGet(
         continue;
       }
 
+      const readBody = classifyHttp({ status: response.status }) === "render";
+      if (!readBody) {
+        discardBody(response);
+      }
       return {
         status: response.status,
         headers: response.headers,
-        body: await readCappedBody(response, signal),
+        body: readBody ? await readCappedBody(response, signal) : "",
       };
     }
   } catch (error: unknown) {
@@ -474,21 +495,6 @@ function nextRedirectUrl(current: URL, location: string | null): URL {
     throw new HttpSsrfError("https only");
   }
   return assertSafeHttpUrl(next.href);
-}
-
-async function cancelRedirectBody(response: HttpFetchResponse): Promise<void> {
-  const body = response.body;
-  if (body == null) {
-    return;
-  }
-  const nodeDestroy = (body as { destroy?: (error?: Error) => void }).destroy;
-  if (typeof body.cancel === "function") {
-    await body.cancel();
-    return;
-  }
-  if (typeof nodeDestroy === "function") {
-    nodeDestroy.call(body);
-  }
 }
 
 async function readCappedBody(
@@ -712,10 +718,4 @@ function hopLayerError(error: unknown): never {
     throw new HttpSsrfError("timeout", { cause: error });
   }
   throw error;
-}
-
-async function defaultSleep(ms: number): Promise<void> {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }

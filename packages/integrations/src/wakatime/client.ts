@@ -21,7 +21,12 @@ import {
   isPublicUnicast,
   parseIpLiteral,
 } from "../http/ssrf.js";
-import { BodyLimitError, readBoundedBytes } from "../transport.js";
+import {
+  BodyLimitError,
+  discardBody,
+  readBoundedBytes,
+  waitWithSignal,
+} from "../transport.js";
 import { resolveStatsUrl, UnsafeApiDomainError } from "./api-domain.js";
 import { WakatimeRequestCache } from "./cache.js";
 import type { ExtraGetResult } from "./extra.js";
@@ -202,10 +207,19 @@ export function createWakatimeClient(
     if (resolved?.hostname === hostname) {
       return resolved.addresses;
     }
-    const addresses = await waitWithSignal(
-      () => assertPublicResolvedAddresses(hostname, lookup),
-      signal,
-    );
+    let addresses: readonly HttpLookupAddress[];
+    try {
+      addresses = await waitWithSignal(
+        () => assertPublicResolvedAddresses(hostname, lookup),
+        requestSignal(signal),
+      );
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof WakatimeClientError) {
+        throw error;
+      }
+      throw new WakatimeClientError("fail_widget", "api_domain lookup failed");
+    }
     resolved = { hostname, addresses };
     return addresses;
   }
@@ -355,6 +369,7 @@ async function fetchStatsUncached(input: {
             auth: input.auth,
           }),
         signal,
+        discardBody,
       );
       status = response.status;
       body = parseJsonText(await readCappedBody(response, signal));
@@ -472,6 +487,7 @@ async function fetchExtraUncached(input: {
             auth: input.auth,
           }),
         signal,
+        discardBody,
       );
       status = response.status;
       body = parseJsonText(await readCappedBody(response, signal));
@@ -587,32 +603,6 @@ function waitForRetry(
   return signal === undefined
     ? sleep(delay)
     : waitWithSignal(() => sleep(delay, signal), signal);
-}
-
-async function waitWithSignal<T>(
-  start: () => Promise<T>,
-  signal?: AbortSignal,
-): Promise<T> {
-  if (signal === undefined) {
-    return start();
-  }
-  signal.throwIfAborted();
-  let onAbort: (() => void) | undefined;
-  const aborted = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-  try {
-    const result = Promise.resolve().then(() => {
-      signal.throwIfAborted();
-      return start();
-    });
-    return await Promise.race([result, aborted]);
-  } finally {
-    if (onAbort !== undefined) {
-      signal.removeEventListener("abort", onAbort);
-    }
-  }
 }
 
 function elapsedMs(started: number): number {

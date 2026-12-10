@@ -6,7 +6,12 @@
 import type { HtmlScrapeDump } from "../html-scrape/client.js";
 import { scrapeHtml } from "../html-scrape/client.js";
 import { HTTP_MAX_BYTES } from "../http/ssrf.js";
-import { BodyLimitError, readBoundedBytes } from "../transport.js";
+import {
+  BodyLimitError,
+  discardBody,
+  readBoundedBytes,
+  waitWithSignal,
+} from "../transport.js";
 import { leetcodeAuthorizationHeader } from "./auth.js";
 import {
   dumpFromHtml,
@@ -125,7 +130,8 @@ function assertLeetcodeHost(url: string): void {
 
 export function createLeetcodeClient(input: CreateLeetcodeClientInput = {}) {
   const fetchImpl = input.fetch ?? fetch;
-  const scrapeImpl = input.scrape ?? scrapeHtml;
+  const scrapeImpl =
+    input.scrape ?? ((url) => scrapeHtml(url, { signal: input.signal }));
   const cache = new Map<string, Promise<LeetcodeDump>>();
 
   async function load(username: string): Promise<LeetcodeDump> {
@@ -147,16 +153,20 @@ export function createLeetcodeClient(input: CreateLeetcodeClientInput = {}) {
     let response: Response;
     let body: string;
     try {
-      signal.throwIfAborted();
-      response = await fetchImpl(LEETCODE_GRAPHQL_URL, {
-        method: "POST",
-        headers,
-        redirect: "error",
+      response = await waitWithSignal(
+        () =>
+          fetchImpl(LEETCODE_GRAPHQL_URL, {
+            method: "POST",
+            headers,
+            redirect: "error",
+            signal,
+            body: JSON.stringify({ query: LEETCODE_QUERY, variables }),
+          }),
         signal,
-        body: JSON.stringify({ query: LEETCODE_QUERY, variables }),
-      });
+        discardBody,
+      );
       if (response.status === 403) {
-        void response.body?.cancel().catch(() => undefined);
+        discardBody(response);
       }
       body =
         response.status === 403
@@ -215,7 +225,7 @@ export function createLeetcodeClient(input: CreateLeetcodeClientInput = {}) {
     assertLeetcodeHost(url);
     let scrape: HtmlScrapeDump;
     try {
-      scrape = await scrapeImpl(url);
+      scrape = await waitWithSignal(() => scrapeImpl(url), input.signal);
       input.signal?.throwIfAborted();
     } catch (cause: unknown) {
       input.signal?.throwIfAborted();
@@ -237,6 +247,7 @@ export function createLeetcodeClient(input: CreateLeetcodeClientInput = {}) {
 
   return {
     async fetchDump(user: string): Promise<LeetcodeDump> {
+      input.signal?.throwIfAborted();
       const username = user.trim();
       if (username === "") {
         throw new LeetcodeClientError(

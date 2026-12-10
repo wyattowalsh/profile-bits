@@ -4,6 +4,7 @@
  * login walls and ToS-hostile/challenge pages → freeze dump.
  */
 
+import { setTimeout } from "node:timers/promises";
 import {
   publicUrlParts,
   type RunLogEvent,
@@ -12,6 +13,7 @@ import {
 } from "@profile-bits/core";
 import { paramsFromUrl, RequestCache } from "../cache.js";
 import { isGithubOwnedHost } from "../rss/hosts.js";
+import { waitWithSignal } from "../transport.js";
 import {
   type HtmlParseResult,
   type HtmlScrapeDump,
@@ -63,6 +65,7 @@ export type CreateHtmlScrapeClientInput = {
   lookup?: HtmlLookup;
   sleep?: (ms: number) => Promise<void>;
   logger?: RunLogSink;
+  signal?: AbortSignal;
 };
 
 export type HtmlScrapeClient = {
@@ -85,12 +88,15 @@ export function createHtmlScrapeClient(
 ): HtmlScrapeClient {
   const fetchImpl = input.fetch;
   const lookup = input.lookup;
-  const sleep = input.sleep ?? defaultSleep;
+  const sleep =
+    input.sleep ??
+    ((ms) => setTimeout(ms, undefined, { signal: input.signal }));
   const logger = input.logger;
   const cache = new RequestCache();
 
   return {
     async scrape(urlString) {
+      input.signal?.throwIfAborted();
       const url = parsePageUrl(urlString);
       if (isGithubOwnedHost(url.hostname)) {
         throw new HtmlScrapeError(
@@ -115,6 +121,7 @@ export function createHtmlScrapeClient(
             lookup,
             sleep,
             logger,
+            signal: input.signal,
           }),
       );
     },
@@ -146,15 +153,22 @@ async function loadHtml(
     lookup?: HtmlLookup;
     sleep: (ms: number) => Promise<void>;
     logger?: RunLogSink;
+    signal?: AbortSignal;
   },
 ): Promise<HtmlScrapeDump> {
   let lastStatus: number | undefined;
   for (let attempt = 1; attempt <= HTML_MAX_ATTEMPTS; attempt += 1) {
+    deps.signal?.throwIfAborted();
     const started = Date.now();
     let result: Awaited<ReturnType<typeof ssrfGet>>;
     try {
-      result = await ssrfGet(url, { fetch: deps.fetch, lookup: deps.lookup });
+      result = await ssrfGet(url, {
+        fetch: deps.fetch,
+        lookup: deps.lookup,
+        signal: deps.signal,
+      });
     } catch (error: unknown) {
+      deps.signal?.throwIfAborted();
       emitHtmlCall(deps.logger, url, started, { outcome: "fail_widget" });
       throw wrapFailWidget(error);
     }
@@ -196,7 +210,10 @@ async function loadHtml(
         outcome: "fail_widget",
         status: result.status,
       });
-      await deps.sleep(HTML_RETRY_BACKOFF_MS[attempt - 1] ?? 800);
+      await waitWithSignal(
+        () => deps.sleep(HTML_RETRY_BACKOFF_MS[attempt - 1] ?? 800),
+        deps.signal,
+      );
       continue;
     }
 
@@ -327,10 +344,4 @@ function wrapFailWidget(error: unknown, status?: number): HtmlScrapeError {
   const message =
     error instanceof Error ? error.message : "HTML scrape request failed";
   return new HtmlScrapeError("fail_widget", message, status, { cause: error });
-}
-
-async function defaultSleep(ms: number): Promise<void> {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }

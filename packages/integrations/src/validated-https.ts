@@ -1,5 +1,6 @@
 import { type HttpLookup, resolveValidatedAddresses } from "./http/ssrf.js";
 import { pinnedHttpsGet } from "./pinned-https.js";
+import { waitWithSignal } from "./transport.js";
 
 type FetchPort = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -14,10 +15,9 @@ export async function validatedHttpsGet(input: {
   get?: typeof pinnedHttpsGet;
 }) {
   const { url, lookup, signal, headers } = input;
-  signal.throwIfAborted();
-  const addresses = await abortable(
+  const addresses = await waitWithSignal(
+    () => resolveValidatedAddresses(url, lookup),
     signal,
-    resolveValidatedAddresses(url, lookup),
   );
   signal.throwIfAborted();
   if (input.fetch !== undefined) {
@@ -30,22 +30,4 @@ export async function validatedHttpsGet(input: {
     });
   }
   return (input.get ?? pinnedHttpsGet)(url, addresses, signal, headers);
-}
-
-async function abortable<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
-  let abort: (() => void) | undefined;
-  const aborted = new Promise<never>((_, reject) => {
-    abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) {
-      abort();
-    }
-  });
-  try {
-    return await Promise.race([work, aborted]);
-  } finally {
-    if (abort !== undefined) {
-      signal.removeEventListener("abort", abort);
-    }
-  }
 }

@@ -33,6 +33,53 @@ describe("createRssClient", () => {
     vi.restoreAllMocks();
   });
 
+  it("stops waiting for DNS on the request deadline", async () => {
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+    const started = Promise.withResolvers<void>();
+    const lookup: RssLookup = () => {
+      started.resolve();
+      return new Promise(() => {});
+    };
+    const fetch = vi.fn<RssFetch>();
+    const result = createRssClient({ fetch, lookup }).fetchFeed(FEED_URL);
+    const failure = expect(result).rejects.toMatchObject({
+      name: "RssClientError",
+      outcome: "fail_widget",
+    });
+    await started.promise;
+    deadline.abort(new DOMException("lookup deadline", "TimeoutError"));
+    await failure;
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("cancels an unused error body and stops waiting for retry on abort", async () => {
+    const abort = new AbortController();
+    const retryStarted = Promise.withResolvers<void>();
+    const cancel = vi.fn();
+    const fetch = vi.fn<RssFetch>(
+      async () => new Response(new ReadableStream({ cancel }), { status: 503 }),
+    );
+    const client = createRssClient({
+      fetch,
+      lookup: publicLookup(),
+      signal: abort.signal,
+      sleep: () => {
+        retryStarted.resolve();
+        return new Promise(() => {});
+      },
+    });
+    const pending = client.fetchFeed(FEED_URL);
+    const rejection = expect(pending).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await retryStarted.promise;
+    expect(cancel).toHaveBeenCalledOnce();
+    abort.abort();
+    await rejection;
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("parses the Atom fixture into a full frozen list", async () => {
     const fetch = vi.fn<RssFetch>(async () =>
       xmlResponse(loadFixture("atom.xml")),

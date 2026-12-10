@@ -1,9 +1,11 @@
+import { setTimeout } from "node:timers/promises";
 import {
   publicUrlParts,
   type RunLogEvent,
   type RunLogSink,
   type SkipFailOutcome,
 } from "@profile-bits/core";
+import { waitWithSignal } from "../transport.js";
 import { RssRequestCache } from "./cache.js";
 import { isGithubOwnedHost } from "./hosts.js";
 import {
@@ -68,7 +70,9 @@ export type RssClient = {
 export function createRssClient(input: CreateRssClientInput = {}): RssClient {
   const fetchImpl = input.fetch;
   const lookup = input.lookup;
-  const sleep = input.sleep ?? defaultSleep;
+  const sleep =
+    input.sleep ??
+    ((ms) => setTimeout(ms, undefined, { signal: input.signal }));
   const logger = input.logger;
   const cache = new RssRequestCache();
 
@@ -127,8 +131,10 @@ async function loadFeed(
         fetch: deps.fetch,
         lookup: deps.lookup,
         signal: deps.signal,
+        readBody: (status) => status >= 200 && status < 300,
       });
     } catch (error: unknown) {
+      deps.signal?.throwIfAborted();
       emitRssCall(deps.logger, url, started, { outcome: "fail_widget" });
       throw wrapFailWidget(error);
     }
@@ -156,8 +162,12 @@ async function loadFeed(
         outcome: "fail_widget",
         status: result.status,
       });
-      await deps.sleep(
-        rssRetryDelayMs(attempt - 1, result.headers.get("retry-after")),
+      await waitWithSignal(
+        () =>
+          deps.sleep(
+            rssRetryDelayMs(attempt - 1, result.headers.get("retry-after")),
+          ),
+        deps.signal,
       );
       continue;
     }
@@ -217,11 +227,5 @@ function wrapFailWidget(error: unknown): RssClientError {
     error instanceof Error ? error.message : "RSS feed request failed";
   return new RssClientError("fail_widget", message, undefined, {
     cause: error,
-  });
-}
-
-async function defaultSleep(ms: number): Promise<void> {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
   });
 }

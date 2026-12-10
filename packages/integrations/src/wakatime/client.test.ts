@@ -283,6 +283,36 @@ describe("isBlockedAddress", () => {
 });
 
 describe("createWakatimeClient", () => {
+  it("bounds DNS before the request even without a caller signal", async () => {
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+    const started = Promise.withResolvers<void>();
+    const lookup: typeof publicLookup = () => {
+      started.resolve();
+      return new Promise(() => {});
+    };
+    const fetch = vi.fn();
+    const client = createWakatimeClient({
+      token: TOKEN,
+      apiDomain: "wakapi.dev",
+      fetch,
+      lookup,
+    });
+    const pending = client.fetchStats({
+      range: "last_7_days",
+      include: [],
+      limit: 1,
+    });
+    const failure = expect(pending).rejects.toMatchObject({
+      name: "WakatimeClientError",
+      message: "api_domain lookup failed",
+    });
+    await started.promise;
+    deadline.abort(new DOMException("lookup deadline", "TimeoutError"));
+    await failure;
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("honors an already-aborted run before lookup or fetch", async () => {
     const fetch = vi.fn();
     const lookup = vi.fn(publicLookup);

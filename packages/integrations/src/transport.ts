@@ -11,6 +11,39 @@ export class BodyLimitError extends Error {
   }
 }
 
+/** Stop waiting on abort and optionally dispose of a result delivered afterward. */
+export async function waitWithSignal<T>(
+  start: () => Promise<T>,
+  signal?: AbortSignal,
+  discard?: (result: T) => void,
+): Promise<T> {
+  if (signal === undefined) {
+    return start();
+  }
+  signal.throwIfAborted();
+  const aborted = Promise.withResolvers<never>();
+  const onAbort = () => aborted.reject(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+  const operation = Promise.resolve().then(() => {
+    signal.throwIfAborted();
+    return start();
+  });
+  try {
+    return await Promise.race([operation, aborted.promise]);
+  } catch (error) {
+    if (signal.aborted && discard !== undefined) {
+      void operation.then(discard).catch(() => undefined);
+    }
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+export function discardBody(response: Pick<ByteResponse, "body">): void {
+  void response.body?.cancel().catch(() => undefined);
+}
+
 /** Enforce decoded byte limits even for chunked or misleading responses. */
 export async function readBoundedBytes(
   response: ByteResponse,

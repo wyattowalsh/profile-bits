@@ -33,6 +33,69 @@ function jsonResponse(
 describe("createHttpClient", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("does not let a stalled 429 body prevent a successful retry", async () => {
+    const cancel = vi.fn();
+    const fetch = vi
+      .fn<HttpFetch>()
+      .mockResolvedValueOnce(
+        new Response(new ReadableStream({ cancel }), { status: 429 }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+    const sleep = vi.fn(async () => {});
+    const client = createHttpClient({ fetch, lookup: publicLookup(), sleep });
+    await expect(client.fetchJson({ url: JSON_URL })).resolves.toEqual({
+      ok: true,
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(200);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("bounds an injected request that does not settle on its own", async () => {
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+    const started = Promise.withResolvers<void>();
+    const fetch = vi.fn<HttpFetch>(() => {
+      started.resolve();
+      return new Promise(() => {});
+    });
+    const client = createHttpClient({ fetch, lookup: publicLookup() });
+    const result = client.fetchJson({ url: JSON_URL });
+    const failure = expect(result).rejects.toMatchObject({ code: "timeout" });
+    await started.promise;
+    deadline.abort(new DOMException("header deadline", "TimeoutError"));
+    await failure;
+  });
+
+  it("disposes a response that arrives after the caller has stopped waiting", async () => {
+    const controller = new AbortController();
+    const reason = new Error("caller canceled");
+    const started = Promise.withResolvers<void>();
+    const headers = Promise.withResolvers<Response>();
+    const fetch = vi.fn<HttpFetch>(() => {
+      started.resolve();
+      return headers.promise;
+    });
+    const client = createHttpClient({
+      fetch,
+      lookup: publicLookup(),
+      signal: controller.signal,
+    });
+    const result = client.fetchJson({ url: JSON_URL });
+    const failure = expect(result).rejects.toBe(reason);
+    await started.promise;
+    controller.abort(reason);
+    await failure;
+
+    const cancel = vi.fn();
+    headers.resolve(new Response(new ReadableStream({ cancel })));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("coalesces two 200 GETs on one instance", async () => {

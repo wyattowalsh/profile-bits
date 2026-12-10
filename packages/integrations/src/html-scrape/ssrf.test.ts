@@ -311,6 +311,7 @@ describe("ssrfGet", () => {
     const result = await ssrfGet(PAGE_URL, { lookup });
     expect(result.status).toBe(200);
     expect(result.body).toBe("<html></html>");
+    expect(lookup).toHaveBeenCalledOnce();
     expect(httpsRequestMock).toHaveBeenCalledTimes(1);
     expect(captured.firstArg).not.toBeInstanceOf(URL);
     expect(captured.options?.hostname).toBe("example.com");

@@ -1,4 +1,3 @@
-import { BodyLimitError, readBoundedBytes } from "../transport.js";
 /**
  * DNS-pinned https GET for RSS. Injectable lookup + fetch.
  * ssrfcheck (names, userinfo, decimal/octal IPs) then ipaddr.js allow-only-unicast
@@ -11,6 +10,12 @@ import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import ipaddr from "ipaddr.js";
 import { isSSRFSafeURL } from "ssrfcheck";
+import {
+  BodyLimitError,
+  discardBody,
+  readBoundedBytes,
+  waitWithSignal,
+} from "../transport.js";
 import { isGithubOwnedHost } from "./hosts.js";
 
 export const RSS_MAX_BYTES = 1_048_576;
@@ -72,6 +77,9 @@ export type SsrfDeps = {
   fetch?: RssFetch;
   lookup?: RssLookup;
   signal?: AbortSignal | undefined;
+  headers?: Record<string, string>;
+  assertUrl?: (url: URL) => void;
+  readBody?: (status: number) => boolean;
 };
 
 export type SsrfGetResult = {
@@ -101,17 +109,24 @@ export async function ssrfGet(
   let redirects = 0;
 
   for (;;) {
-    signal.throwIfAborted();
-    const addresses = await assertSafeHop(current, lookup);
-    signal.throwIfAborted();
-    const response = await performGet(current, {
-      fetch: deps.fetch,
-      addresses,
+    const addresses = await waitWithSignal(async () => {
+      deps.assertUrl?.(current);
+      return assertSafeHop(current, lookup);
+    }, signal);
+    const response = await waitWithSignal(
+      () =>
+        performGet(current, {
+          fetch: deps.fetch,
+          addresses,
+          signal,
+          headers: deps.headers ?? { ...RSS_REQUEST_HEADERS },
+        }),
       signal,
-    });
+      discardBody,
+    );
 
     if (REDIRECT_STATUSES.has(response.status)) {
-      await cancelRedirectBody(response);
+      discardBody(response);
       redirects += 1;
       if (redirects > RSS_MAX_REDIRECTS) {
         throw new RssSsrfError("too many redirects");
@@ -120,10 +135,14 @@ export async function ssrfGet(
       continue;
     }
 
+    const readBody = deps.readBody?.(response.status) ?? true;
+    if (!readBody) {
+      discardBody(response);
+    }
     return {
       status: response.status,
       headers: response.headers,
-      body: await readCappedBody(response, signal),
+      body: readBody ? await readCappedBody(response, signal) : "",
       url: current.href,
     };
   }
@@ -135,17 +154,23 @@ async function performGet(
     fetch?: RssFetch;
     addresses: readonly RssLookupAddress[];
     signal: AbortSignal;
+    headers: Record<string, string>;
   },
 ): Promise<RssFetchResponse> {
   if (options.fetch != null) {
     return options.fetch(url.href, {
       method: "GET",
       redirect: "manual",
-      headers: { ...RSS_REQUEST_HEADERS },
+      headers: options.headers,
       signal: options.signal,
     });
   }
-  return pinnedHttpsGet(url, options.addresses, options.signal);
+  return pinnedHttpsGet(
+    url,
+    options.addresses,
+    options.signal,
+    options.headers,
+  );
 }
 
 function parseHttpsUrl(urlString: string): URL {
@@ -251,21 +276,6 @@ function nextRedirectUrl(current: URL, location: string | null): URL {
   return assertSafeRssUrl(next.href);
 }
 
-async function cancelRedirectBody(response: RssFetchResponse): Promise<void> {
-  const body = response.body;
-  if (body == null) {
-    return;
-  }
-  const nodeDestroy = (body as { destroy?: (error?: Error) => void }).destroy;
-  if (typeof body.cancel === "function") {
-    await body.cancel();
-    return;
-  }
-  if (typeof nodeDestroy === "function") {
-    nodeDestroy.call(body);
-  }
-}
-
 async function readCappedBody(
   response: RssFetchResponse,
   signal: AbortSignal,
@@ -286,6 +296,7 @@ function pinnedHttpsGet(
   url: URL,
   addresses: readonly RssLookupAddress[],
   signal: AbortSignal,
+  requestHeaders: Record<string, string>,
 ): Promise<RssFetchResponse> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -334,7 +345,7 @@ function pinnedHttpsGet(
         port,
         path,
         servername: hostname,
-        headers: { ...RSS_REQUEST_HEADERS },
+        headers: requestHeaders,
         lookup(lookupHostname, options, callback) {
           const all = typeof options === "object" && options.all === true;
           if (all) {
