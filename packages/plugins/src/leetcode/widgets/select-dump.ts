@@ -18,6 +18,9 @@ export type SolvedMeter = {
 };
 
 const OVERALL_DIFFICULTY = "All";
+const SUBMISSION_MAX_WEEKS = 26;
+const UTC_DAY_MS = 86_400_000;
+const UTC_WEEK_MS = 7 * UTC_DAY_MS;
 
 export function asDumpRecord(value: unknown): Record<string, unknown> | null {
   if (value != null && typeof value === "object" && !Array.isArray(value)) {
@@ -156,21 +159,38 @@ export function submissionWeeks(payload: unknown): HeatmapWeek[] {
     })
     .filter((day) => !Number.isNaN(day.date.getTime()))
     .toSorted((a, b) => a.date.getTime() - b.date.getTime());
-  const grouped = new Map<string, HeatmapWeek["days"][number][]>();
+  const first = days[0];
+  const latest = days.at(-1);
+  if (first === undefined || latest === undefined) {
+    return [];
+  }
+  const lastWeek = utcWeekStart(latest.date);
+  const firstWeek = Math.max(
+    utcWeekStart(first.date),
+    lastWeek - (SUBMISSION_MAX_WEEKS - 1) * UTC_WEEK_MS,
+  );
+  const grouped = new Map<number, HeatmapWeek["days"][number][]>();
   for (const day of days) {
-    const weekday = day.date.getUTCDay();
-    const start = new Date(day.date);
-    start.setUTCDate(start.getUTCDate() - weekday);
-    const key = start.toISOString().slice(0, 10);
+    const key = utcWeekStart(day.date);
+    if (key < firstWeek) {
+      continue;
+    }
     const list = grouped.get(key) ?? [];
     list.push({
       date: day.date.toISOString().slice(0, 10),
       count: day.count,
-      weekday,
+      weekday: day.date.getUTCDay(),
     });
     grouped.set(key, list);
   }
-  return [...grouped.values()]
-    .slice(-26)
-    .map((weekDays) => ({ days: weekDays }));
+  const weeks: HeatmapWeek[] = [];
+  for (let week = firstWeek; week <= lastWeek; week += UTC_WEEK_MS) {
+    weeks.push({ days: grouped.get(week) ?? [] });
+  }
+  return weeks;
+}
+
+function utcWeekStart(date: Date): number {
+  const midnight = Math.floor(date.getTime() / UTC_DAY_MS) * UTC_DAY_MS;
+  return midnight - date.getUTCDay() * UTC_DAY_MS;
 }

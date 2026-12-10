@@ -17,3 +17,12 @@ The contribution widget MUST calculate current streaks against an explicit UTC c
 
 - **WHEN** the latest positive day precedes the reference date by more than one day
 - **THEN** historical longest remains available and current MUST be zero
+
+### Requirement: Submission heatmaps retain elapsed weeks
+
+The LeetCode heatmap MUST display a contiguous sequence of up to 26 UTC weeks ending in the latest recorded submission week. Weeks with no submissions MUST occupy empty columns without creating submission counts.
+
+#### Scenario: Submissions have an inactive week between them
+
+- **WHEN** the cached data contains submissions separated by a complete inactive UTC week
+- **THEN** the widget MUST keep the inactive column if it falls within the displayed window

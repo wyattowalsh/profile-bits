@@ -32,4 +32,36 @@ describe("heatmapViewModel", () => {
       }),
     ).toEqual({ empty: true, title: NO_CALENDAR, weeks: [] });
   });
+
+  it("keeps an inactive calendar week between recorded activity", () => {
+    const model = heatmapViewModel({
+      userCalendar: {
+        submissionCalendar: {
+          "2026-02-10": 5,
+          "2026-01-25": 1,
+          "2026-02-01": 0,
+        },
+      },
+    });
+    expect(model.weeks).toEqual([
+      { days: [{ date: "2026-01-25", count: 1, weekday: 0 }] },
+      { days: [] },
+      { days: [{ date: "2026-02-10", count: 5, weekday: 2 }] },
+    ]);
+  });
+
+  it("limits the calendar to 26 elapsed weeks even when activity is sparse", () => {
+    const model = heatmapViewModel({
+      userCalendar: {
+        submissionCalendar: {
+          "2026-01-05": 9,
+          "2026-12-01": 3,
+        },
+      },
+    });
+    expect(model.weeks).toHaveLength(26);
+    expect(model.weeks.flatMap((week) => week.days)).toEqual([
+      { date: "2026-12-01", count: 3, weekday: 2 },
+    ]);
+  });
 });

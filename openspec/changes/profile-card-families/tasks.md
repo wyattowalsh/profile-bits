@@ -3,6 +3,7 @@
 - [x] 1.1 Add bounded project metadata from existing repo fields.
 - [x] 1.2 Preserve editorial order and display source context and summaries.
 - [x] 1.3 Anchor contribution streaks to the reference UTC day and verify stale fixtures.
+- [x] 1.4 Verify calendar spacing and the 26-week window for LeetCode submissions.
 
 ## 2. Showcase
 
