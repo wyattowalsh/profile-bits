@@ -62,6 +62,19 @@ const PLUGIN_REQUEST: PreviewRequest = {
   user: "octocat",
 };
 
+it("exports the global animation option independently of widget animation", () => {
+  const request = {
+    ...PLUGIN_REQUEST,
+    options: { ...YAML_OPTIONS, animated: true },
+  };
+  expect(exportWorkflow(packEmitterState(request)).configYml).toContain(
+    "\nanimated: true\n",
+  );
+  expect(exportWorkflow(packEmitterState(PLUGIN_REQUEST)).configYml).toContain(
+    "\nanimated: false\n",
+  );
+});
+
 const TOKEN_LITERALS = [
   "ghp_secretleaktoken",
   "gho_secretleaktoken",

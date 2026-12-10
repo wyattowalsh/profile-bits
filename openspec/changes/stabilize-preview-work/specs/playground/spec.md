@@ -32,3 +32,25 @@ The preview service MUST use the shared output descriptors for widget, format an
 
 - **WHEN** an edit supersedes a pending manual render
 - **THEN** the UI MUST clear the old loading state without presenting the outdated result
+
+#### Scenario: Preview without a GitHub login
+
+- **WHEN** the playground has no GitHub login
+- **THEN** GitHub previews MUST use fixture data
+- **AND** an explicitly configured public RSS feed or HTTP JSON source MAY preview through its existing provider policy
+
+#### Scenario: Preview motion and workflow export
+
+- **WHEN** the user changes the playground's global animation setting
+- **THEN** the setting MUST round-trip through the permalink and workflow export
+- **AND** reduced-motion preferences MUST suppress preview animation without changing the exported setting
+
+#### Scenario: A preview fails
+
+- **WHEN** an automatic or manual preview reports a failure
+- **THEN** the UI MUST expose an action to retry the current request
+
+#### Scenario: A pasted GitHub credential resembles a preview field
+
+- **WHEN** the login or public URL field contains a recognized GitHub credential
+- **THEN** preview requests and permalinks MUST omit the credential

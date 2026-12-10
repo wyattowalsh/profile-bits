@@ -21,6 +21,7 @@ import {
 } from "@profile-bits/core";
 import { registeredWidgetsForPack } from "../preview/preview-registry";
 import {
+  containsGithubCredential,
   isPreviewChipPreset,
   isPreviewChipType,
   isPreviewCodingIncludeToken,
@@ -183,9 +184,6 @@ const WAKATIME_TOKEN_EXPR = `\${{ secrets.WAKATIME_TOKEN }}`;
 const SPOTIFY_TOKEN_EXPR = `\${{ secrets.SPOTIFY_TOKEN }}`;
 const STEAM_TOKEN_EXPR = `\${{ secrets.STEAM_TOKEN }}`;
 const SCHEDULE_CRON = "0 0 * * *";
-
-const TOKEN_LITERAL =
-  /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+/;
 
 export type ExportWorkflowWidgets = {
   demo?: PreviewDemoOptions;
@@ -460,7 +458,7 @@ function renderWidgetBlocks(
 
 function resolveUser(user: string): string {
   const trimmed = user.trim();
-  if (trimmed === "" || TOKEN_LITERAL.test(trimmed)) {
+  if (trimmed === "" || containsGithubCredential(trimmed)) {
     return GITHUB_USER_EXPR;
   }
   return yamlScalar(trimmed);
@@ -494,7 +492,9 @@ function packConfigLines(
   if (plugin === "crates" || plugin === "npm" || plugin === "pypi") {
     const name = state.package?.trim();
     const selected =
-      name && /^[A-Za-z0-9_@./-]+$/.test(name) && !TOKEN_LITERAL.test(name)
+      name &&
+      /^[A-Za-z0-9_@./-]+$/.test(name) &&
+      !containsGithubCredential(name)
         ? name
         : PACKAGE_EXAMPLES[plugin];
     return [`    package: ${yamlScalar(selected)}`];
@@ -507,7 +507,7 @@ function packConfigLines(
     case "codeforces": {
       const user = state.user.trim();
       const valid =
-        !TOKEN_LITERAL.test(user) &&
+        !containsGithubCredential(user) &&
         /^[A-Za-z0-9_.-]+$/.test(user) &&
         (plugin !== "bluesky" || user.includes("."));
       return [

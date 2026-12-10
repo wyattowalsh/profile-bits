@@ -23,7 +23,7 @@ One client instance per Action/playground run, shared by every widget that needs
 
 ## Rss fixtures
 
-Playground/docs wrap **rss XML fixtures** under `packages/integrations/src/rss/fixtures/` (Atom/RSS 2.0, empty, malformed, XXE). That is the rss integration’s own fixture mode — **not** a second static JSON pack. Do not invent a second static fixture pack. **Zero live feeds.**
+Playground/docs wrap **rss XML fixtures** under `packages/integrations/src/rss/fixtures/` (Atom/RSS 2.0, empty, malformed, XXE). The RSS integration owns these fixtures. Fixture rendering stays offline. An explicit public HTTPS feed URL uses the existing preview SSRF and origin checks.
 
 ## GitHub crawl
 
@@ -43,7 +43,7 @@ Playground/docs wrap **rss XML fixtures** under `packages/integrations/src/rss/f
 - SSRF: ssrfcheck then ipaddr allow-only-unicast after IPv4-mapped unwrap. Mixed A/AAAA fails closed. `redirect: "manual"`, max 5 hops, 1 MiB body cap. Drop `Authorization` on cross-origin `Location`; do not restore after a foreign hop (Fetch sticky drop). Chips origin allowlist `shieldcn.dev` + `img.shields.io` **in addition to** existing SSRF.
 - Preset expander under `src/http/presets.ts`; closed presets `shieldcn` | `shields`; types `npm` | `stars` | `forks` | `license` | `release` | `issues` | `prs` | `ci`. `normalizeBadgeJson`. Fixtures under `src/http/fixtures/chips/` (`chipFixture`).
 - `classifyHttp` is separate from GitHub: 401/404 `fail_widget` (no retry); 403/429/5xx retry then `fail_widget`.
-- Playground/docs: fixtures only. Zero live URLs.
+- Playground/docs default to offline fixtures. An explicit public HTTPS JSON URL uses the existing preview SSRF and origin checks. Live badge presets require the preview service flag and the preset host allowlist.
 
 ## Elbow clients
 

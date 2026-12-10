@@ -2,7 +2,10 @@
 
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import type { PreviewFile } from "@/src/preview/types";
+import {
+  containsGithubCredential,
+  type PreviewFile,
+} from "@/src/preview/types";
 import type { ExportWorkflowResult } from "./export-workflow";
 
 /** Playground README-mode pane. Bytes come from PreviewFile props. */
@@ -14,8 +17,6 @@ export const README_APNG_MIME = "image/png";
 export const README_EMBED_EXAMPLE = "![](./profile-bits/…)";
 
 const README_IMAGE_EXT = /\.(?:svg|png|jpe?g|gif|webp|ico)$/i;
-const TOKEN_LITERAL =
-  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+/;
 const REMOTE_URL = /https?:\/\//i;
 type WidgetOutputFile = ExportWorkflowResult["outputPlan"][number];
 
@@ -130,7 +131,7 @@ function isApng(file: PreviewFile): boolean {
 }
 
 function isRemoteOrToken(value: string): boolean {
-  return REMOTE_URL.test(value) || TOKEN_LITERAL.test(value);
+  return REMOTE_URL.test(value) || containsGithubCredential(value);
 }
 
 function normalizeFilename(filename: string): string {

@@ -1,6 +1,6 @@
 import { type ThemeConfig, themeMembersFor } from "@profile-bits/core";
 import { TakumiRenderError, TakumiTreeError } from "@profile-bits/renderer";
-import { pickOptions } from "../../../src/preview/permalink";
+import { pickOptions, pickPreviewUser } from "../../../src/preview/permalink";
 import { validateEnabledWidgets } from "../../../src/preview/preview-registry";
 import {
   assertPreviewOrigin,
@@ -128,7 +128,13 @@ function parsePreviewRequest(value: unknown): PreviewRequest | undefined {
   if (options.languages?.include_private === true) {
     options.languages.include_private = false;
   }
-  const globals = { options, format, theme, output_pair, user };
+  const globals = {
+    options,
+    format,
+    theme,
+    output_pair,
+    user: pickPreviewUser(user),
+  };
 
   if (scope === "plugin") {
     if (plugin === undefined) {
@@ -240,7 +246,7 @@ async function renderRequest(request: Request): Promise<Response> {
       body.user.trim() === ""
         ? await renderPreview(
             { ...body, user: DEFAULT_PREVIEW_REQUEST.user },
-            { signal, fixturesOnly: true },
+            { signal, fixturesOnly: !hasSelectedPublicSource(body) },
           )
         : await renderPreview(body, { signal });
     signal.throwIfAborted();
@@ -278,6 +284,25 @@ async function renderRequest(request: Request): Promise<Response> {
     }
     throw error;
   }
+}
+
+function hasSelectedPublicSource(body: PreviewRequest): boolean {
+  if (body.scope === "bit") return false;
+  if (body.widget !== undefined) {
+    return (
+      (body.widget === "feed" && body.options.feed?.url !== undefined) ||
+      (body.widget === "json" && body.options.json?.url !== undefined)
+    );
+  }
+  if (body.scope !== "plugin") return false;
+  return (
+    (body.plugin === "rss" &&
+      body.options.feed?.url !== undefined &&
+      (body.enabled?.includes("feed") ?? true)) ||
+    (body.plugin === "http" &&
+      body.options.json?.url !== undefined &&
+      (body.enabled?.includes("json") ?? true))
+  );
 }
 
 export function GET(_request: Request): Response {

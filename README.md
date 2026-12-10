@@ -48,6 +48,8 @@ README delivery is the **Action committing widget files**. Paste relative `![](.
 > [!NOTE]
 > There is **no public embed API**. The docs playground is layout preview plus YAML/markdown codegen. `just render` / `profile-bits render` is a local engine runner, not an embed API. `/generate/catalog` is a first-party visual gallery, not a marketplace. Gist is an optional `output_action`, not a CDN. Customize via yaml plus first-party `http` / `rss` / `chips`, not a user plugin loader.
 
+The playground uses sample GitHub data when you leave the GitHub login blank. For an RSS feed or HTTP JSON widget, enter a public HTTPS URL to request a preview through the provider’s configured access policy. Reduced motion changes how the playground renders the preview. Your exported YAML preserves your animation setting.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/how-it-works-light.png">

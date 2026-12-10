@@ -8,3 +8,5 @@
 - [x] 2.1 Use core output descriptors with paired and multi-widget fixture coverage.
 - [x] 2.2 Bound preview cache size and in-flight work with deterministic tests.
 - [x] 2.3 Cover stale request recovery and keyboard interaction in the docs UI.
+- [x] 2.4 Verify public URL entry, automatic preview retry, and animation export under reduced motion.
+- [x] 2.5 Verify credential-shaped field values stay out of preview requests and permalinks.

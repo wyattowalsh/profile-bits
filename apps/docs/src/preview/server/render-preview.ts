@@ -460,7 +460,7 @@ function createLiveClientHub(host: RenderPreviewHost): LiveClientHub {
         scrape = (await host.createHtmlScrapeClient()) ?? null;
         return scrape;
       }
-      scrape = createHtmlScrapeClient();
+      scrape = createHtmlScrapeClient({ signal: host.signal });
       return scrape;
     },
   };
@@ -1278,7 +1278,7 @@ function isMotion(
     return true;
   }
   if (format === "webp") {
-    return animateFor(widget, options);
+    return options.animated === true || animateFor(widget, options);
   }
   return false;
 }

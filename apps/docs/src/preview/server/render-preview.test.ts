@@ -509,6 +509,26 @@ describe("renderPreview", () => {
     expect(result.files[0]?.filename).toBe("stats.webp");
   });
 
+  it("applies the same global animation option as the exported config", async () => {
+    const renderStill = vi.fn(async () => STILL_BYTES);
+    const renderMotion = vi.fn(async () => MOTION_BYTES);
+    const result = await renderPreview(
+      {
+        ...STATS_REQUEST,
+        format: "webp",
+        options: { animated: true, stats: { animate: false } },
+      },
+      { now: () => FIXED_NOW, fixturesOnly: true, renderStill, renderMotion },
+    );
+
+    expect(renderMotion).toHaveBeenCalledOnce();
+    expect(renderStill).not.toHaveBeenCalled();
+    expect(result.files[0]).toMatchObject({
+      animated: true,
+      filename: "stats.webp",
+    });
+  });
+
   it("never logs the App token", async () => {
     const token = "ghs_MUST_NOT_APPEAR_IN_LOGS";
     vi.stubEnv("GITHUB_APP", token);

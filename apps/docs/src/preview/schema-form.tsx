@@ -16,6 +16,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Form } from "@/components/ui/form";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import { pickPublicHttpsUrl } from "./permalink";
 import type {
   PreviewOptions,
   PreviewOutputFormat,
@@ -74,6 +75,7 @@ const SCHEMA_FORM_CSS = `
   color: var(--color-fd-muted-foreground);
 }
 [data-slot="schema-form"] input[type="text"],
+[data-slot="schema-form"] input[type="url"],
 [data-slot="schema-form"] input[type="number"],
 [data-slot="schema-form"] select {
   width: 100%;
@@ -282,6 +284,52 @@ function parseListInput(raw: string): string[] {
     .filter((item) => item.length > 0);
 }
 
+function PublicUrlControl({
+  id,
+  path,
+  value,
+  onValueChange,
+}: {
+  id: string;
+  path: string;
+  value: unknown;
+  onValueChange: (value: unknown) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const [touched, setTouched] = useState(false);
+  const text = draft ?? (typeof value === "string" ? value : "");
+  const invalid =
+    touched && text.trim() !== "" && pickPublicHttpsUrl(text) === undefined;
+  return (
+    <>
+      <input
+        id={id}
+        name={path}
+        type="url"
+        value={text}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+        onChange={(event) => {
+          const input = event.currentTarget.value;
+          setDraft(input);
+          onValueChange(pickPublicHttpsUrl(input));
+        }}
+        onBlur={() => {
+          setTouched(true);
+          if (text.trim() === "" || pickPublicHttpsUrl(text) !== undefined) {
+            setDraft(undefined);
+          }
+        }}
+      />
+      {invalid ? (
+        <p id={`${id}-error`} role="alert">
+          Enter a public HTTPS URL without credentials or a fragment.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function FieldControl({
   field,
   id,
@@ -377,6 +425,17 @@ function FieldControl({
         type="text"
         value={text}
         onChange={(event) => onValueChange(parseListInput(event.target.value))}
+      />
+    );
+  }
+
+  if (field.path === "feed.url" || field.path === "json.url") {
+    return (
+      <PublicUrlControl
+        id={id}
+        path={field.path}
+        value={value}
+        onValueChange={onValueChange}
       />
     );
   }

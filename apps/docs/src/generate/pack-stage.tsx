@@ -151,6 +151,9 @@ export function fileIsMotion(
   format: PreviewOutputFormat,
   motion = false,
 ): boolean {
+  if (file.animated !== undefined) {
+    return file.animated;
+  }
   if (isMotionFormat(format, motion)) {
     return true;
   }
@@ -336,7 +339,7 @@ export function PackStage({
   origin = "",
   loading = false,
   output_pair = request.output_pair,
-  format = "svg",
+  format = request.format,
   motion = false,
   reducedMotion: reducedMotionProp,
   className,

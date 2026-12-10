@@ -74,6 +74,9 @@ export function packEmitterState(request: PreviewRequest): ExportWorkflowState {
     theme: request.theme,
     output_pair: request.output_pair,
     plugin: pluginFromRequest(request),
+    ...(request.options.animated !== undefined
+      ? { animated: request.options.animated }
+      : {}),
     ...(hasWidgetOptions(options) ? { options } : {}),
     ...(enabled !== undefined ? { enabled } : {}),
   };

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { serialize } from "./permalink";
+import { parse, serialize } from "./permalink";
 import {
   PREVIEW_TOKEN_QUERY_KEYS,
   type PreviewCustomTheme,
@@ -228,6 +228,24 @@ describe("toPreviewBody / permalink tokens", () => {
       options: { demo: { animate: false } },
     });
     expect(toPreviewBody(motion, false)).toMatchObject({ format: "gif" });
+  });
+
+  it("preserves animation in permalinks while requesting a still WebP demo", () => {
+    const request: PreviewRequest = {
+      ...DEMO,
+      format: "webp",
+      options: { animated: true },
+    };
+
+    expect(toPreviewBody(request)).toMatchObject({
+      format: "webp",
+      options: { animated: true },
+    });
+    expect(toPreviewBody(request, true)).toMatchObject({
+      format: "webp",
+      options: { animated: false, demo: { animate: false } },
+    });
+    expect(parse(previewPermalink(request)).options.animated).toBe(true);
   });
 
   it.each([

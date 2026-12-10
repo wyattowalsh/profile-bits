@@ -136,7 +136,7 @@ function withStillOptions(
   options: PreviewOptions,
   format: PreviewOutputFormat,
 ): PreviewOptions {
-  const next: PreviewOptions = { ...options, format };
+  const next: PreviewOptions = { ...options, format, animated: false };
   if (options.demo !== undefined) {
     next.demo = { ...options.demo, animate: false };
   }
@@ -198,10 +198,14 @@ export function toPreviewBody(
     return body;
   }
   const format = resolveClientPreviewFormat(body.format, true);
+  const options = withStillOptions(body.options, format);
+  if (format === "webp" && options.demo === undefined) {
+    options.demo = { animate: false };
+  }
   return stripTokenFields({
     ...body,
     format,
-    options: withStillOptions(body.options, format),
+    options,
   });
 }
 

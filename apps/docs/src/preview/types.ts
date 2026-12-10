@@ -163,6 +163,13 @@ export const PREVIEW_TOKEN_QUERY_KEYS = [
 ] as const;
 export type PreviewTokenQueryKey = (typeof PREVIEW_TOKEN_QUERY_KEYS)[number];
 
+const GITHUB_CREDENTIAL_LITERAL =
+  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+/;
+
+export function containsGithubCredential(value: string): boolean {
+  return GITHUB_CREDENTIAL_LITERAL.test(value);
+}
+
 export const PREVIEW_CACHE_CONTROL = "no-store";
 export const PREVIEW_ROBOTS_TAG = "noindex";
 export const PREVIEW_RESPONSE_HEADERS = {
@@ -258,6 +265,7 @@ export type PreviewOptions = {
   format?: PreviewOutputFormat;
   theme?: PreviewTheme;
   output_pair?: boolean;
+  animated?: boolean;
 };
 
 type PreviewGlobals = {

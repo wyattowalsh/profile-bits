@@ -182,9 +182,9 @@ Integration `rss` MUST use auth `none`. It MUST never send an `Authorization` he
 - **WHEN** two callers in one run use integration `rss`
 - **THEN** they MUST share one client instance for that integration
 
-#### Scenario: Playground uses rss fixture XML
-- **WHEN** the docs playground previews the feed widget
-- **THEN** it MUST wrap rss fixture XML with zero live feeds, MUST NOT invent a second static JSON pack, MAY serve `/playground/rss`, and MUST NOT add `feed` to the github playground widget-id list
+#### Scenario: Playground previews an explicitly supplied public feed
+- **WHEN** a visitor supplies a public HTTPS URL for the feed widget
+- **THEN** the preview service MAY request that URL through the existing RSS host and credential checks and SSRF protection
 
 #### Scenario: Playground uses rss fixture XML by default
 - **WHEN** the docs playground previews the feed widget without a typed live https url
@@ -262,7 +262,7 @@ Rss HTTP outcomes MUST follow this matrix. Fail-after-backoff for rss MUST retry
 - **THEN** the widget MUST fail
 
 ### Requirement: http integration auth is optional
-Integration `http` MUST use auth `optional`. Optional MUST NOT mean “always send Authorization”. Unset or whitespace `http_token_env` MUST send no `Authorization` header. When `http_token_env` names an environment variable whose value is empty or whitespace, the widget MUST fail (`fail_widget`). When the named variable has a value, the client MUST send `Authorization: Bearer ${value}` unless the value already has scheme prefix `Bearer`, `token`, or `Basic` (case-insensitive) — then the client MUST send the raw value. Token values MUST never appear in yaml or logs. One http client instance MUST be shared per Action, playground, or generate preview run. Playground and docs preview MUST use fixtures and MUST NOT fetch live URLs.
+Integration `http` MUST use auth `optional`. Optional MUST NOT mean “always send Authorization”. Unset or whitespace `http_token_env` MUST send no `Authorization` header. When `http_token_env` names an environment variable whose value is empty or whitespace, the widget MUST fail (`fail_widget`). When the named variable has a value, the client MUST send `Authorization: Bearer ${value}` unless the value already has scheme prefix `Bearer`, `token`, or `Basic` (case-insensitive) — then the client MUST send the raw value. Token values MUST never appear in yaml or logs. One http client instance MUST be shared per Action, playground, or generate preview run. Playground and docs preview MUST use fixtures by default. An explicitly supplied public HTTPS JSON URL MAY be requested through the existing preview credential, origin, host, and SSRF checks.
 
 #### Scenario: unset http_token_env sends no Authorization
 - **WHEN** `http_token_env` is omitted or whitespace
@@ -280,9 +280,9 @@ Integration `http` MUST use auth `optional`. Optional MUST NOT mean “always se
 - **WHEN** two callers in one run use integration `http`
 - **THEN** they MUST share one client instance for that integration
 
-#### Scenario: Playground uses fixtures not live URLs
-- **WHEN** the docs playground at `/playground/http` previews the json widget
-- **THEN** it MUST use fixtures with zero live URLs
+#### Scenario: Playground uses fixtures by default
+- **WHEN** the docs playground at `/playground/http` previews the JSON widget without an explicitly supplied public HTTPS URL
+- **THEN** it MUST use fixtures without a network request
 
 ### Requirement: http request cache and single-flight
 The http client MUST cache GET responses with key `(method, url, params, auth, headers)` for the run, where `auth` is `"none"` or `"bearer"` (never the secret) and `headers` are the canonicalized yaml extra headers (sorted, lowercase names). Concurrent callers of the same key MUST share one in-flight GET (single-flight). `params` MUST be sorted URL search params. Yaml headers MUST be forwarded on the GET. Required `Accept: application/json` and `User-Agent: profile-bits-http/0` MUST win over yaml extras with those names (any casing). Other allowed extras MUST still be forwarded. The cache key MUST use the canonicalized yaml extra headers, not the merged wire headers.

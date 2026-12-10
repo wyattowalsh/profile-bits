@@ -1,13 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { CodeRail } from "@/src/codegen/code-rail";
@@ -349,10 +343,6 @@ function ActivePlaygroundShell({
       request.scope === "widget" ? [request.widget] : (request.enabled ?? []),
     [request],
   );
-  const [animated, setAnimated] = useState(
-    () => request.options.demo?.animate === true,
-  );
-
   useEffect(() => {
     setRequest(request);
   }, [request, setRequest]);
@@ -373,9 +363,8 @@ function ActivePlaygroundShell({
       ...packEmitterState(request),
       plugin,
       enabled,
-      animated,
     }),
-    [animated, enabled, plugin, request],
+    [enabled, plugin, request],
   );
   const emitted = useMemo(() => exportWorkflow(emitState), [emitState]);
   const readmeMarkdown = useMemo(
@@ -388,22 +377,22 @@ function ActivePlaygroundShell({
     theme: request.theme,
     output_pair: request.output_pair,
     user: request.user,
-    animated,
+    animated: request.options.animated,
     options: request.options,
   };
 
   const handleSchemaChange = useCallback(
     (next: SchemaFormValue) => {
-      if (next.animated !== undefined) {
-        setAnimated(Boolean(next.animated));
-      }
       replaceSettings({
         ...request,
         user: next.user ?? request.user,
         format: next.format ?? request.format,
         theme: next.theme ?? request.theme,
         output_pair: next.output_pair ?? request.output_pair,
-        options: next.options ?? request.options,
+        options: {
+          ...(next.options ?? request.options),
+          ...(next.animated !== undefined ? { animated: next.animated } : {}),
+        },
       });
     },
     [replaceSettings, request],
@@ -524,7 +513,7 @@ function ActivePlaygroundShell({
                 replaceSettings(applyGlobalBarValue(request, value));
               }}
             />
-            {autoPreview ? null : (
+            {autoPreview && !preview.error ? null : (
               <button
                 type="button"
                 data-slot="preview-generate"
@@ -532,7 +521,7 @@ function ActivePlaygroundShell({
                   preview.generate();
                 }}
               >
-                {GENERATE_BUTTON_LABEL}
+                {preview.error ? "Retry preview" : GENERATE_BUTTON_LABEL}
               </button>
             )}
           </aside>

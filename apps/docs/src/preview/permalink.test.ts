@@ -307,6 +307,27 @@ describe("serialize/parse round-trip", () => {
 });
 
 describe("tokens", () => {
+  it("drops token-shaped text pasted into a user field or a public URL", () => {
+    const token = "ghp_sampleCredential";
+    const request: PreviewRequest = {
+      ...PLUGIN_STATE,
+      user: token,
+      options: {
+        feed: { url: "https://news.example/feed?name=ghp%5FsampleCredential" },
+      },
+    };
+
+    const query = serialize(request);
+    expect(query.get("user")).toBe("");
+    expect(parse(query).options.feed?.url).toBeUndefined();
+    expect(parse(`user=${token}`).user).toBe("");
+    expect(
+      stripTokens(new URLSearchParams(`user=octocat&user=${token}`)).has(
+        "user",
+      ),
+    ).toBe(false);
+  });
+
   it("never writes token keys even if the caller passes them", () => {
     const params = serialize(tokenBag(PLUGIN_STATE));
     const query = params.toString();

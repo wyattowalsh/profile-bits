@@ -10,6 +10,7 @@ import {
 import { validateEnabledWidgets } from "./preview-registry";
 import {
   type BitPreviewRequest,
+  containsGithubCredential,
   isPreviewChipPreset,
   isPreviewChipType,
   isPreviewCodingIncludeToken,
@@ -275,9 +276,9 @@ function isCredentialKey(key: string): boolean {
   );
 }
 
-function pickPublicHttpsUrl(value: unknown): string | undefined {
+export function pickPublicHttpsUrl(value: unknown): string | undefined {
   const input = pickString(value)?.trim();
-  if (!input) {
+  if (!input || containsGithubCredential(input)) {
     return undefined;
   }
   try {
@@ -287,7 +288,10 @@ function pickPublicHttpsUrl(value: unknown): string | undefined {
       url.username === "" &&
       url.password === "" &&
       url.hash === "" &&
-      ![...url.searchParams.keys()].some(isCredentialKey)
+      ![...url.searchParams].some(
+        ([key, value]) =>
+          isCredentialKey(key) || containsGithubCredential(value),
+      )
     ) {
       return input;
     }
@@ -295,6 +299,10 @@ function pickPublicHttpsUrl(value: unknown): string | undefined {
     // A malformed location is omitted, leaving the default fixture available.
   }
   return undefined;
+}
+
+export function pickPreviewUser(value: string): string {
+  return containsGithubCredential(value) ? "" : value;
 }
 
 function pickFields<T extends object>(
@@ -395,6 +403,7 @@ export function pickOptions(value: unknown): PreviewOptions {
   const format = pickFormat(rec.format);
   const theme = pickTheme(rec.theme);
   const output_pair = pickBoolean(rec.output_pair);
+  const animated = pickBoolean(rec.animated);
   if (format !== undefined) {
     out.format = format;
   }
@@ -403,6 +412,9 @@ export function pickOptions(value: unknown): PreviewOptions {
   }
   if (output_pair !== undefined) {
     out.output_pair = output_pair;
+  }
+  if (animated !== undefined) {
+    out.animated = animated;
   }
   return out;
 }
@@ -459,7 +471,7 @@ export function serialize(state: PreviewRequest): URLSearchParams {
   params.set("format", state.format);
   writeThemeParams(params, state.theme);
   params.set("output_pair", state.output_pair ? "true" : "false");
-  params.set("user", state.user);
+  params.set("user", pickPreviewUser(state.user));
 
   for (const key of [...params.keys()]) {
     if (isTokenQueryKey(key)) {
@@ -618,7 +630,7 @@ export function parse(input: string | URLSearchParams | URL): PreviewRequest {
   const format = parseFormatParam(params.get("format"));
   const theme = parseThemeParam(params);
   const output_pair = parseBooleanParam(params.get("output_pair"));
-  const user = params.get("user") ?? "";
+  const user = pickPreviewUser(params.get("user") ?? "");
   const options = parseOptionsParam(params.get(OPTIONS_KEY));
   const plugin = parsePluginParam(params.get("plugin"));
   const widget = parseWidgetParam(params.get("widget"));
@@ -670,6 +682,9 @@ export function stripTokens(params: URLSearchParams): URLSearchParams {
     if (isCredentialKey(key)) {
       next.delete(key);
     }
+  }
+  if (next.getAll("user").some(containsGithubCredential)) {
+    next.delete("user");
   }
   if (next.has(OPTIONS_KEY)) {
     next.set(

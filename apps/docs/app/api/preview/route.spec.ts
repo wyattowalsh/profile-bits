@@ -115,6 +115,67 @@ describe("POST /api/preview", () => {
     },
   );
 
+  it("never forwards a token-shaped value pasted into the user field", async () => {
+    const response = await POST(
+      postRequest({ ...PREVIEW_BODY, user: "ghp_sampleCredential" }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.renderPreview).toHaveBeenCalledExactlyOnceWith(PREVIEW_BODY, {
+      fixturesOnly: true,
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it.each([
+    {
+      scope: "widget",
+      plugin: "rss",
+      widget: "feed",
+      options: { feed: { url: "https://news.example/feed.xml" } },
+    },
+    {
+      scope: "plugin",
+      plugin: "http",
+      enabled: ["json"],
+      options: { json: { url: "https://data.example/stats" } },
+    },
+  ])(
+    "permits an explicitly configured public source without a user (%j)",
+    async (override) => {
+      const body = { ...PREVIEW_BODY, ...override };
+      const response = await POST(postRequest({ ...body, user: "" }));
+
+      expect(response.status).toBe(200);
+      expect(mocks.renderPreview).toHaveBeenCalledExactlyOnceWith(body, {
+        fixturesOnly: false,
+        signal: expect.any(AbortSignal),
+      });
+    },
+  );
+
+  it("keeps unselected and credential-bearing sources fixture-only", async () => {
+    for (const body of [
+      {
+        enabled: ["chips"],
+        options: { json: { url: "https://data.example/stats" } },
+      },
+      {
+        enabled: ["json"],
+        options: { json: { url: "https://data.example/stats?api_key=sample" } },
+      },
+    ]) {
+      const response = await POST(
+        postRequest({ ...PREVIEW_BODY, ...body, plugin: "http", user: "" }),
+      );
+      expect(response.status).toBe(200);
+      expect(mocks.renderPreview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ user: "octocat" }),
+        { fixturesOnly: true, signal: expect.any(AbortSignal) },
+      );
+    }
+  });
+
   it.each([
     { input: ["repo", "stats", "stats"], selected: ["stats", "repo"] },
     { input: [], selected: [] },
