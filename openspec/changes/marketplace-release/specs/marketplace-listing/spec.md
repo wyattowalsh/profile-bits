@@ -25,6 +25,8 @@ The listing and Marketplace README MUST tell consumers to pin `wyattowalsh/profi
 ### Requirement: Promotion uses the verified main artifact
 Release MUST verify the source SHA, successful trusted Check dist run and attempt, CI and Secrets results, and artifact digests before granting write privileges. Promotion MUST reconstruct the verified parentless tree, update both release refs atomically using the observed ref OIDs as leases, and read back both refs.
 
+Artifact verification MUST enforce response byte and elapsed-time limits before accepting the complete download. The verifier MUST expose an assembled tree at the requested destination only after verifying its contents and applicable receipt.
+
 #### Scenario: Verified artifact promotion
 - **WHEN** the current main SHA and both release leases agree with the verification receipt
 - **THEN** a single atomic push MUST set `release/v1` and `v1` to the verified orphan commit
@@ -32,6 +34,16 @@ Release MUST verify the source SHA, successful trusted Check dist run and attemp
 #### Scenario: Artifact or ref mismatch
 - **WHEN** an artifact check fails or a required release ref disagrees with its expected OID
 - **THEN** the release workflow MUST fail without promoting either ref
+
+#### Scenario: Verified output reports a write error
+- **WHEN** writing a release receipt or publishing the verified tree reports an error
+- **THEN** the verifier MUST leave existing destinations intact and remove any receipt it published during that attempt
+- **AND** the verifier MUST expose the tree only after both complete receipts are available
+
+#### Scenario: Forced termination leaves a final verification path
+- **WHEN** a verification process terminates before reporting success and a final receipt or tree exists
+- **THEN** a retry MUST verify the artifact in a fresh directory and preserve the previous outputs
+- **AND** the release handoff MUST require successful verification and its digest outputs
 
 ### Requirement: Marketplace README is the orphan tree README
 The Marketplace README body MUST be `action/README.md` (copied to `README.md` on the orphan tree). Root repo `README.md` MUST remain the project homepage and MUST NOT be the Marketplace listing body. The Action MUST NOT patch consumer `README.md`.

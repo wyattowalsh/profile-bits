@@ -2,17 +2,22 @@
 
 import importlib.util
 import json
+import multiprocessing
 import os
 import re
 import shutil
+import signal
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
 import zipfile
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from datetime import UTC, datetime, timedelta
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -26,14 +31,79 @@ artifact = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(artifact)
 
 
+def verify_release_fixture(repo, source, destination, data):
+    args = SimpleNamespace(
+        directory=destination,
+        repository=REPOSITORY,
+        source=source,
+        run="14",
+        attempt="2",
+    )
+    previous = Path.cwd()
+    try:
+        os.chdir(repo)
+        with (
+            patch.object(
+                artifact,
+                "find_artifact",
+                return_value={"id": 39, "digest": f"sha256:{artifact.sha256(data)}"},
+            ),
+            patch.object(artifact, "require_check", return_value="14/2"),
+            patch.object(artifact, "api", return_value=data),
+            redirect_stdout(StringIO()) as stdout,
+            redirect_stderr(StringIO()),
+        ):
+            artifact.verify(args)
+        return stdout.getvalue()
+    finally:
+        os.chdir(previous)
+
+
+def verify_at_checkpoint(repo, source, destination, data, checkpoint, connection):
+    original_link = Path.hardlink_to
+    original_rename = Path.rename
+
+    def pause(name):
+        if name == checkpoint:
+            connection.send(("paused", name))
+            connection.recv()
+
+    def publish_receipt(path, target):
+        if path.parent == destination and path.name == "release.tar":
+            pause("staged")
+        original_link(path, target)
+        if path.parent == destination:
+            pause(path.name)
+
+    def publish_tree(path, target):
+        published = original_rename(path, target)
+        if target == destination / "tree":
+            pause("tree")
+        return published
+
+    with (
+        connection,
+        patch.object(Path, "hardlink_to", publish_receipt),
+        patch.object(Path, "rename", publish_tree),
+    ):
+        try:
+            output = verify_release_fixture(repo, source, destination, data)
+        except (OSError, ValueError) as error:
+            connection.send((type(error).__name__, str(error)))
+        else:
+            connection.send(("verified", output))
+
+
 class WorkflowPolicyTests(unittest.TestCase):
     def test_release_requires_every_unconditional_ci_job(self):
         content = (SCRIPTS.parent / artifact.CI).read_text()
-        jobs = re.split(r"^  ([\w-]+):\n", content.split("\njobs:\n", 1)[1], flags=re.M)
+        jobs = re.split(
+            r"^  ([\w-]+):\n", content.split("\njobs:\n", 1)[1], flags=re.MULTILINE
+        )
         required = set()
         for job_id, body in zip(jobs[1::2], jobs[2::2], strict=True):
-            name = re.search(r"^    name: ([^\n]+)", body, re.M)
-            condition = re.search(r"^    if: ([^\n]+)", body, re.M)
+            name = re.search(r"^    name: ([^\n]+)", body, re.MULTILINE)
+            condition = re.search(r"^    if: ([^\n]+)", body, re.MULTILINE)
             if condition:
                 self.assertIn("github.event_name == 'workflow_dispatch'", condition[1])
                 continue
@@ -44,9 +114,24 @@ class WorkflowPolicyTests(unittest.TestCase):
     def test_external_workflow_actions_are_pinned_to_commits(self):
         for name in ("ci", "check-dist", "release", "secrets"):
             path = SCRIPTS.parent / ".github" / "workflows" / f"{name}.yml"
-            for action in re.findall(r"^\s*uses:\s+([^\s#]+)", path.read_text(), re.M):
+            for action in re.findall(
+                r"^\s*uses:\s+([^\s#]+)", path.read_text(), re.MULTILINE
+            ):
                 if not action.startswith("./"):
                     self.assertRegex(action, r"@[a-f\d]{40}$")
+
+
+class ResponseBudgetTests(unittest.TestCase):
+    def test_reads_exact_budget_and_rejects_any_additional_byte(self):
+        command = [sys.executable, "-c", "import sys; sys.stdout.write('ok')"]
+        self.assertEqual(artifact.bounded_command_output(command, 2, 5), b"ok")
+        with self.assertRaisesRegex(ValueError, "byte limit"):
+            artifact.bounded_command_output(command, 1, 5)
+
+    def test_terminates_a_request_that_does_not_complete(self):
+        command = [sys.executable, "-c", "import time; time.sleep(20)"]
+        with self.assertRaisesRegex(TimeoutError, "deadline"):
+            artifact.bounded_command_output(command, 16, 0.1)
 
 
 class ReleaseTests(unittest.TestCase):
@@ -232,11 +317,13 @@ class ReleaseTests(unittest.TestCase):
                 archive.addfile(extra, BytesIO(b"x") if extra.size else None)
         return output.getvalue()
 
-    def unpack(self, data):
+    def unpack(self, data, **expected):
         previous = Path.cwd()
         try:
             os.chdir(self.repo)
-            return artifact.unpack_tree(data, self.source, self.work / "unpacked")
+            return artifact.unpack_tree(
+                data, self.source, self.work / "unpacked", **expected
+            )
         finally:
             os.chdir(previous)
 
@@ -259,6 +346,25 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(
             (self.work / "unpacked/dist/index.js").stat().st_mode & 0o777, 0o755
         )
+
+    def test_failed_tree_verification_leaves_no_destination_and_can_retry(self):
+        data = self.release_tar()
+        with self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
+            self.unpack(data, manifest_digest="0" * 64)
+        self.assertFalse((self.work / "unpacked").exists())
+        with self.assertRaisesRegex(ValueError, "tree sizes do not match"):
+            self.unpack(data, expected_sizes=(3, 4))
+        self.assertFalse((self.work / "unpacked").exists())
+
+        action_readme = self.repo / "action/README.md"
+        action_readme.write_bytes(b"Different README\n")
+        with self.assertRaisesRegex(
+            ValueError, "README.md does not match exact source"
+        ):
+            self.unpack(self.release_tar())
+        self.assertFalse((self.work / "unpacked").exists())
+        self.assertFalse(list(self.work.glob(".release-tree-*")))
+        self.assertEqual(self.unpack(data)[1], 3)
 
     def test_rejects_unsafe_and_duplicate_tar_entries(self):
         path_or_link = [
@@ -289,6 +395,12 @@ class ReleaseTests(unittest.TestCase):
             "run_id": "14",
             "run_attempt": "2",
             "archive_sha256": artifact.sha256(archive),
+            "dist_bytes": 3,
+            "tree_bytes": 3
+            + sum(
+                (self.repo / path).stat().st_size
+                for path in artifact.ROOT_FILES.values()
+            ),
         }
         provenance.update(provenance_changes or {})
         output = BytesIO()
@@ -298,6 +410,261 @@ class ReleaseTests(unittest.TestCase):
             if extra_entry:
                 zipped.writestr("unexpected", "bytes")
         return output.getvalue()
+
+    def verify_release(self, destination):
+        return verify_release_fixture(
+            self.repo, self.source, destination, self.release_zip()
+        )
+
+    @contextmanager
+    def paused_verifier(self, destination, checkpoint):
+        context = multiprocessing.get_context("spawn")
+        parent, child = context.Pipe()
+        with parent, child:
+            process = context.Process(
+                target=verify_at_checkpoint,
+                args=(
+                    self.repo,
+                    self.source,
+                    destination,
+                    self.release_zip(),
+                    checkpoint,
+                    child,
+                ),
+            )
+            process.start()
+            child.close()
+            try:
+                self.assertTrue(parent.poll(15), f"verifier did not reach {checkpoint}")
+                self.assertEqual(parent.recv(), ("paused", checkpoint))
+                yield process, parent
+            finally:
+                if process.is_alive():
+                    process.kill()
+                process.join(10)
+                process.close()
+
+    def resume_verifier(self, process, connection):
+        connection.send(None)
+        self.assertTrue(connection.poll(15), "verifier did not finish after resuming")
+        result = connection.recv()
+        process.join(10)
+        self.assertEqual(process.exitcode, 0)
+        return result
+
+    def test_verify_process_kill_preserves_ready_tree_and_supports_safe_retry(self):
+        reference = self.work / "expected-verification"
+        reference.mkdir()
+        outputs = dict(
+            line.split("=", 1) for line in self.verify_release(reference).splitlines()
+        )
+        checkpoints = {
+            "staged": (),
+            "release.tar": ("release.tar",),
+            "manifest.json": ("release.tar", "manifest.json"),
+            "tree": ("release.tar", "manifest.json", "tree"),
+        }
+        for checkpoint, expected in checkpoints.items():
+            with self.subTest(checkpoint=checkpoint):
+                destination = self.work / f"killed-{checkpoint}"
+                destination.mkdir()
+                with self.paused_verifier(destination, checkpoint) as (process, _):
+                    process.kill()
+                    process.join(10)
+                    self.assertEqual(process.exitcode, -signal.SIGKILL)
+
+                scratch = list(destination.glob(".release-verify-*"))
+                self.assertEqual(len(scratch), 1)
+                self.assertEqual(
+                    {path.name for path in destination.iterdir()} - {scratch[0].name},
+                    set(expected),
+                )
+                for receipt, digest in (
+                    ("release.tar", "archive_sha256"),
+                    ("manifest.json", "manifest_sha256"),
+                ):
+                    if receipt in expected:
+                        self.assertEqual(
+                            artifact.sha256((destination / receipt).read_bytes()),
+                            outputs[digest],
+                        )
+                if "tree" in expected:
+                    manifest = json.loads((destination / "manifest.json").read_bytes())
+                    for entry in manifest:
+                        output = destination / "tree" / entry["path"]
+                        self.assertEqual(
+                            artifact.sha256(output.read_bytes()), entry["sha256"]
+                        )
+
+                if expected:
+                    with self.assertRaisesRegex(
+                        ValueError, "receipt destination already exists"
+                    ):
+                        self.verify_release(destination)
+                    retry = self.work / f"retry-{checkpoint}"
+                    retry.mkdir()
+                else:
+                    retry = destination
+                self.assertIn(
+                    f"manifest_sha256={outputs['manifest_sha256']}\n",
+                    self.verify_release(retry),
+                )
+                self.assertEqual((retry / "tree/dist/index.js").read_bytes(), b"js\n")
+                self.assertTrue(
+                    scratch[0].is_dir(), "retry removed another attempt's scratch"
+                )
+
+    def test_overlapping_verifier_attempts_preserve_completed_outputs(self):
+        destination = self.work / "overlap"
+        destination.mkdir()
+        with self.paused_verifier(destination, "staged") as (process, connection):
+            self.verify_release(destination)
+            published = {
+                path: (destination / path).read_bytes()
+                for path in ("release.tar", "manifest.json", "tree/dist/index.js")
+            }
+            outcome, _ = self.resume_verifier(process, connection)
+        self.assertEqual(outcome, "FileExistsError")
+        self.assertFalse(list(destination.glob(".release-verify-*")))
+        for path, data in published.items():
+            self.assertEqual((destination / path).read_bytes(), data)
+
+    def test_verify_preserves_late_file_empty_directory_and_symlink_at_tree(self):
+        for kind in ("file", "directory", "symlink"):
+            with self.subTest(kind=kind):
+                destination = self.work / kind
+                destination.mkdir()
+                tree = destination / "tree"
+                with self.paused_verifier(destination, "manifest.json") as (
+                    process,
+                    connection,
+                ):
+                    if kind == "file":
+                        tree.write_bytes(b"foreign file")
+                    elif kind == "directory":
+                        tree.mkdir()
+                    else:
+                        tree.symlink_to("foreign-target")
+                    before = tree.lstat()
+                    outcome, error = self.resume_verifier(process, connection)
+                self.assertEqual(outcome, "ValueError")
+                self.assertIn("release tree destination already exists", error)
+                self.assertEqual(list(destination.iterdir()), [tree])
+                self.assertTrue(os.path.samestat(before, tree.lstat()))
+
+    def test_verify_receipt_write_failure_preserves_destination_and_allows_retry(self):
+        destination = self.work / "verified"
+        destination.mkdir()
+        retained = destination / "keep.txt"
+        retained.write_bytes(b"existing bytes")
+        original_open = Path.open
+
+        def fail_manifest_write(path, mode="r", *args, **kwargs):
+            if path.name == "manifest.json" and mode in {"wb", "xb"}:
+                with original_open(path, mode, *args, **kwargs) as output:
+                    output.write(b"incomplete receipt")
+                raise OSError("fixture receipt write failed")
+            return original_open(path, mode, *args, **kwargs)
+
+        with (
+            patch.object(Path, "open", fail_manifest_write),
+            self.assertRaisesRegex(OSError, "receipt write failed"),
+        ):
+            self.verify_release(destination)
+
+        self.assertEqual(list(destination.iterdir()), [retained])
+        outputs = dict(
+            line.split("=", 1) for line in self.verify_release(destination).splitlines()
+        )
+        self.assertEqual(outputs["producer_artifact"], "39")
+        for filename, output in (
+            ("release.tar", "archive_sha256"),
+            ("manifest.json", "manifest_sha256"),
+        ):
+            self.assertEqual(
+                artifact.sha256((destination / filename).read_bytes()), outputs[output]
+            )
+        self.assertEqual((destination / "tree/dist/index.js").read_bytes(), b"js\n")
+        self.assertEqual(retained.read_bytes(), b"existing bytes")
+
+    def test_verify_rolls_back_installed_receipts_if_tree_promotion_fails(self):
+        destination = self.work / "verified"
+        destination.mkdir()
+        concurrent_tree = destination / "tree"
+        existing = concurrent_tree / "keep.txt"
+        original_rename = Path.rename
+
+        def fail_publication(path, target):
+            if target == concurrent_tree:
+                self.assertTrue((destination / "release.tar").is_file())
+                self.assertTrue((destination / "manifest.json").is_file())
+                self.assertFalse(target.exists())
+                target.mkdir()
+                existing.write_bytes(b"other publisher tree bytes")
+            return original_rename(path, target)
+
+        with (
+            patch.object(Path, "rename", fail_publication),
+            self.assertRaises(OSError),
+        ):
+            self.verify_release(destination)
+        self.assertEqual(list(destination.iterdir()), [concurrent_tree])
+        self.assertEqual(existing.read_bytes(), b"other publisher tree bytes")
+
+    def test_verify_preserves_a_receipt_created_during_publication(self):
+        destination = self.work / "verified"
+        destination.mkdir()
+        concurrent = destination / "manifest.json"
+        original_link = Path.hardlink_to
+
+        def create_receipt(path, target):
+            if path == concurrent:
+                path.write_bytes(b"other publisher bytes")
+            return original_link(path, target)
+
+        with (
+            patch.object(Path, "hardlink_to", create_receipt),
+            self.assertRaises(FileExistsError),
+        ):
+            self.verify_release(destination)
+
+        self.assertEqual(list(destination.iterdir()), [concurrent])
+        self.assertEqual(concurrent.read_bytes(), b"other publisher bytes")
+
+    def test_verify_rollback_preserves_a_receipt_replaced_by_another_writer(self):
+        original_link = Path.hardlink_to
+        for kind in ("file", "symlink"):
+            with self.subTest(kind=kind):
+                destination = self.work / kind
+                destination.mkdir()
+                receipt = destination / "release.tar"
+                replacement = destination / "replacement"
+
+                def replace_receipt(
+                    path, target, *, kind=kind, replacement=replacement, receipt=receipt
+                ):
+                    if path.name == "manifest.json":
+                        if kind == "file":
+                            replacement.write_bytes(b"other publisher bytes")
+                        else:
+                            replacement.symlink_to(target.with_name(receipt.name))
+                        replacement.replace(receipt)
+                        raise OSError("fixture second receipt publication failed")
+                    return original_link(path, target)
+
+                with (
+                    patch.object(Path, "hardlink_to", replace_receipt),
+                    self.assertRaisesRegex(
+                        OSError, "second receipt publication failed"
+                    ),
+                ):
+                    self.verify_release(destination)
+
+                self.assertEqual(list(destination.iterdir()), [receipt])
+                if kind == "file":
+                    self.assertEqual(receipt.read_bytes(), b"other publisher bytes")
+                else:
+                    self.assertTrue(receipt.is_symlink())
 
     def test_binds_zip_tar_and_provenance_identity(self):
         def read(data, digest=None):
@@ -345,6 +712,7 @@ class ReleaseTests(unittest.TestCase):
         }
         selected = {
             "id": 39,
+            "size_in_bytes": 1024,
             "expired": False,
             "expires_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
             "name": f"profile-bits-action-{self.source}-14-2",
@@ -368,6 +736,10 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(
                 artifact.find_artifact(REPOSITORY, self.source, "14", "2"), selected
             )
+            selected["size_in_bytes"] = artifact.ARCHIVE_LIMIT + 1
+            with self.assertRaisesRegex(ValueError, "download budget"):
+                artifact.find_artifact(REPOSITORY, self.source, "14", "2")
+            selected["size_in_bytes"] = 1024
             selected["expired"] = True
             with self.assertRaisesRegex(ValueError, "expiration"):
                 artifact.find_artifact(REPOSITORY, self.source, "14", "2")

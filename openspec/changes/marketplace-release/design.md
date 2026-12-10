@@ -47,3 +47,9 @@ See `proposal.md` Why. Thin inputs, node24, orphan `@v1`, and README-not-patched
 
 - Once the release candidate is approved, dispatch `release.yml` on `main` with the full source SHA and the successful Check dist run ID and attempt. Use the promotion receipt to confirm both refs resolve to the recorded orphan commit before updating the listing.
 - Rollback: delete this change folder before archive; do not retag `main`.
+
+## Verifier retry after interruption
+
+The workflow creates a fresh runner-owned verification directory. For a manual verification, create a directory for that attempt and reserve it for the verifier until the process exits. Normal publication errors roll back the receipts owned by that attempt. Forced process termination can leave a staging directory or completed final outputs.
+
+After the process exits, verification can retry in the same directory if `release.tar`, `manifest.json`, and `tree` are all absent. If any final path is present, leave the directory intact and run verification in a fresh directory. The presence of `tree` records that both files were placed. The release handoff still requires a successful verifier invocation with the digest outputs.

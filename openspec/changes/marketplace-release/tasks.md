@@ -15,6 +15,9 @@
 - [x] 3.2 `dist/` stays gitignored on `main`.
 - [x] 3.3 Local archive and bare Git tests verify producer identity, byte digests, orphan shape, lease rejection, and atomic promotion.
 - [ ] 3.4 Verify the exact main Check dist, CI, and Secrets runs for the approved artifact before dispatch.
+- [x] 3.5 Bound downloads, mask derived release credentials, and verify cleanup and retry after rejecting a tree.
+- [x] 3.6 Verify staged receipts, rollback on publication errors, and preservation of existing outputs.
+- [x] 3.7 Exercise forced verifier termination, safe retry, and overlapping attempts with disposable destinations.
 
 ## 4. Screenshots (skip-if-green)
 

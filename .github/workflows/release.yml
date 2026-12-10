@@ -127,6 +127,7 @@ jobs:
           [[ "$origin" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" ||
              "$origin" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" ]]
           authorization="$(printf 'x-access-token:%s' "$PROMOTION_TOKEN" | base64 --wrap=0)"
+          printf '::add-mask::%s\n' "$authorization"
           unset PROMOTION_TOKEN
           GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="http.$origin.extraHeader" \
             GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $authorization" \

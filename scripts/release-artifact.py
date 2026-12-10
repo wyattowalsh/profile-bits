@@ -9,9 +9,14 @@ import subprocess
 import sys
 import tarfile
 import zipfile
+from contextlib import ExitStack, suppress
 from datetime import UTC, datetime
 from io import BytesIO
+from os.path import samestat
 from pathlib import Path
+from select import select
+from tempfile import TemporaryDirectory
+from time import monotonic
 from urllib.parse import urlencode
 
 CHECK_DIST = ".github/workflows/check-dist.yml"
@@ -32,6 +37,8 @@ ROOT_FILES = {
 DIST_LIMIT = 12_582_912
 # Bound archive headers and decompression in addition to the dist byte budget.
 ARCHIVE_LIMIT = 5 * DIST_LIMIT
+METADATA_LIMIT = 8 * 1024 * 1024
+REQUEST_TIMEOUT_SECONDS = 60
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 DECIMAL = re.compile(r"[1-9][0-9]*")
@@ -46,12 +53,44 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def api(repository, path, **filters):
+def bounded_command_output(command, max_bytes, timeout):
+    deadline = monotonic() + timeout
+    data = bytearray()
+    with subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE
+    ) as process:
+        try:
+            while True:
+                remaining = deadline - monotonic()
+                if remaining <= 0 or not select([process.stdout], [], [], remaining)[0]:
+                    raise TimeoutError("GitHub response exceeded its deadline")
+                chunk = process.stdout.read1(min(65536, max_bytes + 1 - len(data)))
+                if not chunk:
+                    break
+                data.extend(chunk)
+                require(
+                    len(data) <= max_bytes, "GitHub response exceeds its byte limit"
+                )
+            try:
+                status = process.wait(timeout=max(0, deadline - monotonic()))
+            except subprocess.TimeoutExpired as error:
+                raise TimeoutError("GitHub response exceeded its deadline") from error
+            if status != 0:
+                raise subprocess.CalledProcessError(status, command)
+        finally:
+            if process.poll() is None:
+                process.kill()
+    return data
+
+
+def api(repository, path, *, max_bytes=METADATA_LIMIT, **filters):
     endpoint = f"repos/{repository}/actions/{path}"
     if filters:
         endpoint += "?" + urlencode(filters)
-    return subprocess.check_output(
-        ["gh", "api", "--hostname", "github.com", "--method", "GET", endpoint]
+    return bounded_command_output(
+        ["gh", "api", "--hostname", "github.com", "--method", "GET", endpoint],
+        max_bytes,
+        REQUEST_TIMEOUT_SECONDS,
     )
 
 
@@ -165,6 +204,11 @@ def find_artifact(repository, source, identifier, attempt):
     )
     expires_at = datetime.fromisoformat(artifact["expires_at"])
     require(expires_at > datetime.now(UTC), "artifact expired before verification")
+    size = artifact.get("size_in_bytes")
+    require(
+        type(size) is int and 0 < size <= ARCHIVE_LIMIT,
+        "artifact ZIP size is outside its download budget",
+    )
     return artifact
 
 
@@ -237,7 +281,9 @@ def source_file(source, path):
     return mode.decode(), data
 
 
-def unpack_tree(data, source, destination):
+def unpack_tree(
+    data, source, destination, *, expected_sizes=None, manifest_digest=None
+):
     require(len(data) <= ARCHIVE_LIMIT, "release tar is too large")
     with tarfile.open(fileobj=BytesIO(data), mode="r:") as archive:
         files, directories = {}, set()
@@ -290,32 +336,53 @@ def unpack_tree(data, source, destination):
             0 < dist_bytes <= DIST_LIMIT and files["dist/index.js"].size > 0,
             "release dist exceeds byte budget or index.js is empty",
         )
-
-        destination.mkdir()
-        for name in sorted(directories):
-            (destination / name).mkdir()
-        manifest = []
-        for name, entry in sorted(files.items()):
-            contents = archive.extractfile(entry).read()
-            require(len(contents) == entry.size, "truncated release archive entry")
-            mode = "100755" if entry.mode & 0o100 else "100644"
-            if name in ROOT_FILES:
-                require(
-                    (mode, contents) == source_file(source, name),
-                    f"release root file {name} does not match exact source",
-                )
-            target = destination / name
-            with target.open("xb") as output:
-                output.write(contents)
-            target.chmod(0o755 if mode == "100755" else 0o644)
-            manifest.append(
-                {
-                    "path": name,
-                    "mode": mode,
-                    "bytes": len(contents),
-                    "sha256": sha256(contents),
-                }
+        if expected_sizes is not None:
+            tree_bytes = sum(entry.size for entry in files.values())
+            require(
+                all(type(size) is int for size in expected_sizes)
+                and expected_sizes == (dist_bytes, tree_bytes),
+                "release tree sizes do not match provenance",
             )
+
+        require(
+            not destination.exists() and not destination.is_symlink(),
+            "release tree destination already exists",
+        )
+        with TemporaryDirectory(
+            dir=destination.parent, prefix=".release-tree-"
+        ) as scratch:
+            tree = Path(scratch) / "tree"
+            tree.mkdir()
+            for name in sorted(directories):
+                (tree / name).mkdir()
+            manifest = []
+            for name, entry in sorted(files.items()):
+                contents = archive.extractfile(entry).read()
+                require(len(contents) == entry.size, "truncated release archive entry")
+                mode = "100755" if entry.mode & 0o100 else "100644"
+                if name in ROOT_FILES:
+                    require(
+                        (mode, contents) == source_file(source, name),
+                        f"release root file {name} does not match exact source",
+                    )
+                target = tree / name
+                with target.open("xb") as output:
+                    output.write(contents)
+                target.chmod(0o755 if mode == "100755" else 0o644)
+                manifest.append(
+                    {
+                        "path": name,
+                        "mode": mode,
+                        "bytes": len(contents),
+                        "sha256": sha256(contents),
+                    }
+                )
+            if manifest_digest is not None:
+                require(
+                    manifest_digest == sha256(manifest_bytes(manifest)),
+                    "verified manifest digest mismatch",
+                )
+            tree.rename(destination)
     return manifest, dist_bytes
 
 
@@ -323,7 +390,27 @@ def manifest_bytes(manifest):
     return (json.dumps(manifest, separators=(",", ":")) + "\n").encode()
 
 
+def unlink_staged_receipt(receipt, staged):
+    with suppress(FileNotFoundError):
+        installed = receipt.lstat()
+        if stat.S_ISREG(installed.st_mode) and samestat(installed, staged.lstat()):
+            receipt.unlink()
+
+
 def verify(args):
+    tar_path = args.directory / "release.tar"
+    manifest_path = args.directory / "manifest.json"
+    tree_path = args.directory / "tree"
+    require(
+        not any(
+            path.exists() or path.is_symlink() for path in (tar_path, manifest_path)
+        ),
+        "release receipt destination already exists",
+    )
+    require(
+        not tree_path.exists() and not tree_path.is_symlink(),
+        "release tree destination already exists",
+    )
     artifact = find_artifact(args.repository, args.source, args.run, args.attempt)
     identifier = artifact["id"]
     digest = artifact.get("digest", "")
@@ -334,25 +421,39 @@ def verify(args):
     ci = require_check(args.repository, args.source, CI, CI_JOBS)
     secrets = require_check(args.repository, args.source, SECRETS, {"gitleaks"})
     archive, provenance = read_artifact(
-        api(args.repository, f"artifacts/{identifier}/zip"),
+        api(args.repository, f"artifacts/{identifier}/zip", max_bytes=ARCHIVE_LIMIT),
         digest,
         args.repository,
         args.source,
         args.run,
         args.attempt,
     )
-    manifest, dist_bytes = unpack_tree(archive, args.source, args.directory / "tree")
-    tree_bytes = sum(entry["bytes"] for entry in manifest)
-    require(
-        type(provenance["dist_bytes"]) is int
-        and provenance["dist_bytes"] == dist_bytes
-        and type(provenance["tree_bytes"]) is int
-        and provenance["tree_bytes"] == tree_bytes,
-        "release tree sizes do not match provenance",
-    )
-    manifest_data = manifest_bytes(manifest)
-    (args.directory / "release.tar").write_bytes(archive)
-    (args.directory / "manifest.json").write_bytes(manifest_data)
+    with TemporaryDirectory(dir=args.directory, prefix=".release-verify-") as scratch:
+        staging = Path(scratch)
+        tree = staging / tree_path.name
+        manifest, dist_bytes = unpack_tree(
+            archive,
+            args.source,
+            tree,
+            expected_sizes=(provenance["dist_bytes"], provenance["tree_bytes"]),
+        )
+        tree_bytes = sum(entry["bytes"] for entry in manifest)
+        manifest_data = manifest_bytes(manifest)
+        (staging / tar_path.name).write_bytes(archive)
+        (staging / manifest_path.name).write_bytes(manifest_data)
+
+        # Expose complete receipts exclusively and publish the ready tree last.
+        with ExitStack() as rollback:
+            for receipt in (tar_path, manifest_path):
+                staged = staging / receipt.name
+                receipt.hardlink_to(staged)
+                rollback.callback(unlink_staged_receipt, receipt, staged)
+            require(
+                not tree_path.exists() and not tree_path.is_symlink(),
+                "release tree destination already exists",
+            )
+            tree.rename(tree_path)
+            rollback.pop_all()
     print(
         f"Verified source {args.source} with CI {ci}, Secrets {secrets}, "
         f"Check dist {args.run}/{args.attempt}, artifact {identifier} ({digest}), "
@@ -366,13 +467,11 @@ def verify(args):
 
 
 def unpack(args):
-    data = args.tar.read_bytes()
+    with args.tar.open("rb") as archive:
+        data = archive.read(ARCHIVE_LIMIT + 1)
+    require(len(data) <= ARCHIVE_LIMIT, "release tar is too large")
     require(args.archive_sha256 == sha256(data), "verified release tar digest mismatch")
-    manifest, _ = unpack_tree(data, args.source, args.directory)
-    require(
-        args.manifest_sha256 == sha256(manifest_bytes(manifest)),
-        "verified manifest digest mismatch",
-    )
+    unpack_tree(data, args.source, args.directory, manifest_digest=args.manifest_sha256)
 
 
 def main():
