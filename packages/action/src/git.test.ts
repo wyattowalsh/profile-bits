@@ -565,6 +565,48 @@ describe("commitWidgets pull-request fetch", () => {
       ports.commitWidgets(commitInput({ mode: "pull-request" })),
     ).rejects.toThrow("could not verify the existing pull request response");
   });
+
+  it.each(["POST", "GET"])(
+    "cancels a pull request %s response delivered after timeout",
+    async (method) => {
+      const { ports, fetch, run } = createHarness();
+      const deadline = new AbortController();
+      const mockTimeout = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockReturnValue(deadline.signal);
+      const started = Promise.withResolvers<void>();
+      const headers = Promise.withResolvers<Response>();
+      const reason = new DOMException("pull request deadline", "TimeoutError");
+      try {
+        if (method === "GET") {
+          fetch.mockResolvedValueOnce(jsonResponse(422));
+        }
+        fetch.mockImplementationOnce(() => {
+          started.resolve();
+          return headers.promise;
+        });
+        const result = ports.commitWidgets(
+          commitInput({ mode: "pull-request" }),
+        );
+        const failure = expect(result).rejects.toBe(reason);
+        await started.promise;
+        deadline.abort(reason);
+        await failure;
+
+        const cancel = vi.fn();
+        headers.resolve(new Response(new ReadableStream({ cancel })));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(cancel).toHaveBeenCalledOnce();
+        expect(fetch).toHaveBeenCalledTimes(method === "GET" ? 2 : 1);
+        expect(
+          gitArgLists(run).filter((args) => args.includes("push")),
+        ).toHaveLength(1);
+      } finally {
+        mockTimeout.mockRestore();
+      }
+    },
+  );
 });
 
 describe("explicit Git publishing authentication", () => {

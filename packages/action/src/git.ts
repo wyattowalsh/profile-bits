@@ -456,6 +456,7 @@ async function openPullRequest(
         signal,
       }),
     signal,
+    discardBody,
   );
   discardBody(response);
   if (response.status === 422) {
@@ -468,6 +469,7 @@ async function openPullRequest(
       () =>
         host.fetch(`${url}?${query}`, { headers, redirect: "error", signal }),
       signal,
+      discardBody,
     );
     if (!existing.ok) {
       discardBody(existing);
