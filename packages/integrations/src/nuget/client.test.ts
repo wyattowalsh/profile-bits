@@ -81,11 +81,8 @@ function requestUrl(input: RequestInfo | URL): string {
   return input.url;
 }
 
-function router(status = 200, body: unknown = RAW): ReturnType<typeof vi.fn> {
-  return vi.fn(async (input: RequestInfo | URL) => {
-    const url = requestUrl(input);
-    return jsonResponse(body, status);
-  });
+function router(status = 200): ReturnType<typeof vi.fn> {
+  return vi.fn(async () => jsonResponse(RAW, status));
 }
 
 describe("nuget client (mocked HTTP)", () => {
@@ -146,6 +143,7 @@ describe("nuget client (mocked HTTP)", () => {
     for (const call of fetchMock.mock.calls) {
       const init = call[1] as RequestInit;
       expect(init.method).toBe("GET");
+      expect(init.body).toBeUndefined();
       expect(init.redirect).toBe("error");
       expect(init.signal).toBeInstanceOf(AbortSignal);
       const headers = init.headers as Record<string, string>;
