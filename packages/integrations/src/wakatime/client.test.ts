@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { RunLogEvent } from "@profile-bits/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
+import { WakatimeRequestCache } from "./cache.js";
 import {
   createWakatimeClient,
   encodeBasicAuthorization,
@@ -311,6 +312,30 @@ describe("createWakatimeClient", () => {
     deadline.abort(new DOMException("lookup deadline", "TimeoutError"));
     await failure;
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reuses authenticated data only for the same credential in a shared cache", async () => {
+    const cache = new WakatimeRequestCache();
+    const firstFetch = vi.fn(async () => jsonResponse(200, last7Days));
+    const secondFetch = vi.fn(async () => jsonResponse(401));
+    const create = (token: string, fetch: typeof firstFetch) =>
+      createWakatimeClient({
+        token,
+        apiDomain: "wakapi.dev",
+        fetch,
+        lookup: publicLookup,
+        cache,
+      });
+    const request = { range: "last_7_days", include: [], limit: 1 } as const;
+    const first = await create(TOKEN, firstFetch).fetchStats(request);
+    await expect(
+      create("waka_second_test_token", secondFetch).fetchStats(request),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(create(TOKEN, secondFetch).fetchStats(request)).resolves.toBe(
+      first,
+    );
+    expect(firstFetch).toHaveBeenCalledOnce();
+    expect(secondFetch).toHaveBeenCalledOnce();
   });
 
   it("honors an already-aborted run before lookup or fetch", async () => {

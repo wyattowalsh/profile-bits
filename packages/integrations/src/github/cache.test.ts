@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { GithubRequestCache, graphqlCacheKey, restCacheKey } from "./cache.js";
+import { githubRequestBudget } from "./request.js";
 
 const REPOS_URL = "https://api.github.com/users/octocat/repos";
 const REPOS_PARAMS = {
@@ -14,6 +15,7 @@ const CONTRIBUTIONS_QUERY =
 describe("GithubRequestCache", () => {
   it("coalesces two REST calls that share (method, url, params)", async () => {
     const cache = new GithubRequestCache();
+    const budget = githubRequestBudget();
     const load = vi.fn(async () => [{ id: 1 }]);
     const parts = {
       method: "GET",
@@ -22,10 +24,10 @@ describe("GithubRequestCache", () => {
     };
 
     const [first, second] = await Promise.all([
-      cache.rest(parts, load),
-      cache.rest({ ...parts }, load),
+      cache.rest(parts, budget, load),
+      cache.rest({ ...parts }, budget, load),
     ]);
-    const third = await cache.rest({ ...parts }, load);
+    const third = await cache.rest({ ...parts }, budget, load);
 
     expect(load).toHaveBeenCalledTimes(1);
     expect(second).toBe(first);
@@ -41,15 +43,18 @@ describe("GithubRequestCache", () => {
 
   it("misses GraphQL when variables differ (not POST /graphql)", async () => {
     const cache = new GithubRequestCache();
+    const budget = githubRequestBudget();
     const loadA = vi.fn(async () => ({ batch: "a" }));
     const loadB = vi.fn(async () => ({ batch: "b" }));
 
     const a = await cache.graphql(
       { query: NODES_QUERY, variables: { ids: ["id-1"] } },
+      budget,
       loadA,
     );
     const b = await cache.graphql(
       { query: NODES_QUERY, variables: { ids: ["id-2"] } },
+      budget,
       loadB,
     );
 
@@ -69,16 +74,19 @@ describe("GithubRequestCache", () => {
 
   it("misses GraphQL when queries differ (not POST /graphql)", async () => {
     const cache = new GithubRequestCache();
+    const budget = githubRequestBudget();
     const loadNodes = vi.fn(async () => ({ kind: "nodes" }));
     const loadContributions = vi.fn(async () => ({ kind: "contributions" }));
     const variables = { login: "octocat" };
 
     const nodes = await cache.graphql(
       { query: NODES_QUERY, variables },
+      budget,
       loadNodes,
     );
     const contributions = await cache.graphql(
       { query: CONTRIBUTIONS_QUERY, variables },
+      budget,
       loadContributions,
     );
 

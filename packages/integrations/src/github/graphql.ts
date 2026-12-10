@@ -18,6 +18,7 @@ import { classifyGraphqlResponse, type RateLimitLogger } from "./rate-limit.js";
 import {
   fetchGithubJson,
   type GithubRequestBudget,
+  type GithubTransportBudget,
   githubHeaders,
   githubRequestBudget,
 } from "./request.js";
@@ -330,59 +331,13 @@ export async function graphqlPost(input: {
   budget: GithubRequestBudget;
 }): Promise<unknown> {
   assertToken(input.token);
-  return input.cache.graphql(
-    { query: input.query, variables: input.variables },
-    () => graphqlUncached(input),
-  );
-}
-
-async function graphqlUncached(
-  input: Parameters<typeof graphqlPost>[0],
-): Promise<unknown> {
+  const cache = input.cache.forCredential(input.token);
   try {
-    const result = await fetchGithubJson({
-      cache: input.cache,
-      url: new URL(GITHUB_GRAPHQL_URL),
-      fetchImpl: input.fetchImpl,
-      budget: input.budget,
-      init: {
-        method: "POST",
-        redirect: "error",
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${input.token}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": GITHUB_API_VERSION,
-          "User-Agent": "profile-bits",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          query: input.query,
-          variables: input.variables,
-        }),
-      },
-      classify: (response, body) =>
-        classifyGraphqlResponse({
-          status: response.status,
-          headers: githubHeaders(response.headers),
-          body,
-          graphqlErrors: readGraphqlErrors(body),
-          remaining:
-            response.headers.get("x-ratelimit-remaining") === "0"
-              ? 0
-              : readRemaining(body),
-          operation: input.operation,
-          logger: input.logger,
-        }),
-    });
-    if (result.outcome !== "render") {
-      throw new GithubGraphqlError(
-        result.outcome,
-        `GitHub GraphQL ${result.status} (${input.operation})`,
-        { status: result.status },
-      );
-    }
-    return result.body;
+    return await cache.graphql(
+      { query: input.query, variables: input.variables },
+      input.budget,
+      (budget) => graphqlUncached({ ...input, cache, budget }),
+    );
   } catch (error) {
     if (
       error instanceof GithubGraphqlError ||
@@ -396,6 +351,56 @@ async function graphqlUncached(
       { cause: error },
     );
   }
+}
+
+async function graphqlUncached(
+  input: Omit<Parameters<typeof graphqlPost>[0], "budget"> & {
+    budget: GithubTransportBudget;
+  },
+): Promise<unknown> {
+  const result = await fetchGithubJson({
+    cache: input.cache,
+    url: new URL(GITHUB_GRAPHQL_URL),
+    fetchImpl: input.fetchImpl,
+    budget: input.budget,
+    init: {
+      method: "POST",
+      redirect: "error",
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${input.token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": GITHUB_API_VERSION,
+        "User-Agent": "profile-bits",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: input.query,
+        variables: input.variables,
+      }),
+    },
+    classify: (response, body) =>
+      classifyGraphqlResponse({
+        status: response.status,
+        headers: githubHeaders(response.headers),
+        body,
+        graphqlErrors: readGraphqlErrors(body),
+        remaining:
+          response.headers.get("x-ratelimit-remaining") === "0"
+            ? 0
+            : readRemaining(body),
+        operation: input.operation,
+        logger: input.logger,
+      }),
+  });
+  if (result.outcome !== "render") {
+    throw new GithubGraphqlError(
+      result.outcome,
+      `GitHub GraphQL ${result.status} (${input.operation})`,
+      { status: result.status },
+    );
+  }
+  return result.body;
 }
 
 function readGraphqlErrors(body: unknown): readonly unknown[] | null {

@@ -3,6 +3,8 @@
  * REST key: (method, url, params) — never POST /graphql.
  */
 
+import { credentialCache } from "../cache.js";
+
 export type RestCacheParts = {
   method: string;
   url: string;
@@ -18,7 +20,16 @@ export function restCacheKey(parts: RestCacheParts): string {
 }
 
 export class WakatimeRequestCache {
+  private readonly credentialCaches = new Map<string, WakatimeRequestCache>();
   private readonly restEntries = new Map<string, Promise<unknown>>();
+
+  forCredential(credential: string): WakatimeRequestCache {
+    return credentialCache(
+      this.credentialCaches,
+      credential,
+      () => new WakatimeRequestCache(),
+    );
+  }
 
   rest<T>(parts: RestCacheParts, load: () => Promise<T> | T): Promise<T> {
     return coalesce(this.restEntries, restCacheKey(parts), load);

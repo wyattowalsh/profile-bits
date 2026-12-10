@@ -32,6 +32,10 @@ export function githubRequestBudget(options: GithubRequestOptions = {}) {
 
 export type GithubRequestBudget = ReturnType<typeof githubRequestBudget>;
 
+export type GithubTransportBudget = Omit<GithubRequestBudget, "deadline"> & {
+  hasTimeForRetry(delay: number): boolean;
+};
+
 export function githubHeaders(headers: Headers): Record<string, string> {
   return Object.fromEntries(headers);
 }
@@ -41,7 +45,7 @@ export function fetchGithubJson(input: {
   url: URL;
   init: RequestInit;
   fetchImpl: GithubRestFetch;
-  budget: GithubRequestBudget;
+  budget: GithubTransportBudget;
   classify: (response: Response, body: unknown) => SkipFailOutcome;
 }): Promise<{ status: number; body: unknown; outcome: SkipFailOutcome }> {
   return input.cache.serialize(async () => {
@@ -70,11 +74,11 @@ export function fetchGithubJson(input: {
         graphqlResetDelay(body, now) ??
           DEFAULT_RATE_LIMIT_DELAY_MS * 2 ** (attempt - 1),
       );
-      if (delay >= budget.deadline - now) {
+      if (!budget.hasTimeForRetry(delay)) {
         return result;
       }
       await budget.wait(delay, budget.signal);
-      if (budget.now() >= budget.deadline) {
+      if (!budget.hasTimeForRetry(0)) {
         return result;
       }
     }

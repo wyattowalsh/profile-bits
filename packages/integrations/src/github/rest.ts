@@ -25,6 +25,7 @@ import { classifyGithubRateLimit } from "./rate-limit.js";
 import {
   fetchGithubJson,
   type GithubRequestBudget,
+  type GithubTransportBudget,
   githubHeaders,
   githubRequestBudget,
 } from "./request.js";
@@ -316,14 +317,22 @@ export async function cachedGithubGet(input: {
       "github_token is missing; refusing unauthenticated GitHub REST",
     );
   }
-  return input.cache.rest(
-    { method: "GET", url: input.url, params: input.params },
-    () => githubGetUncached(input),
-  );
+  const cache = input.cache.forCredential(input.token);
+  try {
+    return await cache.rest(
+      { method: "GET", url: input.url, params: input.params },
+      input.budget,
+      (budget) => githubGetUncached({ ...input, cache, budget }),
+    );
+  } catch (error) {
+    throw restFailure(error);
+  }
 }
 
 async function githubGetUncached(
-  input: Parameters<typeof cachedGithubGet>[0],
+  input: Omit<Parameters<typeof cachedGithubGet>[0], "budget"> & {
+    budget: GithubTransportBudget;
+  },
 ): Promise<unknown> {
   const url = withSearchParams(input.url, input.params);
   const startedMs = performance.now();
@@ -364,20 +373,21 @@ async function githubGetUncached(
     });
     return body;
   } catch (error) {
-    const failure =
-      error instanceof GithubRestError
-        ? error
-        : new GithubRestError(
-            "fail_run",
-            "GitHub REST request did not complete",
-            { cause: error },
-          );
+    const failure = restFailure(error);
     emitRestGetLog(input.logger, url, startedMs, {
       outcome: failure.outcome,
       status: failure.status,
     });
     throw failure;
   }
+}
+
+function restFailure(error: unknown): GithubRestError {
+  return error instanceof GithubRestError
+    ? error
+    : new GithubRestError("fail_run", "GitHub REST request did not complete", {
+        cause: error,
+      });
 }
 
 function emitRestGetLog(

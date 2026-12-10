@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GithubRequestCache } from "./cache.js";
 import {
@@ -272,12 +273,119 @@ describe("fetchRepositoryLanguages", () => {
         budget,
       }),
     ).resolves.toEqual([{ name: "Go", bytes: 7 }]);
-    expect(wait).toHaveBeenCalledExactlyOnceWith(1000, budget.signal);
+    const transportSignal = fetchImpl.mock.calls[0]?.[1]?.signal;
+    expect(transportSignal).not.toBe(budget.signal);
+    expect(wait).toHaveBeenCalledExactlyOnceWith(1000, transportSignal);
     expect(
       fetchImpl.mock.calls.every(
         ([, init]) => authorization(init) === `Bearer ${TOKEN}`,
       ),
     ).toBe(true);
+  });
+
+  it("lets a surviving GraphQL caller retry beyond the originator's deadline", async () => {
+    const deferred = Promise.withResolvers<Response>();
+    const rateLimited = jsonResponse(429, { message: "secondary rate limit" });
+    rateLimited.headers.set("Retry-After", "1");
+    const fetchImpl = vi
+      .fn<GithubGraphqlFetch>()
+      .mockReturnValueOnce(deferred.promise)
+      .mockResolvedValueOnce(
+        jsonResponse(200, { data: { nodes: [languagePage("R1", "Go", 7)] } }),
+      );
+    const first = new AbortController();
+    const timeout = new DOMException("Caller deadline elapsed", "TimeoutError");
+    let now = 0;
+    const wait = vi.fn(async (delay: number) => {
+      now += delay;
+    });
+    const readClock = () => now;
+    const originatorBudget = githubRequestBudget({
+      signal: first.signal,
+      timeoutMs: 500,
+      now: readClock,
+      wait,
+    });
+    const survivorBudget = githubRequestBudget({
+      timeoutMs: 5_000,
+      now: readClock,
+      wait,
+    });
+    const options = {
+      repositoryIds: ["R1"],
+      token: TOKEN,
+      cache: new GithubRequestCache(),
+      fetchImpl,
+    };
+    const originator = fetchRepositoryLanguages({
+      ...options,
+      budget: originatorBudget,
+    });
+    const observed = originator.catch((error: unknown) => error);
+    const survivor = fetchRepositoryLanguages({
+      ...options,
+      budget: survivorBudget,
+    });
+    void survivor.catch(() => undefined);
+
+    try {
+      await setImmediate();
+      expect(fetchImpl).toHaveBeenCalledOnce();
+      now = 500;
+      first.abort(timeout);
+      expect(
+        await Promise.race([observed, setImmediate("still pending")]),
+      ).toMatchObject({
+        outcome: "fail_run",
+        cause: timeout,
+      });
+      const transportSignal = fetchImpl.mock.calls[0]?.[1]?.signal;
+      expect(transportSignal?.aborted).toBe(false);
+      deferred.resolve(rateLimited);
+      await expect(survivor).resolves.toEqual([{ name: "Go", bytes: 7 }]);
+      await expect(fetchRepositoryLanguages(options)).resolves.toEqual([
+        { name: "Go", bytes: 7 },
+      ]);
+      expect(wait).toHaveBeenCalledExactlyOnceWith(1000, transportSignal);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      deferred.resolve(rateLimited);
+      await Promise.allSettled([originator, survivor]);
+    }
+  });
+
+  it("keeps raw GraphQL results isolated by credential with a shared cache", async () => {
+    const secondToken = "ghs_second_test_token_not_a_secret";
+    const fetchImpl = vi.fn<GithubGraphqlFetch>(async (_url, init) =>
+      jsonResponse(200, {
+        data: {
+          nodes: [
+            languagePage(
+              "R1",
+              authorization(init) === `Bearer ${TOKEN}` ? "Go" : "Rust",
+              7,
+            ),
+          ],
+        },
+      }),
+    );
+    const options = {
+      repositoryIds: ["R1"],
+      cache: new GithubRequestCache(),
+      fetchImpl,
+    };
+    const go = [{ name: "Go", bytes: 7 }];
+    const rust = [{ name: "Rust", bytes: 7 }];
+    await expect(
+      Promise.all([
+        fetchRepositoryLanguages({ ...options, token: TOKEN }),
+        fetchRepositoryLanguages({ ...options, token: secondToken }),
+      ]),
+    ).resolves.toEqual([go, rust]);
+    await expect(
+      fetchRepositoryLanguages({ ...options, token: TOKEN }),
+    ).resolves.toEqual(go);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("treats GraphQL 200 + errors[] as fail-after-backoff", async () => {

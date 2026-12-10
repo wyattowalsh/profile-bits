@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import {
   classifyGithubHttp,
   decideActionToken,
@@ -10,6 +11,7 @@ import { GithubRequestCache } from "./cache.js";
 import { classifyGithubRateLimit } from "./rate-limit.js";
 import { githubRequestBudget } from "./request.js";
 import {
+  cachedGithubGet,
   crawlGithubRest,
   fetchGithubRepo,
   GITHUB_API_ORIGIN,
@@ -112,6 +114,62 @@ function serializedLogs(events: readonly RunLogEvent[]): string {
 }
 
 describe("crawlGithubRest", () => {
+  it.each([1, 2])(
+    "rejects %i canceled waiters without sending their queued request",
+    async (waiterCount) => {
+      const cache = new GithubRequestCache();
+      const activeResponse = Promise.withResolvers<Response>();
+      const fetchImpl = mockFetch(async (url) => {
+        if (url.pathname === "/users/active") return activeResponse.promise;
+        return jsonResponse(200, { login: "later" });
+      });
+      const get = (login: string, budget = githubRequestBudget()) =>
+        cachedGithubGet({
+          cache,
+          token: TOKEN,
+          url: `${GITHUB_API_ORIGIN}/users/${login}`,
+          params: {},
+          fetchImpl,
+          budget,
+        });
+      const controllers = Array.from(
+        { length: waiterCount },
+        () => new AbortController(),
+      );
+      const reason = new Error("queued caller canceled");
+      const active = get("active");
+      const canceled = controllers.map((controller) =>
+        get("canceled", githubRequestBudget({ signal: controller.signal })),
+      );
+      const observed = Promise.allSettled(canceled);
+      const later = get("later");
+      try {
+        await setImmediate();
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+        for (const controller of controllers) controller.abort(reason);
+
+        expect(
+          await Promise.race([observed, setImmediate("still queued")]),
+        ).toMatchObject(
+          controllers.map(() => ({
+            status: "rejected",
+            reason: { name: "GithubRestError", cause: reason },
+          })),
+        );
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+      } finally {
+        activeResponse.resolve(jsonResponse(200, { login: "active" }));
+        await Promise.allSettled([active, ...canceled, later]);
+      }
+
+      expect(fetchImpl.mock.calls.map(([url]) => url.pathname)).toEqual([
+        "/users/active",
+        "/users/later",
+      ]);
+    },
+  );
+
   it("honors a primary reset and never retries a terminal authentication response", async () => {
     const primary = jsonResponse(403, { message: "API rate limit exceeded" });
     primary.headers.set("X-RateLimit-Remaining", "0");
@@ -140,7 +198,9 @@ describe("crawlGithubRest", () => {
         budget,
       }),
     ).rejects.toMatchObject({ outcome: "fail_run", status: 401 });
-    expect(wait).toHaveBeenCalledExactlyOnceWith(2_000, budget.signal);
+    const transportSignal = fetchImpl.mock.calls[0]?.[1]?.signal;
+    expect(transportSignal).not.toBe(budget.signal);
+    expect(wait).toHaveBeenCalledExactlyOnceWith(2_000, transportSignal);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(
       fetchImpl.mock.calls.map(([url, init]) => [
@@ -671,6 +731,84 @@ function isRestLanguagesEndpoint(url: string): boolean {
 }
 
 describe("fetchGithubRepo", () => {
+  it("cancels and releases an abandoned response stream before the next serialized request", async () => {
+    const aborted = new AbortController();
+    const reason = new Error("body reader canceled");
+    const cancelBody = vi.fn();
+    const response = new Response(new ReadableStream({ cancel: cancelBody }));
+    const fetchImpl = vi
+      .fn<GithubRestFetch>()
+      .mockResolvedValueOnce(response)
+      .mockImplementationOnce(async () => {
+        expect(cancelBody).toHaveBeenCalledOnce();
+        expect(response.body?.locked).toBe(false);
+        return jsonResponse(200, githubRepositoryJson());
+      });
+    const options = {
+      repo: REPO_FULL_NAME,
+      token: TOKEN,
+      cache: new GithubRequestCache(),
+      fetchImpl,
+    };
+    const first = fetchGithubRepo({
+      ...options,
+      budget: githubRequestBudget({ signal: aborted.signal }),
+    });
+    const observed = first.catch((error: unknown) => error);
+    let later: ReturnType<typeof fetchGithubRepo> | undefined;
+    try {
+      await setImmediate();
+      expect(response.body?.locked).toBe(true);
+      aborted.abort(reason);
+      later = fetchGithubRepo(options);
+      void later.catch(() => undefined);
+      expect(
+        await Promise.race([observed, setImmediate("still reading")]),
+      ).toMatchObject({
+        outcome: "fail_run",
+        cause: reason,
+      });
+      await expect(later).resolves.toMatchObject({ name: HELLO_WORLD });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      aborted.abort(reason);
+      await Promise.allSettled([first, later]);
+    }
+  });
+
+  it("evicts a failed raw REST lookup and keeps subsequent results isolated by credential", async () => {
+    const secondToken = "ghs_second_test_token_not_a_secret";
+    const fetchImpl = mockFetch(async (_url, init) =>
+      jsonResponse(200, {
+        ...githubRepositoryJson(),
+        description:
+          authorization(init) === `Bearer ${TOKEN}`
+            ? "First result"
+            : "Second result",
+      }),
+    );
+    fetchImpl.mockResolvedValueOnce(
+      jsonResponse(401, { message: "Bad credentials" }),
+    );
+    const options = {
+      repo: REPO_FULL_NAME,
+      cache: new GithubRequestCache(),
+      fetchImpl,
+    };
+
+    await expect(
+      fetchGithubRepo({ ...options, token: TOKEN }),
+    ).rejects.toMatchObject({ outcome: "fail_run", status: 401 });
+    const first = await fetchGithubRepo({ ...options, token: TOKEN });
+    const second = await fetchGithubRepo({ ...options, token: secondToken });
+    expect(first.description).toBe("First result");
+    expect(second.description).toBe("Second result");
+    await expect(
+      fetchGithubRepo({ ...options, token: TOKEN }),
+    ).resolves.toEqual(first);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it.each([
     [{ private: false, visibility: "public" }, true],
     [{ private: true, visibility: "private" }, false],

@@ -188,7 +188,7 @@ export function createWakatimeClient(
   const token = input.token.trim();
   const fetchImpl = input.fetch;
   const lookup = input.lookup ?? dnsLookup;
-  const cache = input.cache ?? new WakatimeRequestCache();
+  const cache = input.cache?.forCredential(token) ?? new WakatimeRequestCache();
   const sleep = input.sleep ?? defaultSleep;
   const logger = input.logger;
   const auth = encodeBasicAuthorization(token);

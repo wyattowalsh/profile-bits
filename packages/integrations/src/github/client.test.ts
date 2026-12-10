@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import {
   classifyGithubHttp,
   decideActionToken,
@@ -256,6 +257,128 @@ describe("inferGithubTokenClass", () => {
 });
 
 describe("createGithubClient", () => {
+  it.each(["originator", "joiner"] as const)(
+    "cancels the %s of an active probe without dropping its peer",
+    async (target) => {
+      const cache = new GithubRequestCache();
+      const response = Promise.withResolvers<Response>();
+      const fetch = mockFetch(async (_url, init) => {
+        expect(authorization(init)).toBe(`Bearer ${PAT}`);
+        return response.promise;
+      });
+      const first = new AbortController();
+      const second = new AbortController();
+      const create = (signal?: AbortSignal) =>
+        createGithubClient({
+          token: PAT,
+          configuredUser: OCTOCAT,
+          fetch,
+          cache,
+          signal,
+        });
+      const originator = create(first.signal).probeCapabilities();
+      const joiner = create(second.signal).probeCapabilities();
+      const canceled = target === "originator" ? originator : joiner;
+      const survivor = target === "originator" ? joiner : originator;
+      const observed = canceled.catch((error: unknown) => error);
+      void survivor.catch(() => undefined);
+      const reason = new Error(`${target} canceled`);
+      try {
+        await setImmediate();
+        expect(fetch).toHaveBeenCalledOnce();
+        (target === "originator" ? first : second).abort(reason);
+        expect(
+          await Promise.race([observed, setImmediate("still pending")]),
+        ).toMatchObject({
+          outcome: "fail_run",
+          cause: { cause: reason },
+        });
+        expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+        response.resolve(jsonResponse(200, octocatUser()));
+        await expect(survivor).resolves.toMatchObject({ canPrivate: true });
+        await expect(create().probeCapabilities()).resolves.toMatchObject({
+          canPrivate: true,
+        });
+        expect(fetch).toHaveBeenCalledOnce();
+      } finally {
+        response.resolve(jsonResponse(200, octocatUser()));
+        await Promise.allSettled([originator, joiner]);
+      }
+    },
+  );
+
+  it("starts a new attempt after all waiters abandon a request and keeps the active queue slot until I/O settles", async () => {
+    const cache = new GithubRequestCache();
+    const response = Promise.withResolvers<Response>();
+    const fetch = mockFetch(async () => jsonResponse(200, octocatUser()));
+    fetch.mockReturnValueOnce(response.promise);
+    const first = new AbortController();
+    const second = new AbortController();
+    const create = (signal?: AbortSignal) =>
+      createGithubClient({
+        token: PAT,
+        configuredUser: OCTOCAT,
+        fetch,
+        cache,
+        signal,
+      });
+    const canceled = Promise.allSettled([
+      create(first.signal).probeCapabilities(),
+      create(second.signal).probeCapabilities(),
+    ]);
+    try {
+      await setImmediate();
+      expect(fetch).toHaveBeenCalledOnce();
+      first.abort();
+      second.abort();
+      const retry = create().probeCapabilities();
+      void retry.catch(() => undefined);
+      expect(
+        await Promise.race([canceled, setImmediate("still pending")]),
+      ).toEqual([
+        expect.objectContaining({ status: "rejected" }),
+        expect.objectContaining({ status: "rejected" }),
+      ]);
+      expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+      expect(fetch).toHaveBeenCalledOnce();
+      response.resolve(jsonResponse(200, { ...octocatUser(), login: HUBOT }));
+      await expect(retry).resolves.toMatchObject({ canPrivate: true });
+      await expect(create().probeCapabilities()).resolves.toMatchObject({
+        canPrivate: true,
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      response.resolve(jsonResponse(200, octocatUser()));
+      await canceled;
+    }
+  });
+
+  it("shares a probe only among clients using the same credential", async () => {
+    const cache = new GithubRequestCache();
+    const secondToken = "ghp_second_test_token_not_a_secret";
+    const fetch = mockFetch(async (_input, init) =>
+      jsonResponse(200, {
+        ...octocatUser(),
+        login: authorization(init) === `Bearer ${PAT}` ? OCTOCAT : HUBOT,
+      }),
+    );
+    const create = (token: string) =>
+      createGithubClient({ token, configuredUser: OCTOCAT, fetch, cache });
+
+    await expect(create(PAT).probeCapabilities()).resolves.toMatchObject({
+      canPrivate: true,
+    });
+    await expect(
+      create(secondToken).probeCapabilities(),
+    ).resolves.toMatchObject({
+      canPrivate: false,
+    });
+    await expect(create(PAT).probeCapabilities()).resolves.toMatchObject({
+      canPrivate: true,
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("fails like isMissingToken on empty/whitespace token and never fetches", () => {
     const fetchImpl = mockFetch(async () => {
       throw new Error("fetch must not run for a missing token");

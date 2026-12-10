@@ -5,6 +5,24 @@
  * Do not add GraphQL keys here (github T111a later).
  */
 
+import { createHash } from "node:crypto";
+
+/** Partition explicitly shared caches without recording the credential itself. */
+export function credentialCache<T>(
+  caches: Map<string, T>,
+  credential: string,
+  create: () => T,
+): T {
+  const identity = createHash("sha256").update(credential).digest("hex");
+  const existing = caches.get(identity);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const cache = create();
+  caches.set(identity, cache);
+  return cache;
+}
+
 export type RestCacheAuth = "none" | "bearer";
 
 export type RestCacheParts = {

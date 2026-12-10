@@ -9,6 +9,7 @@ One client instance per Action/playground run, shared by every widget that needs
 - REST key: `(method, url, params)` (GitHub). Shared HTTP REST also includes `auth` and canonicalized yaml `headers`.
 - GraphQL key: `(query, variables)` — not `POST /graphql` alone
 - WakaTime REST cache lives in `src/wakatime/cache.ts` (do not steal `src/github/cache.ts`)
+- When callers share a GitHub or WakaTime cache, scope entries and in-flight work by credential digest. Keep plaintext credentials out of cache keys.
 - Rss GET key: `(method, url, params)` — run-scoped Map + in-flight single-flight inside the rss client
 - Shared HTTP REST cache: `src/cache.ts` key `(method, url, params, auth, headers)` with `auth: "none" | "bearer"` (never the secret) and canonicalized yaml headers. Do not edit `src/rss/cache.ts` from the http module.
 
@@ -33,6 +34,8 @@ Playground/docs wrap **rss XML fixtures** under `packages/integrations/src/rss/f
 - **Never** REST `/languages` (`GET /repos/{owner}/{repo}/languages`). A repository named `languages` (`GET /repos/{owner}/languages`) is allowed. **Never** 500 per-repo GraphQL calls.
 - Languages: GraphQL `nodes(ids:)` batches of 100. Separate cheap `contributionsCollection` iff `canContributions`.
 - GraphQL HTTP 200 + `errors[]` / remaining 0 = **fail-after-backoff** (not skip-widget). Secondary/abuse 403 = fail-after-backoff. Mid-pagination REST failure fails stats+languages together.
+- Queued GitHub requests observe their request budget while waiting for a turn. A canceled request never starts I/O, and each active request retains its turn until its work settles.
+- Callers sharing a GitHub request wait with independent budgets. The shared request is canceled when its last waiter leaves.
 
 ## Http JSON + chips presets
 
